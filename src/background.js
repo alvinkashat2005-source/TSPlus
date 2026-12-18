@@ -86,6 +86,39 @@ chrome.notifications?.onClicked.addListener((nid) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.type === 'openOptions') chrome.runtime.openOptionsPage();
+// Screenshots for collect mode. Browsers only allow tabs.captureVisibleTab with
+// access to all sites, so TS+ asks for that separately (options page, #screenshots)
+// and only captures TSS tabs, only when collect mode asks.
+const ALL_SITES = { origins: ['<all_urls>'] };
+
+async function shotStatus() {
+  // Firefox only adds captureVisibleTab once the permission is granted.
+  if (!(await chrome.permissions.contains(ALL_SITES))) return 'needs-permission';
+  return chrome.tabs && chrome.tabs.captureVisibleTab ? 'on' : 'unsupported';
+}
+
+async function captureTab(tab) {
+  try {
+    if (!tab || !/^https:\/\/tss\.ucsd\.edu\//.test(tab.url || '')) return { error: 'not a TSS tab' };
+    const data = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 });
+    return { data };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+}
+
+// Firefox answers a message with the listener's promise; Chrome with sendResponse.
+const ANSWERS_WITH_PROMISE = typeof browser !== 'undefined';
+function answer(promise, sendResponse) {
+  if (ANSWERS_WITH_PROMISE) return promise;
+  promise.then(sendResponse);
+  return true;
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg) return;
+  if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();
+  if (msg.type === 'openScreenshots') chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/options.html#screenshots') });
+  if (msg.type === 'shotStatus') return answer(shotStatus().catch(() => 'unsupported'), sendResponse);
+  if (msg.type === 'capture') return answer(captureTab(sender.tab), sendResponse);
 });

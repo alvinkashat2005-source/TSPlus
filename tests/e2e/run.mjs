@@ -162,6 +162,8 @@ await page.waitForTimeout(3500);
 check('a reload of the same page updates it instead of adding a copy', (await collected()).entries.length === 2, String((await collected()).entries.length));
 await openTool('Collect mode (2 saved)');
 await page.waitForTimeout(200);
+check('without the screenshot permission, collect mode offers "Allow screenshots"', await page.evaluate(() => [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('button')].some((b) => b.textContent === 'Allow screenshots')));
+check('and saves text only', (await collected()).entries.every((e) => !e.shot));
 await shadowClick('Save this view now');
 check('"Save this view now" adds a view', await waitCollected(3, 5000));
 await openTool('Collect mode');
@@ -558,6 +560,63 @@ await ctx.close();
   check('phone: buttons are at least 40px tall', (await sh(`return s.querySelector('.btn.primary').getBoundingClientRect().height`)) >= 40);
   if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
   await phone.close();
+}
+
+// Collect mode screenshots, with the optional all-sites permission already granted
+{
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-ext-'));
+  for (const f of ['icons', 'src']) fs.cpSync(path.join(extPath, f), path.join(copy, f), { recursive: true });
+  const man = JSON.parse(fs.readFileSync(path.join(extPath, 'manifest.json'), 'utf8'));
+  man.host_permissions.push('<all_urls>');
+  fs.writeFileSync(path.join(copy, 'manifest.json'), JSON.stringify(man));
+  const sc = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-')), {
+    channel: 'chromium', headless: true, viewport: { width: 412, height: 860 },
+    args: [`--disable-extensions-except=${copy}`, `--load-extension=${copy}`]
+  });
+  await sc.route('https://tss.ucsd.edu/**', serve);
+  let ssw = sc.serviceWorkers()[0] || await sc.waitForEvent('serviceworker');
+  const pg = await sc.newPage();
+  await pg.goto('https://tss.ucsd.edu/shell#YStudent-Overview');
+  await pg.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.launcher'));
+  await pg.waitForTimeout(500);
+  const root = (js) => pg.evaluate(new Function(`const s = document.getElementById('tssplus-root').shadowRoot; ${js}`));
+  await root(`s.querySelector('.launcher').click()`);
+  await root(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Collect')).click()`);
+  await pg.waitForTimeout(300);
+  check('screenshots: the panel says they are on', /Screenshots: on/.test(await root(`return s.querySelector('.shots-row').textContent`)));
+  await root(`[...s.querySelectorAll('button')].find((b) => b.textContent === 'Start collecting').click()`);
+  let entry = null;
+  for (let i = 0; i < 40 && !entry; i++) {
+    await pg.waitForTimeout(300);
+    entry = await ssw.evaluate(async () => ((await chrome.storage.local.get('collect')).collect || { entries: [] }).entries[0] || null);
+  }
+  check('screenshots: a saved view has a picture', !!(entry && entry.shot && entry.shot.w > 0 && entry.shot.w <= 540), JSON.stringify(entry && entry.shot));
+  const data = entry && await ssw.evaluate(async (id) => (await chrome.storage.local.get('collect-shot:' + id))['collect-shot:' + id], entry.id);
+  check('screenshots: stored as a small JPEG', /^data:image\/jpeg;base64,/.test(data || '') && data.length < 200000, String(data && data.length));
+  // The picture is of the page, without TS+'s own buttons (the launcher is navy and gold).
+  if (data) {
+    const img = await pg.evaluate(async (src) => {
+      const i = new Image(); i.src = src; await i.decode();
+      const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+      const launcher = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect();
+      const k = i.naturalWidth / innerWidth;
+      const [r, gg, b] = g.getImageData(Math.round((launcher.left + launcher.width / 2) * k), Math.round((launcher.top + launcher.height / 2) * k), 1, 1).data;
+      return { w: i.naturalWidth, h: i.naturalHeight, r, g: gg, b };
+    }, data);
+    check('screenshots: TS+ buttons are hidden in the picture', !(img.r < 60 && img.g < 70 && img.b > 50 && img.b < 110), JSON.stringify(img));
+    if (shots) fs.writeFileSync(path.join(shots, 'collect-shot.jpg'), Buffer.from(data.split(',')[1], 'base64'));
+  }
+  await root(`s.querySelector('.launcher').click()`);
+  await root(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Collect')).click()`);
+  await pg.waitForTimeout(300);
+  await root(`[...s.querySelectorAll('button')].find((b) => b.textContent.startsWith('Finish and share')).click()`);
+  await pg.waitForTimeout(600);
+  const dl = pg.waitForEvent('download');
+  await root(`[...s.querySelectorAll('button')].find((b) => b.textContent === 'Download file').click()`);
+  const file = fs.readFileSync(await (await dl).path(), 'utf8');
+  check('screenshots: the shared file includes them', /Screenshots: 1 /.test(file) && /===== Screenshot of view 1: [^\n]+\ndata:image\/jpeg;base64,/.test(file), file.slice(0, 300));
+  await sc.close();
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

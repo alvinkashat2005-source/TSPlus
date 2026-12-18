@@ -130,6 +130,11 @@ try {
   const access = await exec(`return document.getElementById('access').hidden`);
   check('host access granted at install (no prompt shown)', access === true);
   check('options page renders settings', (await exec(`return document.querySelectorAll('.opt').length`)) > 10);
+  check('screenshot permission section stays out of the way', (await exec(`return document.getElementById('shots').hidden`)) === true);
+  await go(popupUrl + '#screenshots');
+  await sleep(500);
+  const shotsPage = await exec(`return { hidden: document.getElementById('shots').hidden, button: !document.getElementById('allow-shots').hidden, hash: location.hash }`);
+  check('collect mode can open the "Allow screenshots" page', !shotsPage.hidden && shotsPage.button, JSON.stringify(shotsPage));
 
   await go('https://tss.ucsd.edu/fiori#Shell-home');
   for (let i = 0; i < 30 && !(await exec(`return !!document.getElementById('tssplus-root')`)); i++) await sleep(200);
@@ -250,7 +255,9 @@ try {
   // Collect mode
   await shadow(`s.querySelector('.launcher').click()`);
   await shadowClick('Collect pages');
-  await sleep(200);
+  await sleep(400);
+  const shotsRow = await shadow(`return s.querySelector('.shots-row')?.textContent || ''`);
+  check('screenshots need the extra permission, and the panel offers it', /Allow screenshots/.test(shotsRow), shotsRow);
   await shadowClick('Start collecting');
   let pill = '';
   for (let i = 0; i < 30 && !/1 saved|Saved/.test(pill); i++) {
@@ -258,12 +265,28 @@ try {
     pill = await shadow(`return s.querySelector('.collect-pill')?.textContent || ''`);
   }
   check('collect mode saves the page', /1 saved|Saved/.test(pill), pill);
+  // Grant the optional all-sites permission the way the options page's button would, then save a view with a screenshot.
+  await wd('POST', `${S}/moz/context`, { context: 'chrome' });
+  try {
+    await wd('POST', `${S}/execute/async`, { script: `const done = arguments[arguments.length - 1];
+      const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs');
+      const ext = WebExtensionPolicy.getByID(arguments[0]).extension;
+      ExtensionPermissions.add(arguments[0], { permissions: [], origins: ['<all_urls>'] }, ext).then(() => done(true), (e) => done(String(e)));`, args: [addonId] });
+  } finally {
+    await wd('POST', `${S}/moz/context`, { context: 'content' });
+  }
+  await shadow(`s.querySelector('.collect-pill').click()`);
+  await sleep(500);
+  const shotsOn = await shadow(`return s.querySelector('.shots-row')?.textContent || ''`);
+  await shadowClick('Save this view now');
+  await sleep(2500);
+  check('with the permission, a saved view includes a screenshot', /Screenshots: on/.test(shotsOn) && !/failed/.test(shotsOn), shotsOn);
   await shadow(`s.querySelector('.collect-pill').click()`);
   await sleep(200);
   await shadowClick('Finish and share');
   await sleep(500);
   const intro = await shadow(`return s.querySelector('.panel-body p').textContent`);
-  check('collect mode offers one combined file', /^1 view from 1 page/.test(intro), intro);
+  check('collect mode offers one combined file, with the screenshot', /^2 views from 1 page, with 1 screenshot/.test(intro), intro);
   await shadowClick('Clear saved pages');
   await sleep(200);
   await shadow(`s.querySelector('.panel-scrim').click()`);

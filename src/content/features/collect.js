@@ -7,6 +7,9 @@
  * - A page is saved once it has finished loading and stopped changing.
  * - A page can keep a few different states (empty, with search results,
  *   with a dialog open); see planCapture in shared/parse.js.
+ * - With screenshots allowed (options page, #screenshots), each view also
+ *   keeps a picture of the visible screen, shrunk to SHOT_WIDTH. TS+'s own
+ *   buttons are hidden for the moment the picture is taken.
  * - Everything stays in this browser until you share it. A pill at the top
  *   of the page shows that collect mode is on, and it turns itself off after
  *   a few hours so it is never left running by accident.
@@ -14,10 +17,13 @@
 (function () {
   const KEY = 'collect';
   const TEXT_PREFIX = 'collect:';
+  const SHOT_PREFIX = 'collect-shot:';
+  const SHOT_WIDTH = 540; // px; enough to read a phone screen, about 60 KB each
+  const SHOT_QUALITY = 0.6;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyDialog, .sapMBusyIndicator, .sapUshellLoadingDialog, .sapUiBusy, .sapUiBLy.sapUiBLyBusy';
   const QUIET_MS = 2000; // the page must be still this long before it is saved
   const MIN_GAP_MS = 10000; // at most one automatic save per page this often
-  const MAX_BYTES = 7.5e6; // stays well inside the browser's storage allowance
+  const MAX_BYTES = 9e6; // text and pictures; Chrome allows extensions 10 MB
   const AUTO_OFF_MS = 3 * 60 * 60 * 1000;
   const EMPTY = { on: false, startedAt: 0, entries: [] };
 
@@ -49,14 +55,63 @@
         this.sync();
       });
       this.timer = setInterval(() => this.tick(), 1000);
+      // Screenshots may have been allowed in another tab meanwhile.
+      this.onVisible = () => !document.hidden && this.checkShots();
+      document.addEventListener('visibilitychange', this.onVisible);
+      this.checkShots();
     },
     stop() {
       this.unsub && this.unsub();
       clearInterval(this.timer);
       window.removeEventListener('hashchange', this.onHash);
+      document.removeEventListener('visibilitychange', this.onVisible);
       chrome.storage.onChanged.removeListener(this.onStorage);
       this.ctx.ui().querySelector('.collect-pill')?.remove();
       delete this.ctx.features.collect;
+    },
+
+    /** 'on', 'needs-permission' or 'unsupported' (asked of the background page). */
+    async checkShots() {
+      try {
+        this.shots = (await chrome.runtime.sendMessage({ type: 'shotStatus' })) || 'unsupported';
+        this.shotsWhy = '';
+      } catch (e) {
+        this.shots = 'unsupported';
+        this.shotsWhy = String((e && e.message) || e);
+      }
+      return this.shots;
+    },
+
+    /** A picture of the visible screen without TS+'s own buttons, or null. */
+    async screenshot() {
+      const host = document.getElementById('tssplus-root');
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+      let res;
+      try {
+        if (host) host.style.setProperty('visibility', 'hidden', 'important');
+        await frame();
+        await frame();
+        res = await chrome.runtime.sendMessage({ type: 'capture' });
+      } catch (e) {
+        res = { error: String(e) };
+      } finally {
+        if (host) host.style.removeProperty('visibility');
+      }
+      if (!res || !res.data) {
+        this.shotError = (res && res.error) || 'no picture';
+        if (/permission|<all_urls>|activeTab/i.test(this.shotError)) this.shots = 'needs-permission';
+        return null;
+      }
+      this.shotError = '';
+      const img = new Image();
+      img.src = res.data;
+      await img.decode();
+      const scale = Math.min(1, SHOT_WIDTH / img.naturalWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      return { data: canvas.toDataURL('image/jpeg', SHOT_QUALITY), w: canvas.width, h: canvas.height };
     },
 
     touch() {
@@ -147,6 +202,8 @@
       try {
         const text = snap().build(this.ctx, { raw: true });
         const lines = text.split('\n').length;
+        const shot = this.shots === 'on' ? await this.screenshot().catch(() => null) : null;
+        const size = text.length + (shot ? shot.data.length : 0);
         const title = (/^Title: (.*)$/m.exec(text) || [])[1] || '';
         // Re-read in case another tab saved something meanwhile.
         const st = await this.ctx.store.get(KEY, EMPTY);
@@ -155,7 +212,7 @@
         const plan = manual ? (entries.length >= 60 ? { action: 'full' } : { action: 'add' }) : P().planCapture(entries, route, lines);
         const replaced = plan.action === 'replace' ? entries.find((e) => e.id === plan.id) : null;
         const total = entries.reduce((n, e) => n + (e.bytes || 0), 0) - (replaced ? replaced.bytes : 0);
-        if (plan.action === 'full' || total + text.length > MAX_BYTES) {
+        if (plan.action === 'full' || total + size > MAX_BYTES) {
           if (!st.full) {
             await this.save({ ...st, full: true });
             this.ctx.toast('Collect mode is full. Share what you have, then clear it to keep going.', {
@@ -165,9 +222,10 @@
           return false;
         }
         const id = replaced ? replaced.id : this.ctx.uid();
-        const entry = { id, route, title, lines, bytes: text.length, time: Date.now() };
+        const entry = { id, route, title, lines, bytes: size, time: Date.now(), shot: shot ? { w: shot.w, h: shot.h } : null };
         const next = replaced ? entries.map((e) => (e.id === id ? entry : e)) : [...entries, entry];
-        await chrome.storage.local.set({ [TEXT_PREFIX + id]: text });
+        await chrome.storage.local.set({ [TEXT_PREFIX + id]: text, ...(shot ? { [SHOT_PREFIX + id]: shot.data } : {}) });
+        if (!shot && replaced && replaced.shot) await chrome.storage.local.remove(SHOT_PREFIX + id);
         await this.save({ ...st, entries: next });
         const name = title || route.replace(/^.*#/, '#');
         this.flash(replaced ? `Updated: ${name}` : `Saved: ${name}`);
@@ -195,7 +253,7 @@
 
     async clear() {
       const st = await this.ctx.store.get(KEY, EMPTY);
-      await chrome.storage.local.remove((st.entries || []).map((e) => TEXT_PREFIX + e.id));
+      await chrome.storage.local.remove((st.entries || []).flatMap((e) => [TEXT_PREFIX + e.id, SHOT_PREFIX + e.id]));
       await this.save({ ...st, entries: [], full: false });
     },
 
@@ -203,13 +261,15 @@
     async combined() {
       const st = await this.ctx.store.get(KEY, EMPTY);
       const entries = [...(st.entries || [])].sort((a, b) => a.time - b.time);
-      const texts = await chrome.storage.local.get(entries.map((e) => TEXT_PREFIX + e.id));
+      const texts = await chrome.storage.local.get(entries.flatMap((e) => [TEXT_PREFIX + e.id, SHOT_PREFIX + e.id]));
+      const shots = entries.filter((e) => texts[SHOT_PREFIX + e.id]).length;
       const pages = new Set(entries.map((e) => e.route)).size;
       const when = (t) => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
       const out = [
         'TS+ collected page snapshots (real page text)',
         `TS+ ${chrome.runtime.getManifest().version}`,
         `Views: ${entries.length} from ${pages} pages` + (entries.length ? `, saved ${when(entries[0].time)} to ${when(entries[entries.length - 1].time)}` : ''),
+        `Screenshots: ${shots} (at the end of the file, as JPEG data URLs)`,
         'Index:',
         ...entries.map((e, i) => `  ${i + 1}. ${e.route}${e.title ? `  "${e.title}"` : ''}  ${e.lines} lines`),
         ''
@@ -217,25 +277,31 @@
       entries.forEach((e, i) => {
         out.push(`===== View ${i + 1} of ${entries.length}: ${e.route} =====`, texts[TEXT_PREFIX + e.id] || '(missing)', '');
       });
-      return { text: out.join('\n'), count: entries.length, pages };
+      entries.forEach((e, i) => {
+        const data = texts[SHOT_PREFIX + e.id];
+        if (data) out.push(`===== Screenshot of view ${i + 1}: ${e.route} (${e.shot ? `${e.shot.w}x${e.shot.h}` : 'JPEG'}) =====`, data, '');
+      });
+      return { text: out.join('\n'), count: entries.length, pages, shots };
     },
 
     async finish() {
       await this.end();
-      const { text, count, pages } = await this.combined();
+      const { text, count, pages, shots } = await this.combined();
       const { h } = this.ctx;
       this.ctx.features.snapshot.offer({
         title: 'Share collected pages',
         name: `tssplus-collected-${snap().stamp()}.txt`,
         text,
-        intro: `${count} ${count === 1 ? 'view' : 'views'} from ${pages} ${pages === 1 ? 'page' : 'pages'}, in one file. ` +
+        intro: `${count} ${count === 1 ? 'view' : 'views'} from ${pages} ${pages === 1 ? 'page' : 'pages'}` +
+          (shots ? `, with ${shots} ${shots === 1 ? 'screenshot' : 'screenshots'}` : '') + ', in one file. ' +
           'It includes the text on those pages, so only share it with someone you trust.',
         extra: h('div', { class: 'row section' },
           h('button', { class: 'btn', onclick: async (e) => { await this.clear(); e.target.textContent = 'Cleared'; e.target.disabled = true; } }, 'Clear saved pages'))
       });
     },
 
-    open() {
+    async open() {
+      await this.checkShots();
       const { h } = this.ctx;
       this.ctx.openPanel({
         id: 'collect',
@@ -267,6 +333,14 @@
               !on && entries.length ? h('button', { class: 'btn', onclick: () => { close(); this.finish(); } }, `Share saved (${entries.length})`) : null,
               on ? h('button', { class: 'btn', onclick: () => { close(); this.end(); } }, 'Pause') : null,
               entries.length ? h('button', { class: 'btn', onclick: async () => { await this.clear(); close(); this.ctx.toast('Saved pages cleared.'); } }, 'Clear all') : null),
+            h('div', { class: 'section shots-row' },
+              this.shots === 'on'
+                ? h('span', { class: 'muted' }, this.shotError ? `Screenshots: on, but the last one failed (${this.shotError}).` : 'Screenshots: on. Each saved view includes a picture of the screen.')
+                : this.shots === 'needs-permission'
+                  ? h('div', {},
+                    h('div', { class: 'muted' }, 'Screenshots: off. Allowing them saves a picture of the screen with each view.'),
+                    h('button', { class: 'btn', onclick: () => { close(); chrome.runtime.sendMessage({ type: 'openScreenshots' }); } }, 'Allow screenshots'))
+                  : h('span', { class: 'muted' }, `Screenshots are not available in this browser${this.shotsWhy ? ` (${this.shotsWhy})` : ''}. Text is still saved.`)),
             entries.length
               ? h('div', { class: 'section' },
                 h('div', { class: 'muted' }, `${plural(entries.length, 'view')} from ${plural(routes.size, 'page')}`),
