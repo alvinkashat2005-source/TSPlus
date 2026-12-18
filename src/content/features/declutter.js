@@ -12,8 +12,11 @@
     '.sapUxAPObjectPageSection', '.sapUxAPObjectPageSubSection', '.sapMMessageStrip', '.sapMObjectHeader', '.sapMIBar',
     '.sapMBar', '.sapMList', '.sapMListTbl', '.sapMFlexBox', '.sapUiVlt', '.sapMVBox', '.sapMHBox', '.sapMDialog',
     '.sapMPopover', 'section', 'header', 'footer', 'aside', 'nav', '[role=region]', '[role=group]', '[role=toolbar]',
-    '[role=dialog]', '[role=complementary]', '[role=banner]', '[role=contentinfo]'
+    '[role=dialog]', '[role=complementary]', '[role=banner]', '[role=contentinfo]',
+    // Single links and list rows, so one unwanted link can go without its whole section.
+    '.sapMLIB', '[role=listitem]', 'li'
   ].join(', ');
+  const ITEM_SEL = '.sapMLIB, [role=listitem], li, .sapMGT, [role=link], a, button';
   const TITLE_SEL = '.sapMTitle, .sapFCardTitle, .sapFCardHeaderText, .sapMPanelHdr, .sapUshellTileBaseTitle, .sapMGTHdrTxt, ' +
     '.sapUxAPObjectPageSectionTitle, .sapUshellSectionTitle, .sapMMsgStripMessage, [role=heading], h1, h2, h3, h4, h5, h6';
   // UI5 adds these while you interact; they must not be part of the remembered identity.
@@ -25,7 +28,15 @@
     const aria = clean(el.getAttribute('aria-label'));
     if (aria.length > 1) return aria;
     const t = el.matches(TITLE_SEL) ? el : el.querySelector(TITLE_SEL);
-    return t ? clean(t.textContent) : '';
+    if (t) return clean(t.textContent);
+    // List rows and links are named by their first real text ("Schedule of Classes"),
+    // which skips arrow glyphs and counters that come after it.
+    if (!el.matches(ITEM_SEL)) return '';
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (/[A-Za-z0-9]/.test(n.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
+    });
+    const n = walker.nextNode();
+    return n ? clean(n.data) : '';
   }
 
   function classesOf(el) {

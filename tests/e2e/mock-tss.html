@@ -33,6 +33,84 @@
     <div class="sapMGT" role="link" tabindex="0" aria-label="Academic History" onclick="window.__clicked='history'">Academic History</div>
   </div>
 
+  <!-- Home page sections shaped like the real TSS student overview. -->
+  <style>
+    .sapUshellSection { margin: 16px; border-radius: 12px; background: #f7f7f7; padding: 8px; }
+    .sapMListUl { list-style: none; margin: 0; padding: 0; }
+    .sapMLIB { display: flex; align-items: center; height: 64px; border-bottom: 1px solid #ddd; padding: 0 12px; cursor: pointer; }
+    .sapMLIBContent { display: flex; align-items: center; gap: 16px; flex: 1; }
+    .sapMLIBImgNav { margin-left: auto; font-size: 20px; }
+  </style>
+  <div class="sapUshellSection" id="sec-apps">
+    <h3 class="sapMTitle sapMTitleStyleH4">TSS Apps - Main Campus</h3>
+    <ul class="sapMListItems sapMListUl">
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='soc'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Schedule of Classes</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='holds'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Holds</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='pd'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Personal Details</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='priv'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Privacy Details</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='bank'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Bank Accounts</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+    </ul>
+  </div>
+  <div class="sapUshellSection" id="sec-alumni">
+    <h3 class="sapMTitle sapMTitleStyleH4">UCSD Alumni</h3>
+    <ul class="sapMListItems sapMListUl">
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='apd'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Alumni Personal Details</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='tr'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Order Transcripts</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+    </ul>
+  </div>
+  <div class="sapUshellSection" id="sec-upcoming">
+    <h3 class="sapMTitle sapMTitleStyleH4">Upcoming Classes</h3>
+    <div>0 classes</div>
+    <div class="sapMIllustratedMessage"><svg class="sapMIllustratedMessageIllustration" width="160" height="160"><rect width="160" height="160" rx="80" fill="#cdd"/></svg><div>No classes</div></div>
+  </div>
+  <div class="sapUshellSection" id="sec-des">
+    <h3 class="sapMTitle sapMTitleStyleH4">Extended Studies (DES)</h3>
+    <ul class="sapMListItems sapMListUl">
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='cc'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Course Catalog</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='ca'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Certificate Audit</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='ds'">
+        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
+          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Disability Services</div></div></div></div>
+        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
+      </li>
+    </ul>
+  </div>
   <div class="sapMSF sapMSearchField">
     <form onsubmit="return false"><input class="sapMInputBaseInner sapMSFI" type="search" placeholder="Search" id="sf"></form>
   </div>

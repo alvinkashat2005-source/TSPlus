@@ -9,6 +9,9 @@
     tritonColors: true, // UCSD navy and gold shell
     compact: false, // denser tables and lists
     declutter: true, // "Hide things on this page"
+    mainCampusMode: true, // hide the Extended Studies (DES) and UCSD Alumni sections
+    appGrid: true, // phones: link lists become a grid of icons
+    tidyEmpty: true, // drop big illustrations from empty widgets
     textScale: 100, // percent
     focusRings: true, // clearer keyboard focus outlines
 

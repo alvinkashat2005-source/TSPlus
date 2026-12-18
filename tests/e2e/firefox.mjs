@@ -182,6 +182,33 @@ try {
   await sleep(300);
   check('GPA computed', (await shadow(`return s.querySelector('.stat.hero .v').textContent`)) === '3.667');
   await shot('ff-gpa-phone.png');
+  await shadow(`s.querySelector('.panel-scrim').click()`);
+  await sleep(300);
+
+  // Home page tidy-up at phone width
+  check('main campus mode hides Extended Studies', await exec(`return getComputedStyle(document.getElementById('sec-des')).display === 'none'`));
+  const grid = await exec(`const ul = document.querySelector('#sec-apps ul'); return { d: getComputedStyle(ul).display, n: ul.querySelectorAll('[data-tssp-tile]').length }`);
+  check('phone width turns links into an icon grid', grid.d === 'grid' && grid.n === 5, JSON.stringify(grid));
+  await exec(`document.getElementById('sec-apps').scrollIntoView()`);
+  await sleep(200);
+  await shot('ff-home-phone.png');
+
+  // Hide things on this page: tap a tile with a real WebDriver click
+  await shadow(`s.querySelector('.launcher').click()`);
+  await shadowClick('Hide things on this page');
+  await sleep(200);
+  const tileEl = Object.values(await wd('POST', `${S}/element`, { using: 'css selector', value: '#sec-apps li' }))[0];
+  await wd('POST', `${S}/element/${tileEl}/click`, {});
+  await sleep(200);
+  const pick = await shadow(`return s.querySelector('.pick-msg').textContent`);
+  check('hide tool selects the tapped link row', /Hide "Schedule of Classes"\?$/.test(pick), pick);
+  await shadowClick('Select bigger area');
+  await sleep(150);
+  check('"Select bigger area" picks the whole section', /TSS Apps - Main Campus/.test(await shadow(`return s.querySelector('.pick-msg').textContent`)));
+  await shadow(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Hide').click()`);
+  await sleep(300);
+  check('section hidden', await exec(`return getComputedStyle(document.getElementById('sec-apps')).display === 'none'`));
+  await shadowClick('Done');
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });
 
   // Theme through the UI5 bridge in the page's own world.

@@ -31,7 +31,7 @@ Firefox for Android only installs add-ons signed by Mozilla, so it has to go thr
    - **Unlisted**: Mozilla signs it but does not publish it; you get a signed `.xpi` to share yourself. Good for private testing.
 3. Mozilla's review usually takes anywhere from minutes to a few days.
 
-On a phone, open TS+ from the **TS+** button on TSS pages (there is no Ctrl+K). The planner shows one day at a time with a day picker, and buttons and inputs are sized for touch. Booking reminders and the RateMyProfessors right-click are hidden on Android, because Firefox for Android has no notifications or right-click menus for add-ons.
+On a phone, open TS+ from the **TS+** button on TSS pages (there is no Ctrl+K). Drag the button to either edge if it is in the way; it also tucks into the edge while you scroll. The planner shows one day at a time with a day picker, and buttons and inputs are sized for touch. Booking reminders and the RateMyProfessors right-click are hidden on Android, because Firefox for Android has no notifications or right-click menus for add-ons.
 
 If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an **Allow access** button.
 
@@ -46,6 +46,11 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack), plus a filter-based dark fallback. UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
 | **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines, high contrast themes. | TSS team said accessibility is "not where we want it to be". |
 | **Compact layout** | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
+| **Main campus mode** | Hides the "Extended Studies (DES)" and "UCSD Alumni" home sections. Turn off if you take DES courses. | Home page full of sections that do not apply. |
+| **App grid on phones** | Long link lists ("TSS Apps", "More Links") become a grid of icons, like a phone home screen. | Endless scrolling through full-width rows on mobile. |
+| **Hide anything** | TS+ menu > "Hide things on this page", tap a link, card or floating bar, and it stays hidden. "Select bigger area" widens the selection; "Hidden items" brings things back. | Cluttered pages and floating widgets. |
+| **Shrink empty widgets** | Drops big "No classes" style pictures. | Wasted space on phones. |
+| **Report a layout problem** | Saves a text outline of the page (UI5 classes, sizes, colors) to send to the developer. Page text is masked except interface labels, so names, grades and form values are not included. | Fixing layout and dark mode issues without a UCSD login. |
 | **Keep me signed in** | Quietly touches TSS every few minutes so it does not time out while open. | Timeout errors after inactivity. |
 | **Session recovery** | Detects "session expired" dialogs, offers one-click sign-in, and returns you to the page you were on. | Having to start over after a timeout. |
 | **Stuck-loading helper** | If TSS spins longer than a set time, offers a reload. | Endless "loading courses" during booking. |

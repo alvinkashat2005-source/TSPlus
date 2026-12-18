@@ -67,3 +67,77 @@ html.tssp-picking,
 html.tssp-picking * {
   cursor: crosshair !important;
 }
+
+/* ---------- Home page tidy-up (home.js) ---------- */
+
+/* Main campus mode: sections that only apply to Extended Studies students and alumni. */
+[data-tssp-off="campus"] {
+  display: none !important;
+}
+/* Big "nothing here" illustrations in empty widgets. */
+html.tssp-tidy [data-tssp-off="empty"] {
+  display: none !important;
+}
+
+/* App grid: link lists become a grid of icons on phones. */
+@media (max-width: 640px) {
+  html.tssp-appgrid [data-tssp-grid] {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 2px 4px !important;
+    padding: 6px 4px 10px !important;
+    height: auto !important;
+  }
+  html.tssp-appgrid [data-tssp-tile] {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 10px 2px 8px !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-align: center !important;
+  }
+  html.tssp-appgrid [data-tssp-flat] {
+    display: contents !important;
+  }
+  html.tssp-appgrid [data-tssp-tile-extra] {
+    display: none !important;
+  }
+  html.tssp-appgrid [data-tssp-tile-icon] {
+    margin: 0 !important;
+    flex: none !important;
+  }
+  html.tssp-appgrid [data-tssp-tile-text] {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden !important;
+    width: 100%;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11.5px !important;
+    line-height: 1.25 !important;
+    white-space: normal !important;
+    word-break: break-word;
+  }
+}
+
+/* ---------- Dark mode polish ---------- */
+
+/* Outline each section so cards stand apart from the page. */
+html.tssp-dark [data-tssp-section] {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09) !important;
+  border-radius: 14px !important;
+}
+/* Tone down bright white icon circles and pictures. */
+html.tssp-dark [data-tssp-section] img,
+html.tssp-dark [data-tssp-tile-icon] {
+  filter: brightness(0.8) saturate(0.9);
+}

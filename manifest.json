@@ -55,6 +55,7 @@
         "src/content/features/terms.js",
         "src/content/features/planner.js",
         "src/content/features/gpa.js",
+        "src/content/features/home.js",
         "src/content/features/declutter.js",
         "src/content/features/snapshot.js",
         "src/content/features/palette.js",

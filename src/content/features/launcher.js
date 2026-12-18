@@ -89,6 +89,7 @@
 
       // Tuck away while scrolling down, come back on scroll up or after a pause.
       const lastTop = new WeakMap();
+      if (document.scrollingElement) lastTop.set(document.scrollingElement, document.scrollingElement.scrollTop);
       let idle = null;
       this.onScroll = (e) => {
         const t = e.target === document ? document.scrollingElement : e.target;

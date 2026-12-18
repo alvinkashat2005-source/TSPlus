@@ -13,6 +13,9 @@ const GROUPS = [
       { key: 'tritonColors', label: 'UC San Diego colors', help: 'Navy and gold header and buttons.' },
       { key: 'compact', label: 'Compact layout', help: 'Fits more rows on screen.' },
       { key: 'declutter', label: 'Hide things you never use', help: 'TS+ button > "Hide things on this page", then tap.' },
+      { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and UCSD Alumni sections. Turn off if you take DES courses.' },
+      { key: 'appGrid', label: 'App grid on phones', help: 'Long link lists become a grid of icons.' },
+      { key: 'tidyEmpty', label: 'Shrink empty widgets', help: 'Drops big "No classes" style pictures.' },
       { key: 'textScale', label: 'Text size', type: 'select', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
       { key: 'focusRings', label: 'Clear keyboard focus', help: 'Bright outline on the focused element.' }
     ]

@@ -74,6 +74,20 @@ await page.keyboard.press('Enter');
 check('palette clicks the tile', (await page.evaluate(() => window.__clicked)) === 'appt');
 check('palette closed after run', (await shadowCount('.pal')) === 0);
 
+// Home page tidy-up
+const shown = (sel) => page.evaluate((x) => { const e = document.querySelector(x); return !!e && getComputedStyle(e).display !== 'none'; }, sel);
+check('main campus mode hides Extended Studies', !(await shown('#sec-des')));
+check('main campus mode hides UCSD Alumni', !(await shown('#sec-alumni')));
+check('main campus sections stay', await shown('#sec-apps') && await shown('#sec-upcoming'));
+check('empty widget illustration removed', !(await shown('#sec-upcoming svg')));
+check('section marked for dark outlines', (await page.evaluate(() => document.getElementById('sec-apps').getAttribute('data-tssp-section'))) === 'TSS Apps - Main Campus');
+check('desktop keeps the normal list (no grid)', (await page.evaluate(() => getComputedStyle(document.querySelector('#sec-apps ul')).display)) !== 'grid');
+await setSettings({ mainCampusMode: false });
+await page.waitForTimeout(400);
+check('turning main campus mode off brings DES back', await shown('#sec-des'));
+await setSettings({ mainCampusMode: true });
+await page.waitForTimeout(400);
+
 // Hide things on this page
 await page.evaluate(() => { window.__clicked = undefined; });
 await openTool('Hide things on this page');
@@ -119,11 +133,11 @@ check('launcher dragged to the left edge', afterDrag.left < 30, String(afterDrag
 check('dragging does not open the menu', !afterDrag.menu);
 check('launcher position remembered', (await sw.evaluate(() => chrome.storage.local.get('launcherPos'))).launcherPos?.side === 'left');
 await page.evaluate(() => { document.body.style.paddingBottom = '2000px'; });
-await page.mouse.wheel(0, 400);
-await page.waitForTimeout(300);
+for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(60); }
+await page.waitForTimeout(200);
 check('launcher tucks away while scrolling down', await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked')));
-await page.mouse.wheel(0, -400);
-await page.waitForTimeout(300);
+for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(60); }
+await page.waitForTimeout(200);
 check('launcher returns on scroll up', !(await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked'))));
 await page.evaluate(() => { document.body.style.paddingBottom = ''; window.scrollTo(0, 0); });
 
@@ -251,6 +265,32 @@ await ctx.close();
   await sh(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes('Add selected')).click()`);
   await p.waitForTimeout(300);
   check('phone: planner shows a day picker', (await sh(`return s.querySelectorAll('.day-picker button').length`)) === 5);
+  await sh(`s.querySelector('.panel-scrim').click()`);
+  await p.waitForTimeout(200);
+  const grid = await p.evaluate(() => {
+    const ul = document.querySelector('#sec-apps ul');
+    const tiles = [...ul.querySelectorAll('[data-tssp-tile]')];
+    return {
+      display: getComputedStyle(ul).display,
+      tiles: tiles.length,
+      arrowsHidden: [...ul.querySelectorAll('.sapMLIBImgNav')].every((a) => getComputedStyle(a).display === 'none'),
+      perRow: new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top))).size,
+      height: ul.getBoundingClientRect().height
+    };
+  });
+  check('phone: link list becomes an icon grid', grid.display === 'grid' && grid.tiles === 5, JSON.stringify(grid));
+  check('phone: grid arrows hidden', grid.arrowsHidden);
+  check('phone: 5 links fit in 2 rows', grid.perRow === 2, String(grid.perRow));
+  await p.evaluate(() => { window.__row = undefined; });
+  await p.locator('#sec-apps [data-tssp-tile]').first().tap();
+  check('phone: tapping a grid icon still opens it', (await p.evaluate(() => window.__row)) === 'soc');
+  if (shots) {
+    await p.evaluate(() => document.getElementById('sec-apps').scrollIntoView());
+    await p.screenshot({ path: path.join(shots, 'phone-home.png') });
+  }
+  await sh(`s.querySelector('.launcher').click()`);
+  await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
+  await p.waitForTimeout(300);
   check('phone: buttons are at least 40px tall', (await sh(`return s.querySelector('.btn.primary').getBoundingClientRect().height`)) >= 40);
   if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
   await phone.close();
