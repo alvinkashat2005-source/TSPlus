@@ -122,3 +122,27 @@ test('maintenanceState', () => {
   assert.equal(soon.state, 'soon');
   assert.equal(soon.minutesLeft, 10);
 });
+
+test('routeKey', () => {
+  assert.equal(P.routeKey('https://tss.ucsd.edu/fiori#YStudent-Overview'), 'tss.ucsd.edu/fiori#YStudent-Overview');
+  assert.equal(P.routeKey('https://tss.ucsd.edu/fiori?sap-client=100#YSchedule-view?sap-xapp-state=ABCDEF0123456789ABCDEF&/Detail/A123456789'),
+    'tss.ucsd.edu/fiori#YSchedule-view&/Detail/A000000000');
+  assert.equal(P.routeKey('https://tss.ucsd.edu/fiori#Course-display&/Item/ZZ3f9a8b7c6d5e4f3a2b1c'), 'tss.ucsd.edu/fiori#Course-display&/Item/…');
+  assert.equal(P.routeKey('https://tss.ucsd.edu/fiori'), 'tss.ucsd.edu/fiori#');
+});
+
+test('planCapture', () => {
+  const e = (id, route, lines, time) => ({ id, route, lines, time });
+  assert.deepEqual(P.planCapture([], '#A', 500), { action: 'add' });
+  // Nearly the same size: replace (latest wins).
+  assert.deepEqual(P.planCapture([e('1', '#A', 500, 1)], '#A', 520), { action: 'replace', id: '1' });
+  // Much bigger (search results loaded): keep both.
+  assert.deepEqual(P.planCapture([e('1', '#A', 500, 1)], '#A', 2000), { action: 'add' });
+  // Route already has 3 states: replace its oldest.
+  const three = [e('1', '#A', 100, 5), e('2', '#A', 1000, 2), e('3', '#A', 3000, 9)];
+  assert.deepEqual(P.planCapture(three, '#A', 6000), { action: 'replace', id: '2' });
+  // Full: a new route is refused, an existing one can still be updated.
+  const full = [e('1', '#A', 100, 1), e('2', '#B', 100, 1)];
+  assert.deepEqual(P.planCapture(full, '#C', 100, { maxTotal: 2 }), { action: 'full' });
+  assert.deepEqual(P.planCapture(full, '#B', 105, { maxTotal: 2 }), { action: 'replace', id: '2' });
+});

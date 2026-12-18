@@ -362,7 +362,51 @@
     return { state: 'up', minutesLeft: until };
   }
 
+  // ---------- Collect mode (saving snapshots of many pages) ----------
+
+  /**
+   * A page's name for collect mode, from its URL: the Fiori app ("#YSchedule-view")
+   * plus any inner route ("&/Detail/0000"). Query strings are dropped, and long
+   * numbers and tokens are blanked, since they can be IDs.
+   */
+  function routeKey(href) {
+    const url = new URL(href);
+    const hash = url.hash || '#';
+    const [head, ...inner] = hash.split('&/');
+    let key = head.split('?')[0];
+    if (inner.length) key += '&/' + inner.join('&/').split('?')[0];
+    key = key.replace(/[A-Za-z0-9_-]{16,}/g, (t) => (/\d/.test(t) ? '…' : t)).replace(/\d{4,}/g, (d) => '0'.repeat(d.length));
+    return url.hostname + url.pathname + key;
+  }
+
+  /**
+   * Decides where a new snapshot of `route` goes. A page can have a few
+   * different states (empty, with search results, with a dialog open), so a
+   * route keeps up to `maxPerRoute` snapshots that differ in size by more than
+   * `similar`; a new one replaces the stored one it most resembles.
+   */
+  function planCapture(entries, route, lines, { maxPerRoute = 3, maxTotal = 60, similar = 0.15 } = {}) {
+    const same = entries.filter((e) => e.route === route);
+    let closest = null;
+    let best = Infinity;
+    for (const e of same) {
+      const diff = Math.abs(e.lines - lines) / Math.max(e.lines, lines, 1);
+      if (diff < best) {
+        best = diff;
+        closest = e;
+      }
+    }
+    if (closest && best < similar) return { action: 'replace', id: closest.id };
+    if (same.length >= maxPerRoute) {
+      const oldest = same.reduce((a, b) => (a.time <= b.time ? a : b));
+      return { action: 'replace', id: oldest.id };
+    }
+    if (entries.length >= maxTotal) return { action: 'full' };
+    return { action: 'add' };
+  }
+
   const api = {
+    routeKey, planCapture,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
     formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,
     pacificClock, maintenanceState, DAY_ORDER

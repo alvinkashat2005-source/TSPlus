@@ -214,6 +214,27 @@ try {
   await shadowClick('Done');
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });
 
+  // Collect mode
+  await shadow(`s.querySelector('.launcher').click()`);
+  await shadowClick('Collect pages');
+  await sleep(200);
+  await shadowClick('Start collecting');
+  let pill = '';
+  for (let i = 0; i < 30 && !/1 saved|Saved/.test(pill); i++) {
+    await sleep(300);
+    pill = await shadow(`return s.querySelector('.collect-pill')?.textContent || ''`);
+  }
+  check('collect mode saves the page', /1 saved|Saved/.test(pill), pill);
+  await shadow(`s.querySelector('.collect-pill').click()`);
+  await sleep(200);
+  await shadowClick('Finish and share');
+  await sleep(500);
+  const intro = await shadow(`return s.querySelector('.panel-body p').textContent`);
+  check('collect mode offers one combined file', /^1 view from 1 page/.test(intro), intro);
+  await shadowClick('Clear saved pages');
+  await sleep(200);
+  await shadow(`s.querySelector('.panel-scrim').click()`);
+
   // Theme through the UI5 bridge in the page's own world.
   await setSettings({ theme: 'sap_horizon_dark' });
   await go('https://tss.ucsd.edu/fiori#Shell-home');

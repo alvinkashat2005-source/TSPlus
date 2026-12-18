@@ -128,6 +128,54 @@ check('snapshot records script positioning', /easyScanLayoutItemWrapper[^\n]*pos
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
 await page.keyboard.press('Escape');
 
+// Collect mode: snapshot every page visited, share them as one file
+const collected = () => sw.evaluate(async () => (await chrome.storage.local.get('collect')).collect || { entries: [] });
+const waitCollected = async (n, ms = 20000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if ((await collected()).entries.length >= n) return true;
+    await page.waitForTimeout(400);
+  }
+  return false;
+};
+const pillText = () => page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-pill')?.textContent || '');
+await openTool('Collect pages');
+await page.waitForTimeout(200);
+await shadowClick('Start collecting');
+check('collect mode saves the page once it settles', await waitCollected(1));
+await page.evaluate(() => { location.hash = '#YSchedule-view'; });
+check('collect mode saves the next page too', await waitCollected(2));
+let col = await collected();
+check('each page is saved under its own name', new Set(col.entries.map((e) => e.route)).size === 2, JSON.stringify(col.entries.map((e) => e.route)));
+check('collect pill shows the count', /Collecting · 2 saved|Saved/.test(await pillText()), await pillText());
+await page.reload();
+await page.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.collect-pill'), null, { timeout: 8000 }).catch(() => {});
+check('collect mode stays on after a reload', (await pillText()).length > 0);
+await page.waitForTimeout(3500);
+check('a reload of the same page updates it instead of adding a copy', (await collected()).entries.length === 2, String((await collected()).entries.length));
+await openTool('Collect mode (2 saved)');
+await page.waitForTimeout(200);
+await shadowClick('Save this view now');
+check('"Save this view now" adds a view', await waitCollected(3, 5000));
+await openTool('Collect mode');
+await page.waitForTimeout(200);
+await shadowClick('Finish and share');
+await page.waitForTimeout(500);
+const colDl = page.waitForEvent('download');
+await shadowClick('Download file');
+const all = fs.readFileSync(await (await colDl).path(), 'utf8');
+check('combined file lists every view', /Views: 3 from 2 pages/.test(all) && (all.match(/^===== View \d of 3:/gm) || []).length === 3, all.slice(0, 400));
+check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
+check('combined file is masked like a snapshot', !all.includes('Intro to Programming') && !all.includes('"B+"') && all.includes('"TSS Apps - Main Campus"'));
+check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');
+await shadowClick('Clear saved pages');
+await page.waitForTimeout(300);
+const leftover = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('collect:')).length);
+check('clearing removes every saved page', (await collected()).entries.length === 0 && leftover === 0, String(leftover));
+await page.keyboard.press('Escape');
+await page.evaluate(() => { location.hash = '#Shell-home'; });
+await page.waitForTimeout(300);
+
 // Launcher: drag to the left edge, tuck while scrolling
 const lb = await page.evaluate(() => { const r = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 await page.mouse.move(lb.x, lb.y);

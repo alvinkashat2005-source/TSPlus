@@ -121,6 +121,7 @@
         f.declutter && { label: '🧹  Hide things on this page', run: () => f.declutter.startPicking() },
         f.declutter && hidden && { label: `👁️  Hidden items (${hidden})`, run: () => f.declutter.openHiddenList() },
         f.snapshot && { label: '🩺  Report a layout problem', run: () => f.snapshot.save() },
+        f.collect && { label: f.collect.state.on ? `📚  Collect mode (${f.collect.count} saved)` : '📚  Collect pages', run: () => f.collect.open() },
         { label: '⚙️  Settings', run: () => chrome.runtime.sendMessage({ type: 'openOptions' }) }
       ].filter(Boolean);
     },

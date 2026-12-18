@@ -56,7 +56,8 @@
     lines.push(
       'TS+ page snapshot (text masked except interface labels)',
       `TS+ ${chrome.runtime.getManifest().version}`,
-      `Page: ${location.origin}${location.pathname}${location.hash.split('?')[0]}`,
+      `Page: https://${TSSPlusParse.routeKey(location.href)}`,
+      `Title: ${keepOrMask(document.title.trim(), true)}`,
       `Viewport: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, touch=${ctx.isTouch()}`,
       `Browser: ${navigator.userAgent}`,
       `Settings: theme=${s.theme} compact=${s.compact} textScale=${s.textScale} tritonColors=${s.tritonColors}`,
@@ -124,27 +125,36 @@
     },
     save() {
       const text = build(this.ctx);
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-      const name = `tssplus-snapshot-${stamp}.txt`;
+      const lines = text.split('\n').length;
+      this.offer({
+        title: 'Report a layout problem',
+        name: `tssplus-snapshot-${stamp()}.txt`,
+        text,
+        intro: `Snapshot of this page is ready (${lines} lines). It lists the page's building blocks, sizes and colors. ` +
+          'Text on the page is blanked out except short labels like section titles and buttons, so names, ID numbers, grades and form values are not included.'
+      });
+      return text;
+    },
+
+    /** A panel to share, download or copy a text file. Also used by collect mode. */
+    offer({ title, intro, name, text, extra }) {
       const file = typeof File === 'function' ? new File([text], name, { type: 'text/plain' }) : null;
       const canShareFile = Boolean(file && navigator.canShare && navigator.canShare({ files: [file] }));
-      const lines = text.split('\n').length;
       this.ctx.openPanel({
         id: 'snapshot',
-        title: 'Report a layout problem',
+        title,
         width: 520,
         render: (body) => {
           const { h } = this.ctx;
           const status = h('div', { class: 'muted', role: 'status' });
           body.append(
-            h('p', {}, `Snapshot of this page is ready (${lines} lines). It lists the page's building blocks, sizes and colors. ` +
-              'Text on the page is blanked out except short labels like section titles and buttons, so names, ID numbers, grades and form values are not included.'),
+            h('p', {}, intro),
             h('div', { class: 'row section' },
               canShareFile ? h('button', {
                 class: 'btn primary',
                 onclick: async () => {
                   try {
-                    await navigator.share({ files: [file], title: 'TS+ page snapshot' });
+                    await navigator.share({ files: [file], title });
                   } catch (e) {
                     if (e.name !== 'AbortError') status.textContent = `Sharing failed (${e.message}). Try Download instead.`;
                   }
@@ -169,14 +179,18 @@
                 }
               }, 'Copy text')),
             status,
+            extra || null,
             h('details', {}, h('summary', { class: 'muted' }, 'Preview'),
               h('pre', { style: { whiteSpace: 'pre', overflow: 'auto', maxHeight: '50vh', fontSize: '11px', background: 'var(--bg-2)', padding: '8px', borderRadius: '8px' } },
                 text.slice(0, 20000))));
         }
       });
-      return text;
     }
   });
 
-  globalThis.TSSPlusSnapshot = build;
+  function stamp() {
+    return new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  }
+
+  globalThis.TSSPlusSnapshot = { build, stamp };
 })();
