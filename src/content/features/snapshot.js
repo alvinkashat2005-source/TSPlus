@@ -28,10 +28,22 @@
     return el.matches(LABEL_SEL) || Boolean(el.closest(LABEL_SEL));
   }
 
+  // Words that  appear unmasked in interface labels. TSS also puts personal
+  // details in label-like places (a page header with your name, "Date of Birth:
+  // 01/02/2003"), so labels are masked word by word: only these words are kept,
+  // and digits are always blanked. The first list comes from real TSS labels.
+  const VOCAB = new Set((
+    'acad academic account accounts activities adapt address addresses adm admissions advising aid all alumni an and appl appointment apps attendance audit authorization available awarded bank billing birth blocks building calendar campus cancel canceled canvas cap cash center changes citizens city class classes clearinghouse click closed closes code cohort college contact correspondence country course courses credits cumulative current date dates day deactivate december degree degrees department deposit desc details development diego direct directed directory do edit effective email emergency enrollment enrollments evaluations event events expression external fee fees filters financial first for fri gender go grade group here history hold holds holiday honors id identity in information instruction instructor international is last legal level links lived load location mail mailing main maintain major make materials meeting method middle mobile modality mon more multiple my name national new next no non not number of officially opens opt order orientation other pass period permanent person personal persons phone planner postal privacy pronouns publish purposes quarters reason received recognized refund region register related relationship remove request requests requirements residency san sat save schedule school seats second section sections select selected session sexual social standard status street student studies submission suffix summary sun system tea teaching telephone term textbook the this thu times timetable title to today total transcripts triton tritonpay tss tue tuition type uc undergraduate unit university upcoming view virtual vote waitlists wed week wishlisted work year ' +
+    'a about accept action actions active add added after again agree alert all also amount any app application apply approve approved archive are as at attachment attachments back balance be before begin below book booked booking bookings browse business but by can cancelled card cards change charge check choose clear close collapse comment comments complete completed confirm continue copy create created credit customize dashboard data default delete deleted description deselect detail dialog disabled discussion display document documents done down download drop due duration e-mail each early end ended ends enroll enrolled enter error example exam exams expand export failed fall false field file filter final find finish first from full go grades graduate grading group header help hide high home hour hours if import inactive include info instructions items its january february march     september october november key keep lab label language later learn lecture less letter limit list loading lock log login logout low manage max maximum me menu message messages min minimum minutes missing modify module modules month months monday tuesday wednesday thursday friday saturday sunday move name names need never news no none note notes notification notifications now of off ok on one online only open optional options or out overview page pages paid password pay payment pending per phone please preferences preview previous print priority profile program progress quarter quick read ready record records refresh reject remaining reset result results return review room save saved search see send set settings share show sign size skip sort spring start started state step submit submitted success  support switch tab table tabs task tasks text time tip top true try units unknown up update updated upload use user valid value values version waitlist waitlisted warning welcome what when where which winter with yes you your'
+  ).split(/\s+/));
+
+  function maskWords(t) {
+    return t.replace(/\d/g, '0').replace(/[A-Za-z][A-Za-z'’]*/g, (w) => (w.length > 1 && VOCAB.has(w.toLowerCase()) ? w : mask(w)));
+  }
+
   function keepOrMask(t, isUiLabel) {
-    // Keep short interface labels; mask everything else, and mask anything that looks personal.
-    const personal = /@|\d{5,}|welcome|hello|hi,/i.test(t);
-    return isUiLabel && t.length <= 40 && !personal ? t : mask(t.slice(0, 40));
+    // Mask everything except known words in short interface labels.
+    return isUiLabel && t.length <= 60 && !t.includes('@') ? maskWords(t) : mask(t.slice(0, 40));
   }
 
   function shownText(el) {

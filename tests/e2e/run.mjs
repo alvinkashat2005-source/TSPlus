@@ -123,6 +123,7 @@ check('snapshot lists UI5 classes', snap.includes('div.sapMGT'));
 check('snapshot keeps interface labels', snap.includes('"Booked Modules"') && snap.includes('"Grade"'));
 check('snapshot masks grades and names', !snap.includes('"B+"') && snap.includes('"X+"') && !snap.includes('Intro to Programming'));
 check('snapshot looks inside web components', snap.includes('#shadow-root') && snap.includes('title-text="Campus Links"') && snap.includes('li.ui5-li-root'));
+check('snapshot masks personal details shown in titles and labels', !/Jordan|Quill|01\/02\/2003|1234/.test(snap) && snap.includes('"Date of Birth: 00/00/0000"'));
 check('snapshot keeps card titles and link names', snap.includes('"TSS Apps - Main Campus"') && snap.includes('"Schedule of Classes"'));
 check('snapshot records script positioning', /easyScanLayoutItemWrapper[^\n]*pos=absolute[^\n]*fixed-h/.test(snap));
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
