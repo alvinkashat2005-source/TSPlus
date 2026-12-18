@@ -13,15 +13,17 @@
  */
 (function () {
   const HEAD_SEL = '.sapMTitle, .sapFCardTitle, .sapMPanelHdr, .sapUshellSectionTitle, .sapUxAPObjectPageSectionTitle, ' +
-    '.sapMObjectHeaderTitle, [role=heading], h1, h2, h3, h4, h5, h6';
+    '.sapMObjectHeaderTitle, [role=heading], h1, h2, h3, h4, h5, h6, ' +
+    // UI5 Web Components keep the title in an attribute; the text itself is in a shadow root.
+    'ui5-title, ui5-card-header[title-text], [title-text], [header-text]';
   const ROW_SEL = 'li, [role=listitem], .sapMLIB';
   const ICON_SEL = 'img, svg, .sapUiIcon, .sapMImg, .sapMAvatar, .sapFAvatar';
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
   const VOLATILE = /^(sapMFocus|sapMLIBFocus|sapUiFocus|sapMPressed|sapMActive|sapMHover|tssp-)/;
-  const MARKS = ['data-tssp-section', 'data-tssp-off', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
+  const MARKS = ['data-tssp-section', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
     'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat'];
 
-  const text = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
+  const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
   const sig = (el) => el.tagName + '.' + [...el.classList].filter((c) => !VOLATILE.test(c)).sort().join('.');
 
   function headings(doc) {
@@ -99,11 +101,12 @@
   }
 
   /** Drops big illustrations from sections that say there is nothing to show. */
-  function tidyEmpty(section) {
-    if (!/\b(no|0) (classes|events|items|tasks|results|data|courses)\b|nothing (to show|here)/i.test(text(section))) return;
-    for (const el of section.querySelectorAll('.sapMIllustratedMessageIllustration, svg, img')) {
-      if (el.closest('[data-tssp-off]')) continue;
-      if (el.getBoundingClientRect().height >= 90) el.setAttribute('data-tssp-off', 'empty');
+  function tidyEmpty(section, ctx) {
+    const words = section.textContent + ' ' + ctx.shadowRoots(section).map((r) => r.textContent).join(' ');
+    if (!/\b(no|0) (classes|events|items|tasks|results|data|courses)\b|nothing (to show|here)/i.test(words)) return;
+    for (const el of ctx.deepQueryAll(section, '.sapMIllustratedMessageIllustration, ui5-illustrated-message, svg, img')) {
+      if (el.hasAttribute('data-tssp-hide')) continue;
+      if (el.getBoundingClientRect().height >= 90) ctx.hideEl(el, 'empty');
     }
   }
 
@@ -114,6 +117,11 @@
       this.run = () => this.apply();
       ctx.onReady(this.run);
       this.unsub = ctx.onMutations(this.run);
+      // TSS keeps building the page after it loads, and web components render
+      // without changes this observer can see, so check again a few times early on.
+      this.timers = [600, 1500, 3000, 6000, 10000].map((ms) => setTimeout(this.run, ms));
+      this.onHash = () => [300, 1200, 3000].forEach((ms) => this.timers.push(setTimeout(this.run, ms)));
+      window.addEventListener('hashchange', this.onHash);
     },
     update() {
       this.apply();
@@ -122,6 +130,8 @@
       const html = document.documentElement;
       html.classList.remove('tssp-appgrid', 'tssp-tidy');
       for (const m of MARKS) document.querySelectorAll(`[${m}]`).forEach((el) => el.removeAttribute(m));
+      this.ctx.unhideAll('campus');
+      this.ctx.unhideAll('empty');
     },
     apply() {
       const s = this.ctx.settings;
@@ -129,8 +139,9 @@
       if (!document.body) return;
       html.classList.toggle('tssp-appgrid', !!s.appGrid);
       html.classList.toggle('tssp-tidy', !!s.tidyEmpty);
-      // Undo marks whose setting was turned off.
-      if (!s.mainCampusMode) document.querySelectorAll('[data-tssp-off="campus"]').forEach((el) => el.removeAttribute('data-tssp-off'));
+      // Undo what a setting that was turned off had hidden.
+      if (!s.mainCampusMode) this.ctx.unhideAll('campus');
+      if (!s.tidyEmpty) this.ctx.unhideAll('empty');
 
       const all = headings(document);
       for (const h of all) {
@@ -139,15 +150,17 @@
         const title = text(h);
         if (section.getAttribute('data-tssp-section') !== title) section.setAttribute('data-tssp-section', title);
         if (s.mainCampusMode && NOT_FOR_MAIN_CAMPUS.some((re) => re.test(title))) {
-          section.setAttribute('data-tssp-off', 'campus');
+          this.ctx.hideEl(section, 'campus');
           continue;
         }
         if (s.appGrid && !section.querySelector('[data-tssp-grid]')) gridify(section);
-        if (s.tidyEmpty) tidyEmpty(section);
+        if (s.tidyEmpty) tidyEmpty(section, this.ctx);
       }
     },
     stop() {
       this.unsub && this.unsub();
+      (this.timers || []).forEach(clearTimeout);
+      window.removeEventListener('hashchange', this.onHash);
       this.clear();
     }
   });

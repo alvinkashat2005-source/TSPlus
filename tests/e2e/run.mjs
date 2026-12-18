@@ -34,6 +34,7 @@ check('service worker loaded', !!sw);
 // Use a fixed daytime clock so the maintenance banner does not interfere (noon PT).
 const page = await ctx.newPage();
 page.on('pageerror', (e) => { console.log('pageerror', e.message); failures++; });
+page.on('console', (m) => { if (/TS\+/.test(m.text())) console.log('console', m.type(), m.text()); });
 await page.goto('https://tss.ucsd.edu/fiori#Shell-home');
 await page.waitForFunction(() => document.getElementById('tssplus-root'));
 
@@ -74,17 +75,20 @@ await page.keyboard.press('Enter');
 check('palette clicks the tile', (await page.evaluate(() => window.__clicked)) === 'appt');
 check('palette closed after run', (await shadowCount('.pal')) === 0);
 
-// Home page tidy-up
+// Home page tidy-up (give TS+ a moment to finish its early passes)
+await page.waitForFunction(() => document.querySelectorAll('[data-tssp-hide="campus"]').length >= 3, null, { timeout: 12000 }).catch(() => {});
 const shown = (sel) => page.evaluate((x) => { const e = document.querySelector(x); return !!e && getComputedStyle(e).display !== 'none'; }, sel);
-check('main campus mode hides Extended Studies', !(await shown('#sec-des')));
+check('main campus mode hides Extended Studies', !(await shown('#sec-des')), await page.evaluate(() => { const e = document.getElementById('sec-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')} style=${e.getAttribute('style')} url=${location.hash}`; }));
 check('main campus mode hides UCSD Alumni', !(await shown('#sec-alumni')));
-check('main campus sections stay', await shown('#sec-apps') && await shown('#sec-upcoming'));
+check('main campus sections stay', await shown('#sec-apps') && await shown('#sec-upcoming') && await shown('#wc-links'));
+check('main campus mode hides a web component card (title in shadow DOM)', !(await shown('#wc-des')), await page.evaluate(() => { const e = document.getElementById('wc-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')} style=${e.getAttribute('style')} sections=${[...document.querySelectorAll('[data-tssp-section]')].map((x) => x.id).join(',')}`; }));
 check('empty widget illustration removed', !(await shown('#sec-upcoming svg')));
 check('section marked for dark outlines', (await page.evaluate(() => document.getElementById('sec-apps').getAttribute('data-tssp-section'))) === 'TSS Apps - Main Campus');
 check('desktop keeps the normal list (no grid)', (await page.evaluate(() => getComputedStyle(document.querySelector('#sec-apps ul')).display)) !== 'grid');
 await setSettings({ mainCampusMode: false });
 await page.waitForTimeout(400);
 check('turning main campus mode off brings DES back', await shown('#sec-des'));
+check('main campus mode works on web components too', await page.evaluate(() => getComputedStyle(document.getElementById('wc-des')).display === 'none') === false);
 await setSettings({ mainCampusMode: true });
 await page.waitForTimeout(400);
 
@@ -112,13 +116,17 @@ check('tile restored', await page.evaluate(() => getComputedStyle(document.query
 await page.keyboard.press('Escape');
 
 // Layout snapshot
-const snapDl = page.waitForEvent('download');
 await openTool('Report a layout problem');
+await page.waitForTimeout(200);
+const snapDl = page.waitForEvent('download');
+await shadowClick('Download file');
 const snap = fs.readFileSync(await (await snapDl).path(), 'utf8');
 check('snapshot lists UI5 classes', snap.includes('div.sapMGT'));
 check('snapshot keeps interface labels', snap.includes('"Booked Modules"') && snap.includes('"Grade"'));
 check('snapshot masks grades and names', !snap.includes('"B+"') && snap.includes('"X+"') && !snap.includes('Intro to Programming'));
+check('snapshot looks inside web components', snap.includes('#shadow-root') && snap.includes('title-text="More Links - Main Campus"') && snap.includes('li.ui5-li-root'));
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
+await page.keyboard.press('Escape');
 
 // Launcher: drag to the left edge, tuck while scrolling
 const lb = await page.evaluate(() => { const r = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
@@ -193,7 +201,7 @@ check('booking wording restored', (await page.evaluate(() => document.querySelec
 // Loading watchdog
 await setSettings({ watchdogSeconds: 10 });
 await page.evaluate(() => { document.getElementById('busy-slot').innerHTML = '<div class="sapUiLocalBusyIndicator"></div>'; });
-await page.waitForTimeout(11500);
+await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.toast[data-id=watchdog]'), null, { timeout: 16000 }).catch(() => {});
 check('watchdog offers reload', (await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.toast[data-id=watchdog]')?.textContent || '')).includes('Reload'));
 
 // Session recovery: remember the deep page, then expire.
@@ -288,6 +296,31 @@ await ctx.close();
     await p.evaluate(() => document.getElementById('sec-apps').scrollIntoView());
     await p.screenshot({ path: path.join(shots, 'phone-home.png') });
   }
+
+  // Hide tool with real touch taps (this is what was broken on phones).
+  await sh(`s.querySelector('.launcher').click()`);
+  await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Hide things')).click()`);
+  await p.waitForTimeout(200);
+  await p.evaluate(() => { window.__row = undefined; document.querySelector('#wc-links ui5-li').scrollIntoView({ block: 'center' }); });
+  await p.waitForTimeout(200);
+  await p.locator('#wc-links ui5-li').first().tap();
+  await p.waitForTimeout(200);
+  const tapMsg = await sh(`return s.querySelector('.pick-msg').textContent`);
+  check('phone: tapping a web component row selects it', tapMsg === 'Hide "Canvas"?', tapMsg);
+  check('phone: the tap does not open the link', (await p.evaluate(() => window.__row)) === undefined);
+  await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Select bigger area').click()`);
+  await p.waitForTimeout(100);
+  await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Select bigger area').click()`);
+  await p.waitForTimeout(100);
+  check('phone: "Select bigger area" reaches the whole card', (await sh(`return s.querySelector('.pick-msg').textContent`)) === 'Hide "More Links - Main Campus"?');
+  await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Hide').click()`);
+  await p.waitForTimeout(300);
+  check('phone: card hidden', await p.evaluate(() => getComputedStyle(document.getElementById('wc-links')).display === 'none'));
+  await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Done').click()`);
+  await p.reload();
+  await p.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.launcher'));
+  await p.waitForTimeout(800);
+  check('phone: card stays hidden after reload', await p.evaluate(() => getComputedStyle(document.getElementById('wc-links')).display === 'none'));
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
   await p.waitForTimeout(300);

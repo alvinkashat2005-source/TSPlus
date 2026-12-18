@@ -111,6 +111,30 @@
       </li>
     </ul>
   </div>
+  <!-- Sections built from UI5 Web Components, with shadow roots like the real thing. -->
+  <script>
+    customElements.define('ui5-card', class extends HTMLElement {
+      constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host{display:block;margin:16px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #ddd}</style><div class="ui5-card-root" role="region"><slot name="header"></slot><slot></slot></div>'; }
+    });
+    customElements.define('ui5-card-header', class extends HTMLElement {
+      constructor() { super(); this.attachShadow({ mode: 'open' }); }
+      connectedCallback() { this.shadowRoot.innerHTML = '<div class="ui5-card-header" role="heading" style="padding:12px;font-size:20px">' + this.getAttribute('title-text') + '</div>'; }
+    });
+    customElements.define('ui5-list', class extends HTMLElement {
+      constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<ul class="ui5-list-ul" role="list" style="list-style:none;margin:0;padding:0"><slot></slot></ul>'; }
+    });
+    customElements.define('ui5-li', class extends HTMLElement {
+      constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<li class="ui5-li-root" role="listitem" style="display:flex;align-items:center;height:56px;gap:12px;padding:0 12px;border-top:1px solid #eee"><span class="ui5-li-icon" style="width:32px;height:32px;border-radius:50%;background:#dde"></span><span class="ui5-li-title"><slot></slot></span><span class="ui5-li-nav" style="margin-left:auto">&#8250;</span></li>'; }
+    });
+  </script>
+  <ui5-card id="wc-links">
+    <ui5-card-header slot="header" title-text="More Links - Main Campus"></ui5-card-header>
+    <ui5-list><ui5-li icon="education" onclick="window.__row='canvas'">Canvas</ui5-li><ui5-li icon="lead">TritonPay</ui5-li><ui5-li icon="flag">U.S. Citizens Register to Vote</ui5-li></ui5-list>
+  </ui5-card>
+  <ui5-card id="wc-des">
+    <ui5-card-header slot="header" title-text="Extended Studies (DES)"></ui5-card-header>
+    <ui5-list><ui5-li icon="course-book">Course Catalog</ui5-li></ui5-list>
+  </ui5-card>
   <div class="sapMSF sapMSearchField">
     <form onsubmit="return false"><input class="sapMInputBaseInner sapMSFI" type="search" placeholder="Search" id="sf"></form>
   </div>

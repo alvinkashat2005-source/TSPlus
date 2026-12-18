@@ -1,11 +1,16 @@
 /*
- * "Hide things on this page": tap any TSS card, banner, toolbar or floating
- * element to hide it for good. TS+ remembers it by its title and CSS
- * classes, so it stays hidden after reloads. Hidden items can be restored
- * from the TS+ menu.
+ * "Hide things on this page": tap any TSS card, link, banner, toolbar or
+ * floating element to hide it for good. TS+ remembers it by its title and
+ * CSS classes (or tag name, for web components), so it stays hidden after
+ * reloads. Hidden items can be restored from the TS+ menu.
+ *
+ * Works through UI5 Web Components' shadow roots, and on touchscreens:
+ * selection happens on pointerup, because cancelling touch events (to keep
+ * TSS from reacting) also cancels the click that would follow.
  */
 (function () {
   const KEY = 'hiddenItems';
+  const REASON = 'user';
   // Containers that make sense to hide as a unit.
   const CANDIDATES = [
     '.sapFCard', '.sapMPanel', '.sapUshellSection', '.sapUshellTile', '.sapMGT', '.sapFGridContainerItemWrapper',
@@ -16,27 +21,45 @@
     // Single links and list rows, so one unwanted link can go without its whole section.
     '.sapMLIB', '[role=listitem]', 'li'
   ].join(', ');
-  const ITEM_SEL = '.sapMLIB, [role=listitem], li, .sapMGT, [role=link], a, button';
+  const ITEM_SEL = '.sapMLIB, [role=listitem], li, .sapMGT, [role=link], a, button, ui5-li, ui5-li-custom, ui5-li-standard, ui5-link, ui5-button';
   const TITLE_SEL = '.sapMTitle, .sapFCardTitle, .sapFCardHeaderText, .sapMPanelHdr, .sapUshellTileBaseTitle, .sapMGTHdrTxt, ' +
-    '.sapUxAPObjectPageSectionTitle, .sapUshellSectionTitle, .sapMMsgStripMessage, [role=heading], h1, h2, h3, h4, h5, h6';
+    '.sapUxAPObjectPageSectionTitle, .sapUshellSectionTitle, .sapMMsgStripMessage, [role=heading], h1, h2, h3, h4, h5, h6, ui5-title';
+  const TITLE_ATTRS = ['title-text', 'header-text', 'heading-text', 'heading', 'text'];
   // UI5 adds these while you interact; they must not be part of the remembered identity.
   const VOLATILE = /^(sapMFocus|sapMLIBFocus|sapUiFocus|sapMPressed|sapMBtnActive|sapMActive|sapUiAffordance|sapMHover|sapUiLocalBusy|tssp-)/;
 
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const isCustom = (el) => el.tagName.includes('-');
 
-  function labelOf(el) {
-    const aria = clean(el.getAttribute('aria-label'));
-    if (aria.length > 1) return aria;
-    const t = el.matches(TITLE_SEL) ? el : el.querySelector(TITLE_SEL);
-    if (t) return clean(t.textContent);
-    // List rows and links are named by their first real text ("Schedule of Classes"),
-    // which skips arrow glyphs and counters that come after it.
-    if (!el.matches(ITEM_SEL)) return '';
+  function attrTitle(el) {
+    for (const a of TITLE_ATTRS) {
+      const v = clean(el.getAttribute(a));
+      if (v) return v;
+    }
+    return '';
+  }
+
+  function firstText(el) {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => (/[A-Za-z0-9]/.test(n.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
     });
     const n = walker.nextNode();
     return n ? clean(n.data) : '';
+  }
+
+  function labelOf(el) {
+    const aria = clean(el.getAttribute('aria-label'));
+    if (aria.length > 1) return aria;
+    const own = attrTitle(el);
+    if (own) return own;
+    // A web component card names itself through its header's title-text.
+    const header = el.querySelector('[title-text], [header-text], [heading-text]');
+    if (header) return attrTitle(header);
+    const t = el.matches(TITLE_SEL) ? el : el.querySelector(TITLE_SEL);
+    if (t) return clean(t.textContent);
+    // List rows and links are named by their first real text ("Schedule of Classes"),
+    // which skips arrow glyphs and counters that come after it.
+    return el.matches(ITEM_SEL) ? firstText(el) : '';
   }
 
   function classesOf(el) {
@@ -46,33 +69,8 @@
   /** A CSS selector for "elements like this one", or null if there is nothing stable to go on. */
   function signature(el) {
     const classes = classesOf(el);
-    if (!classes.length) return null;
+    if (!classes.length && !isCustom(el)) return null;
     return el.tagName.toLowerCase() + classes.map((c) => '.' + CSS.escape(c)).join('');
-  }
-
-  function isCandidate(el) {
-    if (!el || el === document.body || el === document.documentElement || el.id === 'tssplus-root') return false;
-    if (!signature(el)) return false;
-    const r = el.getBoundingClientRect();
-    if (r.width < 24 || r.height < 16) return false;
-    if (el.matches(CANDIDATES)) return true;
-    const pos = getComputedStyle(el).position;
-    return pos === 'fixed' || pos === 'sticky'; // floating bars and buttons
-  }
-
-  function nextCandidate(from) {
-    for (let el = from; el; el = el.parentElement) if (isCandidate(el)) return el;
-    return null;
-  }
-
-  function matchesOf(item, doc = document) {
-    let els;
-    try {
-      els = doc.querySelectorAll(item.sig);
-    } catch (_) {
-      return [];
-    }
-    return [...els].filter((el) => labelOf(el) === item.label);
   }
 
   TSSPlus.register({
@@ -99,13 +97,41 @@
       this.unsub && this.unsub();
       chrome.storage.onChanged.removeListener(this.onStorage);
       this.stopPicking && this.stopPicking();
-      document.querySelectorAll('[data-tssp-hidden]').forEach((el) => el.removeAttribute('data-tssp-hidden'));
+      this.ctx.unhideAll(REASON);
       delete this.ctx.features.declutter;
     },
 
+    isCandidate(el) {
+      if (!el || el === document.body || el === document.documentElement || el.id === 'tssplus-root') return false;
+      if (!signature(el)) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 24 || r.height < 16) return false;
+      if (el.matches(CANDIDATES) || isCustom(el)) return true;
+      const pos = getComputedStyle(el).position;
+      return pos === 'fixed' || pos === 'sticky'; // floating bars and buttons
+    },
+
+    nextCandidate(from) {
+      // Treat a web component as one piece: start from its host, not its private insides.
+      let start = from;
+      while (start && start.getRootNode() instanceof ShadowRoot) start = start.getRootNode().host;
+      for (let el = start; el; el = this.ctx.composedParent(el)) if (this.isCandidate(el)) return el;
+      return null;
+    },
+
+    matchesOf(item) {
+      let els;
+      try {
+        els = this.ctx.deepQueryAll(document, item.sig);
+      } catch (_) {
+        return [];
+      }
+      return els.filter((el) => labelOf(el) === item.label);
+    },
+
     apply(reset) {
-      if (reset) document.querySelectorAll('[data-tssp-hidden]').forEach((el) => el.removeAttribute('data-tssp-hidden'));
-      for (const item of this.items) for (const el of matchesOf(item)) el.setAttribute('data-tssp-hidden', '');
+      if (reset) this.ctx.unhideAll(REASON);
+      for (const item of this.items) for (const el of this.matchesOf(item)) this.ctx.hideEl(el, REASON);
     },
 
     count() {
@@ -128,7 +154,7 @@
       let current = null;
       const box = h('div', { class: 'pick-box' });
       const msg = h('div', { class: 'pick-msg' }, 'Tap anything on the page you want to hide.');
-      const biggerBtn = h('button', { class: 'btn', disabled: true, onclick: () => select(nextCandidate(current && current.parentElement)) }, 'Select bigger area');
+      const biggerBtn = h('button', { class: 'btn', disabled: true, onclick: () => select(this.nextCandidate(current && this.ctx.composedParent(current))) }, 'Select bigger area');
       const hideBtn = h('button', {
         class: 'btn primary',
         disabled: true,
@@ -155,10 +181,10 @@
       const select = (el) => {
         current = el;
         hideBtn.disabled = !el;
-        biggerBtn.disabled = !el || !nextCandidate(el.parentElement);
+        biggerBtn.disabled = !el || !this.nextCandidate(this.ctx.composedParent(el));
         if (el) {
           const label = labelOf(el);
-          const similar = matchesOf({ sig: signature(el), label }).length;
+          const similar = this.matchesOf({ sig: signature(el), label }).length;
           msg.textContent = `${label ? `Hide "${label}"` : 'Hide this'}${similar > 1 ? ` (and ${similar - 1} like it)` : ''}?`;
         } else {
           msg.textContent = 'Tap anything on the page you want to hide.';
@@ -167,28 +193,37 @@
       };
 
       const ours = (e) => e.composedPath().includes(root.host);
-      const swallow = (e) => {
+      // Keep TSS from reacting while picking. Touch events are only stopped,
+      // not cancelled, so the page can still be scrolled to find things.
+      const stop = (e) => {
         if (ours(e)) return;
-        e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
       };
-      const onClick = (e) => {
+      const cancel = (e) => {
         if (ours(e)) return;
-        swallow(e);
-        const target = e.composedPath()[0];
-        select(nextCandidate(target instanceof Element ? target : target.parentElement));
+        stop(e);
+        e.preventDefault();
       };
-      const types = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'];
-      types.forEach((t) => window.addEventListener(t, swallow, { capture: true, passive: false }));
-      window.addEventListener('click', onClick, true);
+      const onUp = (e) => {
+        if (ours(e) || e.button > 0) return;
+        cancel(e);
+        const target = e.composedPath()[0];
+        const el = target instanceof Element ? target : target.parentElement;
+        if (el) select(this.nextCandidate(el));
+      };
+      const stopOnly = ['pointerdown', 'touchstart', 'touchmove', 'touchend', 'mousedown', 'mouseup'];
+      stopOnly.forEach((t) => window.addEventListener(t, stop, { capture: true, passive: true }));
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('click', cancel, true);
       window.addEventListener('scroll', draw, true);
       window.addEventListener('resize', draw);
       document.documentElement.classList.add('tssp-picking');
 
       this.stopPicking = () => {
-        types.forEach((t) => window.removeEventListener(t, swallow, { capture: true }));
-        window.removeEventListener('click', onClick, true);
+        stopOnly.forEach((t) => window.removeEventListener(t, stop, { capture: true }));
+        window.removeEventListener('pointerup', onUp, true);
+        window.removeEventListener('click', cancel, true);
         window.removeEventListener('scroll', draw, true);
         window.removeEventListener('resize', draw);
         document.documentElement.classList.remove('tssp-picking');
@@ -225,4 +260,6 @@
       });
     }
   });
+
+  globalThis.TSSPlusDeclutter = { labelOf, signature };
 })();

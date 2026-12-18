@@ -59,10 +59,6 @@ html.tssp-invert #tssplus-root {
   filter: invert(1) hue-rotate(180deg);
 }
 
-/* Elements the user chose to hide with "Hide things on this page". */
-[data-tssp-hidden] {
-  display: none !important;
-}
 html.tssp-picking,
 html.tssp-picking * {
   cursor: crosshair !important;
@@ -70,14 +66,8 @@ html.tssp-picking * {
 
 /* ---------- Home page tidy-up (home.js) ---------- */
 
-/* Main campus mode: sections that only apply to Extended Studies students and alumni. */
-[data-tssp-off="campus"] {
-  display: none !important;
-}
-/* Big "nothing here" illustrations in empty widgets. */
-html.tssp-tidy [data-tssp-off="empty"] {
-  display: none !important;
-}
+/* Hiding (main campus mode, empty widgets, "Hide things") uses inline styles so it
+   also works inside web components' shadow roots; see hideEl in core.js. */
 
 /* App grid: link lists become a grid of icons on phones. */
 @media (max-width: 640px) {

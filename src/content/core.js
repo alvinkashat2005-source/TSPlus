@@ -55,6 +55,65 @@
     return docs;
   }
 
+  // ---------- Web components ----------
+  // Parts of TSS may be built from UI5 Web Components (<ui5-card>, <ui5-li>...),
+  // which keep their insides in shadow roots that querySelector and page CSS
+  // cannot reach. These helpers look through open shadow roots.
+
+  /** Parent element, stepping out of a shadow root to its host. */
+  function composedParent(el) {
+    if (el.parentElement) return el.parentElement;
+    const root = el.getRootNode && el.getRootNode();
+    return root && root.host ? root.host : null;
+  }
+
+  /** Every open shadow root under `root`, nested ones included. */
+  function shadowRoots(root) {
+    const out = [];
+    const visit = (r) => {
+      for (const el of r.querySelectorAll('*')) {
+        if (el.shadowRoot) {
+          out.push(el.shadowRoot);
+          visit(el.shadowRoot);
+        }
+      }
+    };
+    visit(root);
+    return out;
+  }
+
+  /** querySelectorAll that also searches inside open shadow roots. */
+  function deepQueryAll(root, selector) {
+    const out = [...root.querySelectorAll(selector)];
+    for (const sr of shadowRoots(root)) out.push(...sr.querySelectorAll(selector));
+    return out;
+  }
+
+  /**
+   * Hides an element even inside a shadow root (where TS+'s page CSS cannot
+   * reach) with an inline style, remembering any inline display it had.
+   * `reason` lets different features hide and restore independently.
+   */
+  function hideEl(el, reason) {
+    if (el.getAttribute('data-tssp-hide') === reason) return;
+    if (!el.hasAttribute('data-tssp-hide')) el.setAttribute('data-tssp-prev-display', el.style.getPropertyValue('display'));
+    el.setAttribute('data-tssp-hide', reason);
+    el.style.setProperty('display', 'none', 'important');
+  }
+
+  function unhideEl(el) {
+    const prev = el.getAttribute('data-tssp-prev-display');
+    el.style.removeProperty('display');
+    if (prev) el.style.setProperty('display', prev);
+    el.removeAttribute('data-tssp-hide');
+    el.removeAttribute('data-tssp-prev-display');
+  }
+
+  /** Shows everything one feature hid. */
+  function unhideAll(reason, root = document) {
+    for (const el of deepQueryAll(root, `[data-tssp-hide="${reason}"]`)) unhideEl(el);
+  }
+
   /** One shared, throttled MutationObserver for everything that watches the page. */
   const mutationSubscribers = new Set();
   let mutationTimer = null;
@@ -265,6 +324,12 @@
     onReady,
     isVisible,
     allDocuments,
+    composedParent,
+    shadowRoots,
+    deepQueryAll,
+    hideEl,
+    unhideEl,
+    unhideAll,
     onMutations,
     download,
     uid,

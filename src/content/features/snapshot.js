@@ -28,12 +28,26 @@
     return el.matches(LABEL_SEL) || Boolean(el.closest(LABEL_SEL));
   }
 
-  function shownText(el) {
-    const t = directText(el);
-    if (!t) return '';
+  function keepOrMask(t, isUiLabel) {
     // Keep short interface labels; mask everything else, and mask anything that looks personal.
     const personal = /@|\d{5,}|welcome|hello|hi,/i.test(t);
-    return isLabel(el) && t.length <= 40 && !personal ? t : mask(t.slice(0, 40));
+    return isUiLabel && t.length <= 40 && !personal ? t : mask(t.slice(0, 40));
+  }
+
+  function shownText(el) {
+    const t = directText(el);
+    return t ? keepOrMask(t, isLabel(el)) : '';
+  }
+
+  // Web component attributes worth seeing: titles are interface labels, icons are icon names.
+  const LABEL_ATTRS = ['title-text', 'header-text', 'heading-text', 'subtitle-text', 'status', 'text', 'accessible-name'];
+  const SAFE_ATTRS = ['icon', 'design', 'type', 'slot', 'mode', 'separators', 'variant', 'size', 'interactive'];
+  function componentAttrs(el) {
+    if (!el.tagName.includes('-')) return '';
+    const out = [];
+    for (const a of LABEL_ATTRS) if (el.hasAttribute(a)) out.push(`${a}="${keepOrMask(el.getAttribute(a).trim(), true)}"`);
+    for (const a of SAFE_ATTRS) if (el.hasAttribute(a)) out.push(`${a}="${el.getAttribute(a).slice(0, 40)}"`);
+    return out.length ? ' ' + out.join(' ') : '';
   }
 
   function build(ctx) {
@@ -48,6 +62,8 @@
       `Settings: theme=${s.theme} compact=${s.compact} textScale=${s.textScale} tritonColors=${s.tritonColors}`,
       `<html> classes: ${document.documentElement.className}`,
       `<body> classes: ${document.body.className}`,
+      `UI5 version: ${document.querySelector('script[src*="sap-ui-core"], script[src*="sap-ui-custom"]')?.src.replace(/^.*\/resources\//, 'resources/') || 'unknown'}`,
+      `Web components on page: ${[...new Set([...document.querySelectorAll('*')].filter((e) => e.tagName.includes('-')).map((e) => e.tagName.toLowerCase()))].slice(0, 40).join(', ') || 'none'}`,
       `UI5 theme links: ${[...document.querySelectorAll('link[id^="sap-ui-theme"]')].map((l) => l.href.replace(/^.*\/themes\//, 'themes/')).join(', ') || 'none'}`,
       ''
     );
@@ -64,6 +80,7 @@
       if (cls.length) line += '.' + cls.join('.');
       const role = el.getAttribute('role');
       if (role) line += ` [role=${role}]`;
+      line += componentAttrs(el);
       line += ` ${Math.round(r.width)}x${Math.round(r.height)}`;
       if (cs.position === 'fixed' || cs.position === 'sticky') line += ` pos=${cs.position}`;
       if (cs.visibility === 'hidden') line += ' hidden';
@@ -71,7 +88,7 @@
       if (cs.backgroundImage !== 'none') line += ' bgimg';
       const text = shownText(el);
       if (text) line += ` fg=${cs.color} "${text}"`;
-      if (el.hasAttribute('data-tssp-hidden')) line += ' (hidden by TS+)';
+      if (el.hasAttribute('data-tssp-hide')) line += ` (hidden by TS+: ${el.getAttribute('data-tssp-hide')})`;
       lines.push(line);
       if (tag === 'svg') return;
       if (tag === 'iframe') {
@@ -81,6 +98,11 @@
           lines.push('  '.repeat(depth + 1) + '(cross-origin frame)');
         }
         return;
+      }
+      if (el.shadowRoot) {
+        // Inside a web component. Slots show where the light-DOM children below appear.
+        lines.push('  '.repeat(depth + 1) + '#shadow-root');
+        for (const child of el.shadowRoot.children) walk(child, depth + 2);
       }
       for (const child of el.children) walk(child, depth + 1);
     };
@@ -99,8 +121,55 @@
     save() {
       const text = build(this.ctx);
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-      this.ctx.download(`tssplus-snapshot-${stamp}.txt`, text);
-      this.ctx.toast('Saved a page snapshot to your downloads. Send that file to whoever is fixing TS+.', { id: 'snapshot', timeout: 7000 });
+      const name = `tssplus-snapshot-${stamp}.txt`;
+      const file = typeof File === 'function' ? new File([text], name, { type: 'text/plain' }) : null;
+      const canShareFile = Boolean(file && navigator.canShare && navigator.canShare({ files: [file] }));
+      const lines = text.split('\n').length;
+      this.ctx.openPanel({
+        id: 'snapshot',
+        title: 'Report a layout problem',
+        width: 520,
+        render: (body) => {
+          const { h } = this.ctx;
+          const status = h('div', { class: 'muted', role: 'status' });
+          body.append(
+            h('p', {}, `Snapshot of this page is ready (${lines} lines). It lists the page's building blocks, sizes and colors. ` +
+              'Text on the page is blanked out except short labels like section titles and buttons, so names, ID numbers, grades and form values are not included.'),
+            h('div', { class: 'row section' },
+              canShareFile ? h('button', {
+                class: 'btn primary',
+                onclick: async () => {
+                  try {
+                    await navigator.share({ files: [file], title: 'TS+ page snapshot' });
+                  } catch (e) {
+                    if (e.name !== 'AbortError') status.textContent = `Sharing failed (${e.message}). Try Download instead.`;
+                  }
+                }
+              }, 'Share…') : null,
+              h('button', {
+                class: canShareFile ? 'btn' : 'btn primary',
+                onclick: () => {
+                  this.ctx.download(name, text);
+                  status.textContent = `Saved ${name} to your downloads.`;
+                }
+              }, 'Download file'),
+              h('button', {
+                class: 'btn',
+                onclick: async () => {
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    status.textContent = 'Copied. Paste it into a message or a text file.';
+                  } catch (_) {
+                    status.textContent = 'Copying is blocked here. Use Download instead.';
+                  }
+                }
+              }, 'Copy text')),
+            status,
+            h('details', {}, h('summary', { class: 'muted' }, 'Preview'),
+              h('pre', { style: { whiteSpace: 'pre', overflow: 'auto', maxHeight: '50vh', fontSize: '11px', background: 'var(--bg-2)', padding: '8px', borderRadius: '8px' } },
+                text.slice(0, 20000))));
+        }
+      });
       return text;
     }
   });
