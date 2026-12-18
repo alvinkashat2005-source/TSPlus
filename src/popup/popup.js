@@ -1,0 +1,139 @@
+/* Settings UI, shared by the toolbar popup and the full options page. */
+const S = window.TSSPlusSettings;
+
+const GROUPS = [
+  {
+    title: 'Look and feel',
+    items: [
+      { key: 'theme', label: 'Theme', type: 'select', options: [
+        ['default', 'TSS default'], ['auto', 'Match my system'], ['sap_horizon', 'Light'],
+        ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)'],
+        ['invert', 'Dark (fallback filter)']
+      ], help: 'Uses TSS\'s own theme engine. Try the fallback if Dark does not change anything.' },
+      { key: 'tritonColors', label: 'UC San Diego colors', help: 'Navy and gold header and buttons.' },
+      { key: 'compact', label: 'Compact layout', help: 'Fits more rows on screen.' },
+      { key: 'textScale', label: 'Text size', type: 'select', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
+      { key: 'focusRings', label: 'Clear keyboard focus', help: 'Bright outline on the focused element.' }
+    ]
+  },
+  {
+    title: 'Navigation',
+    items: [
+      { key: 'palette', label: 'Command palette (Ctrl/⌘+K)', help: 'Type to jump to any page, tile or link.' },
+      { key: 'launcher', label: 'Floating TS+ button' },
+      { key: 'courseCodeFix', label: 'Smart course search', help: 'Type "cse 12"; TS+ searches "CSE-012".' },
+      { key: 'enrollTerms', label: 'Say "Enroll" instead of "Book"', help: 'Swaps SAP\'s booking wording for familiar words.' }
+    ]
+  },
+  {
+    title: 'Tools',
+    items: [
+      { key: 'planner', label: 'Weekly planner', help: 'Calendar view, conflict check, .ics export.' },
+      { key: 'gpa', label: 'GPA calculator', help: 'Reads Academic History; what-if grades.' },
+      { key: 'rmpContextMenu', label: 'RateMyProfessors lookup', help: 'Select a name, right click.' }
+    ]
+  },
+  {
+    title: 'Reliability',
+    items: [
+      { key: 'keepAlive', label: 'Keep me signed in', help: 'Stops idle timeouts while TSS is open.' },
+      { key: 'keepAliveMinutes', label: 'Keep-alive every (minutes)', type: 'number', min: 2, max: 30, dependsOn: 'keepAlive' },
+      { key: 'sessionRecovery', label: 'Session recovery', help: 'After a timeout, sign back in and return to the same page.' },
+      { key: 'loadingWatchdog', label: 'Stuck-loading helper', help: 'Offers a reload when TSS spins too long.' },
+      { key: 'watchdogSeconds', label: 'Offer reload after (seconds)', type: 'number', min: 10, max: 120, dependsOn: 'loadingWatchdog' },
+      { key: 'maintenanceBanner', label: 'Maintenance warning', help: 'TSS is down nightly 11 p.m. to 7 a.m. PT.' },
+      { key: 'bookingReminders', label: 'Booking window reminders' }
+    ]
+  }
+];
+
+let settings;
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && typeof v !== 'string') e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.filter((k) => k != null));
+  return e;
+}
+
+function renderSettings() {
+  const main = document.getElementById('settings');
+  main.replaceChildren();
+  for (const g of GROUPS) {
+    const sec = el('section', { class: 'group' }, el('h2', {}, g.title));
+    for (const it of g.items) {
+      if (it.dependsOn && !settings[it.dependsOn]) continue;
+      let control;
+      if (it.type === 'select') {
+        control = el('select', { 'aria-label': it.label, onchange: (e) => save({ [it.key]: isNaN(e.target.value) ? e.target.value : Number(e.target.value) }) },
+          ...it.options.map(([v, l]) => el('option', { value: String(v), selected: String(settings[it.key]) === String(v) }, l)));
+      } else if (it.type === 'number') {
+        control = el('input', { type: 'number', min: String(it.min), max: String(it.max), value: String(settings[it.key]), 'aria-label': it.label,
+          onchange: (e) => save({ [it.key]: Math.min(it.max, Math.max(it.min, Number(e.target.value) || it.min)) }) });
+      } else {
+        control = el('label', { class: 'switch' },
+          el('input', { type: 'checkbox', checked: !!settings[it.key], 'aria-label': it.label, onchange: (e) => save({ [it.key]: e.target.checked }) }),
+          el('span'));
+      }
+      sec.append(el('div', { class: 'opt' }, el('div', { class: 'txt' }, it.label, it.help ? el('small', {}, it.help) : null), control));
+    }
+    main.append(sec);
+  }
+}
+
+function fmtWhen(iso) {
+  return new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function fmtLeft(ms) {
+  const m = Math.round(ms / 60000);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const mm = m % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm} min`;
+}
+
+function renderReminders() {
+  const ul = document.getElementById('reminders');
+  const list = [...(settings.reminders || [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  ul.replaceChildren(...list.map((r) => el('li', {},
+    el('div', { class: 'grow' }, r.label || 'Booking window', el('small', {}, fmtWhen(r.at), Date.parse(r.at) < Date.now() ? ' (past)' : '')),
+    el('button', { 'aria-label': 'Remove', onclick: () => save({ reminders: settings.reminders.filter((x) => x.id !== r.id) }) }, '×'))));
+
+  const next = list.find((r) => Date.parse(r.at) > Date.now());
+  const box = document.getElementById('next-window');
+  box.hidden = !next;
+  if (next) box.replaceChildren(el('div', {}, 'Next: ', el('b', {}, next.label || 'Booking window'), ` in ${fmtLeft(Date.parse(next.at) - Date.now())}`), el('small', {}, fmtWhen(next.at)));
+}
+
+async function save(patch) {
+  settings = await S.save(patch);
+  renderSettings();
+  renderReminders();
+}
+
+document.getElementById('add-reminder').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const at = document.getElementById('rem-at').value;
+  if (!at) return;
+  const label = document.getElementById('rem-label').value.trim();
+  save({ reminders: [...(settings.reminders || []), { id: Math.random().toString(36).slice(2, 10), label, at: new Date(at).toISOString() }] });
+  e.target.reset();
+});
+
+document.getElementById('full').addEventListener('click', (e) => {
+  e.preventDefault();
+  chrome.runtime.openOptionsPage();
+});
+
+if (location.pathname.endsWith('options.html')) document.body.classList.add('full');
+
+S.load().then((s) => {
+  settings = s;
+  renderSettings();
+  renderReminders();
+});

@@ -1,0 +1,124 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../src/shared/parse.js');
+
+test('normalizeCourseCode', () => {
+  assert.equal(P.normalizeCourseCode('cse 12'), 'CSE-012');
+  assert.equal(P.normalizeCourseCode('CSE12'), 'CSE-012');
+  assert.equal(P.normalizeCourseCode('math20c'), 'MATH-020C');
+  assert.equal(P.normalizeCourseCode('ANTH-2'), 'ANTH-002');
+  assert.equal(P.normalizeCourseCode('cse 100'), 'CSE-100');
+  assert.equal(P.normalizeCourseCode('  cogs 108  '), 'COGS-108');
+  assert.equal(P.normalizeCourseCode('ece 45 '), 'ECE-045');
+  assert.equal(P.normalizeCourseCode('CSE-012'), 'CSE-012');
+  assert.equal(P.normalizeCourseCode('linear algebra'), null);
+  assert.equal(P.normalizeCourseCode('Smith'), null);
+  assert.equal(P.normalizeCourseCode('pm 10'), null);
+  assert.equal(P.normalizeCourseCode('cse 1000'), null);
+});
+
+test('findCourseCode', () => {
+  assert.equal(P.findCourseCode('CSE 12 - Basic Data Structures'), 'CSE 12');
+  assert.equal(P.findCourseCode('MATH-020C Calculus'), 'MATH 20C');
+  assert.equal(P.findCourseCode('LE A00 MWF 10:00 AM'), null);
+  assert.equal(P.findCourseCode('Units 4 COGS 108'), 'COGS 108');
+});
+
+test('parseDays', () => {
+  assert.deepEqual(P.parseDays('MWF'), ['M', 'W', 'F']);
+  assert.deepEqual(P.parseDays('TuTh'), ['Tu', 'Th']);
+  assert.deepEqual(P.parseDays('TTh'), ['Tu', 'Th']);
+  assert.deepEqual(P.parseDays('MTWRF'), ['M', 'Tu', 'W', 'Th', 'F']);
+  assert.deepEqual(P.parseDays('Mon, Wed'), ['M', 'W']);
+  assert.deepEqual(P.parseDays('Mo We Fr'), ['M', 'W', 'F']);
+  assert.deepEqual(P.parseDays('Thursday'), ['Th']);
+  assert.deepEqual(P.parseDays('Hello'), []);
+});
+
+test('parseTime', () => {
+  assert.equal(P.parseTime('10:00 AM'), 600);
+  assert.equal(P.parseTime('10:00a'), 600);
+  assert.equal(P.parseTime('12:30p'), 750);
+  assert.equal(P.parseTime('12:00 AM'), 0);
+  assert.equal(P.parseTime('22:15'), 1335);
+  assert.equal(P.parseTime('1:00'), 780);
+  assert.equal(P.parseTime('2:00 p.m.'), 840);
+});
+
+test('extractMeetings: WebReg style', () => {
+  const m = P.extractMeetings('LE A00 MWF 10:00a-10:50a CENTR 115');
+  assert.equal(m.length, 1);
+  assert.deepEqual(m[0].days, ['M', 'W', 'F']);
+  assert.equal(m[0].start, 600);
+  assert.equal(m[0].end, 650);
+  assert.equal(m[0].type, 'LE');
+  assert.equal(m[0].location, 'CENTR 115');
+});
+
+test('extractMeetings: SAP style with spelled days', () => {
+  const m = P.extractMeetings('Lecture Tu, Th 2:00 PM - 3:20 PM Price Center');
+  assert.equal(m.length, 1);
+  assert.deepEqual(m[0].days, ['Tu', 'Th']);
+  assert.equal(m[0].start, 840);
+  assert.equal(m[0].end, 920);
+});
+
+test('extractMeetings: several meetings, exam skipped', () => {
+  const text = 'LE A00 TuTh 11:00-12:20pm PCYNH 106 DI A01 F 3:00p-3:50p CENTR 212 FI 12/12/2026 S 11:30a-2:29p TBA';
+  const m = P.extractMeetings(text);
+  assert.equal(m.length, 2);
+  assert.deepEqual(m[0].days, ['Tu', 'Th']);
+  assert.equal(m[0].start, 660);
+  assert.equal(m[0].end, 740);
+  assert.deepEqual(m[1].days, ['F']);
+  assert.equal(m[1].start, 900);
+});
+
+test('extractMeetings: ignores unit ranges', () => {
+  assert.equal(P.extractMeetings('Units 2-4 Variable').length, 0);
+});
+
+test('findConflicts', () => {
+  const courses = [
+    { id: 'a', meetings: [{ days: ['M', 'W'], start: 600, end: 650 }] },
+    { id: 'b', meetings: [{ days: ['W'], start: 630, end: 700 }] },
+    { id: 'c', meetings: [{ days: ['Tu'], start: 600, end: 650 }] }
+  ];
+  assert.deepEqual([...P.findConflicts(courses)], ['a|b']);
+});
+
+test('computeGpa', () => {
+  const r = P.computeGpa([
+    { units: 4, grade: 'A' },
+    { units: 4, grade: 'B+' },
+    { units: 2, grade: 'P' },
+    { units: 4, grade: 'W' },
+    { units: 4, grade: 'C', include: false }
+  ]);
+  assert.equal(r.gpa, 3.65);
+  assert.equal(r.gpaUnits, 8);
+  assert.equal(r.units, 10);
+  assert.equal(P.computeGpa([]).gpa, null);
+});
+
+test('buildIcs', () => {
+  const ics = P.buildIcs(
+    [{ id: 'x', code: 'CSE 12', title: 'Data Structures', meetings: [{ days: ['Tu', 'Th'], start: 660, end: 740, type: 'LE', location: 'PCYNH 106' }] }],
+    { quarterStart: '2027-01-04', quarterEnd: '2027-03-12', now: new Date(Date.UTC(2026, 11, 18)) }
+  );
+  assert.match(ics, /DTSTART;TZID=America\/Los_Angeles:20270105T110000/); // Jan 4 2027 is a Monday
+  assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270312T235959/);
+  assert.match(ics, /LOCATION:PCYNH 106/);
+  assert.throws(() => P.buildIcs([], { quarterStart: '', quarterEnd: '' }));
+});
+
+test('maintenanceState', () => {
+  // 07:30 UTC on Dec 18 is 23:30 PST on Dec 17.
+  assert.equal(P.maintenanceState(new Date(Date.UTC(2026, 11, 18, 7, 30))).state, 'down');
+  // 20:00 UTC is noon PST.
+  assert.equal(P.maintenanceState(new Date(Date.UTC(2026, 11, 18, 20, 0))).state, 'up');
+  // 06:50 UTC is 22:50 PST, ten minutes before downtime.
+  const soon = P.maintenanceState(new Date(Date.UTC(2026, 11, 18, 6, 50)));
+  assert.equal(soon.state, 'soon');
+  assert.equal(soon.minutesLeft, 10);
+});

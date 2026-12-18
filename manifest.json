@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "TS+ (TSS Plus)",
+  "short_name": "TS+",
+  "version": "0.1.0",
+  "description": "Makes UC San Diego's Triton Student System faster to use and nicer to look at: weekly planner, GPA calculator, command palette, themes and more.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "TS+",
+    "default_popup": "src/popup/popup.html"
+  },
+  "options_ui": {
+    "page": "src/popup/options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "https://tss.ucsd.edu/*",
+    "https://sis.ucsd.edu/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://tss.ucsd.edu/*",
+        "https://sis.ucsd.edu/*"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "css": [
+        "src/content/page.css"
+      ],
+      "js": [
+        "src/shared/settings.js",
+        "src/shared/parse.js",
+        "src/content/core.js",
+        "src/content/ui-styles.js",
+        "src/content/features/theme.js",
+        "src/content/features/course-code.js",
+        "src/content/features/maintenance.js",
+        "src/content/features/session.js",
+        "src/content/features/watchdog.js",
+        "src/content/features/terms.js",
+        "src/content/features/planner.js",
+        "src/content/features/gpa.js",
+        "src/content/features/palette.js",
+        "src/content/features/launcher.js",
+        "src/content/main.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://tss.ucsd.edu/*",
+        "https://sis.ucsd.edu/*"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN",
+      "js": [
+        "src/content/main-world.js"
+      ]
+    }
+  ]
+}

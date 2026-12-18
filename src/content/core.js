@@ -1,0 +1,277 @@
+/*
+ * Core runtime for TS+ content features: settings, a feature registry and a
+ * small UI kit (panels, toasts) that renders inside a shadow root so TSS's
+ * SAP UI5 styles and ours never collide.
+ */
+(function () {
+  if (window.TSSPlus) return; // injected twice (e.g. extension reload)
+
+  const isTop = window === window.top;
+  const features = [];
+  let settings = TSSPlusSettings.merge({});
+
+  // ---------- DOM helpers ----------
+
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === 'html') el.innerHTML = v;
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, v);
+    }
+    for (const c of children.flat(Infinity)) {
+      if (c == null || c === false) continue;
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+
+  function onReady(fn) {
+    if (document.body) fn();
+    else document.addEventListener('DOMContentLoaded', fn, { once: true });
+  }
+
+  function isVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05;
+  }
+
+  /** The document plus any same-origin iframes inside it. */
+  function allDocuments(root = document) {
+    const docs = [root];
+    for (const f of root.querySelectorAll('iframe')) {
+      try {
+        if (f.contentDocument && f.contentDocument.body) docs.push(...allDocuments(f.contentDocument));
+      } catch (_) {
+        /* cross origin */
+      }
+    }
+    return docs;
+  }
+
+  /** One shared, throttled MutationObserver for everything that watches the page. */
+  const mutationSubscribers = new Set();
+  let mutationTimer = null;
+  let observer = null;
+  function onMutations(fn) {
+    mutationSubscribers.add(fn);
+    if (!observer) {
+      observer = new MutationObserver(() => {
+        if (mutationTimer) return;
+        mutationTimer = setTimeout(() => {
+          mutationTimer = null;
+          for (const sub of mutationSubscribers) {
+            try {
+              sub();
+            } catch (e) {
+              console.warn('[TS+]', e);
+            }
+          }
+        }, 250);
+      });
+      onReady(() => observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true }));
+    }
+    return () => mutationSubscribers.delete(fn);
+  }
+
+  function download(filename, text, type = 'text/plain') {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = h('a', { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function uid() {
+    return Math.random().toString(36).slice(2, 10);
+  }
+
+  // ---------- Local data (planner, GPA, last page) ----------
+
+  const store = {
+    async get(key, fallback) {
+      const data = await chrome.storage.local.get(key);
+      return data[key] === undefined ? fallback : data[key];
+    },
+    set(key, value) {
+      return chrome.storage.local.set({ [key]: value });
+    }
+  };
+
+  // ---------- Shadow UI root ----------
+
+  let shadow = null;
+  function ui() {
+    if (shadow) return shadow;
+    const host = h('div', { id: 'tssplus-root' });
+    // Keep the host out of layout and above UI5 popups (z-index ~ 100+).
+    host.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483000;';
+    shadow = host.attachShadow({ mode: 'open' });
+    shadow.append(h('style', {}, window.TSSPlusStyles || ''));
+    shadow.append(h('div', { class: 'toasts' }));
+    (document.body || document.documentElement).append(host);
+    return shadow;
+  }
+
+  function applyThemeClass() {
+    if (!shadow) return;
+    const dark = settings.theme === 'sap_horizon_dark' || settings.theme === 'sap_horizon_hcb' || settings.theme === 'invert' ||
+      (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    shadow.host.classList.toggle('dark', dark);
+  }
+
+  /**
+   * Shows a toast. actions: [{ label, primary?, run() }]. Returns a close function.
+   * Toasts in iframes are forwarded to the top frame when possible.
+   */
+  function toast(message, { actions = [], timeout = 6000, id } = {}) {
+    const root = ui();
+    applyThemeClass();
+    const box = root.querySelector('.toasts');
+    if (id) box.querySelector(`[data-id="${id}"]`)?.remove();
+    const close = () => el.remove();
+    const el = h('div', { class: 'toast', role: 'status', 'data-id': id },
+      h('div', { class: 'toast-msg' }, message),
+      actions.length ? h('div', { class: 'toast-actions' }, actions.map((a) =>
+        h('button', { class: a.primary ? 'btn primary' : 'btn', onclick: () => { close(); a.run && a.run(); } }, a.label))) : null,
+      h('button', { class: 'toast-x', 'aria-label': 'Dismiss', onclick: close }, '×'));
+    box.append(el);
+    if (timeout) setTimeout(close, timeout);
+    return close;
+  }
+
+  let openPanelState = null;
+  /**
+   * Opens a side drawer. render(body, panel) fills it; panel.rerender() redraws.
+   * Only one panel is open at a time.
+   */
+  function openPanel({ id, title, render, width = 560 }) {
+    const root = ui();
+    applyThemeClass();
+    if (openPanelState) {
+      const same = openPanelState.id === id;
+      openPanelState.close();
+      if (same) return null; // toggle
+    }
+    const body = h('div', { class: 'panel-body' });
+    const panel = {
+      id,
+      body,
+      close() {
+        wrap.remove();
+        document.removeEventListener('keydown', onKey, true);
+        if (openPanelState === panel) openPanelState = null;
+      },
+      rerender() {
+        const scroll = body.scrollTop;
+        body.replaceChildren();
+        render(body, panel);
+        body.scrollTop = scroll;
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.stopPropagation();
+        panel.close();
+      }
+    };
+    const wrap = h('div', { class: 'panel-wrap' },
+      h('div', { class: 'panel-scrim', onclick: () => panel.close() }),
+      h('aside', { class: 'panel', role: 'dialog', 'aria-label': title, style: { width: `min(${width}px, 96vw)` } },
+        h('header', { class: 'panel-head' },
+          h('span', { class: 'logo' }, 'TS+'),
+          h('h2', {}, title),
+          h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => panel.close() }, '×')),
+        body));
+    root.append(wrap);
+    document.addEventListener('keydown', onKey, true);
+    openPanelState = panel;
+    render(body, panel);
+    return panel;
+  }
+
+  // ---------- Feature registry ----------
+
+  /**
+   * register({ name, setting?, topOnly?, start(ctx), stop?(), update?(settings, prev) })
+   * A feature with `setting` only runs while that boolean setting is on.
+   */
+  function register(feature) {
+    features.push(feature);
+  }
+
+  function shouldRun(f) {
+    if (f.topOnly && !isTop) return false;
+    return f.setting ? Boolean(settings[f.setting]) : true;
+  }
+
+  function startFeature(f) {
+    if (f.running) return;
+    try {
+      f.start && f.start(ctx);
+      f.running = true;
+    } catch (e) {
+      console.warn(`[TS+] ${f.name} failed to start`, e);
+    }
+  }
+
+  function stopFeature(f) {
+    if (!f.running) return;
+    try {
+      f.stop && f.stop();
+    } catch (e) {
+      console.warn(`[TS+] ${f.name} failed to stop`, e);
+    }
+    f.running = false;
+  }
+
+  async function boot() {
+    try {
+      settings = await TSSPlusSettings.load();
+    } catch (e) {
+      console.warn('[TS+] using default settings', e);
+    }
+    for (const f of features) if (shouldRun(f)) startFeature(f);
+    TSSPlusSettings.onChange((next, prev) => {
+      settings = next;
+      applyThemeClass();
+      for (const f of features) {
+        const run = shouldRun(f);
+        if (run && !f.running) startFeature(f);
+        else if (!run && f.running) stopFeature(f);
+        else if (run && f.update) f.update(next, prev);
+      }
+    });
+  }
+
+  const ctx = {
+    get settings() {
+      return settings;
+    },
+    isTop,
+    h,
+    onReady,
+    isVisible,
+    allDocuments,
+    onMutations,
+    download,
+    uid,
+    store,
+    ui,
+    toast,
+    openPanel,
+    saveSettings: (patch) => TSSPlusSettings.save(patch),
+    parse: window.TSSPlusParse,
+    features: {} // features publish entry points here, e.g. ctx.features.planner.open()
+  };
+
+  window.TSSPlus = { register, boot, ctx };
+})();

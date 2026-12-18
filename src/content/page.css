@@ -1,0 +1,60 @@
+/*
+ * Page-level tweaks. Every rule is gated by a class TS+ puts on <html>, so
+ * turning a setting off removes its effect immediately.
+ */
+
+/* Clearer keyboard focus (accessibility). */
+html.tssp-focus :focus-visible {
+  outline: 3px solid #ffcd00 !important;
+  outline-offset: 2px !important;
+}
+
+/* Bigger text: UI5 sizes its controls in rem, so scaling the root scales everything evenly. */
+html.tssp-scaled {
+  font-size: calc(var(--tssp-scale, 100) * 1%) !important;
+}
+
+/* UCSD navy and gold shell bar. */
+html.tssp-triton {
+  --sapShellColor: #182b49;
+  --sapShell_Background: #182b49;
+  --sapShell_TextColor: #ffffff;
+  --sapShell_InteractiveTextColor: #ffffff;
+  --sapBrandColor: #00629b;
+}
+html.tssp-triton .sapUshellShellHead,
+html.tssp-triton .sapUshellShellHeader,
+html.tssp-triton #shell-header,
+html.tssp-triton .sapFShellBar,
+html.tssp-triton .sapUshellShellBar {
+  background: #182b49 !important;
+  border-bottom: 3px solid #ffcd00 !important;
+  box-shadow: none !important;
+}
+html.tssp-triton .sapUshellShellHead *,
+html.tssp-triton .sapFShellBar .sapMTitle,
+html.tssp-triton .sapFShellBar .sapFShellBarTitle,
+html.tssp-triton .sapFShellBar .sapMBtnIcon,
+html.tssp-triton .sapFShellBar .sapMBtnContent,
+html.tssp-triton .sapFShellBar .sapFShellBarSecondTitle {
+  color: #ffffff !important;
+}
+html.tssp-triton:not(.tssp-dark) .sapMBtnEmphasized > .sapMBtnInner {
+  background: #00629b !important;
+  border-color: #00629b !important;
+}
+html.tssp-triton:not(.tssp-dark) .sapMLnk:not(.sapMLnkDsbl) {
+  color: #00629b;
+}
+
+/* Fallback dark mode for when the server lacks UI5's dark theme. */
+html.tssp-invert {
+  filter: invert(0.92) hue-rotate(180deg);
+  background: #fff;
+}
+html.tssp-invert img,
+html.tssp-invert video,
+html.tssp-invert canvas,
+html.tssp-invert #tssplus-root {
+  filter: invert(1) hue-rotate(180deg);
+}

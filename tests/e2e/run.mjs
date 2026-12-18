@@ -1,0 +1,172 @@
+// Loads the unpacked extension in Chromium and drives it against a mock TSS page.
+// Usage: node tests/e2e/run.mjs [screenshotDir]
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const extPath = path.resolve(here, '../..');
+const mock = fs.readFileSync(path.join(here, 'mock-tss.html'), 'utf8');
+const shots = process.argv[2];
+const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-'));
+
+const ctx = await chromium.launchPersistentContext(userDir, {
+  channel: 'chromium',
+  headless: true,
+  viewport: { width: 1280, height: 860 },
+  args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`]
+});
+await ctx.route('https://tss.ucsd.edu/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: mock }));
+
+let failures = 0;
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+  if (!ok) failures++;
+};
+
+let [sw] = ctx.serviceWorkers();
+if (!sw) sw = await ctx.waitForEvent('serviceworker');
+check('service worker loaded', !!sw);
+
+// Use a fixed daytime clock so the maintenance banner does not interfere (noon PT).
+const page = await ctx.newPage();
+page.on('pageerror', (e) => { console.log('pageerror', e.message); failures++; });
+await page.goto('https://tss.ucsd.edu/fiori#Shell-home');
+await page.waitForFunction(() => document.getElementById('tssplus-root'));
+
+const setSettings = (patch) => sw.evaluate(async (p) => {
+  const cur = (await chrome.storage.sync.get('settings')).settings || {};
+  await chrome.storage.sync.set({ settings: Object.assign(cur, p) });
+}, patch);
+const openTool = async (label) => {
+  await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').click());
+  await page.evaluate((l) => [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes(l)).click(), label);
+};
+const shadowCount = (sel) => page.evaluate((s) => document.getElementById('tssplus-root').shadowRoot.querySelectorAll(s).length, sel);
+
+check('launcher button rendered', (await shadowCount('.launcher')) === 1);
+check('triton colors class on <html>', await page.evaluate(() => document.documentElement.classList.contains('tssp-triton')));
+check('focus ring class on <html>', await page.evaluate(() => document.documentElement.classList.contains('tssp-focus')));
+
+// Smart course search
+await page.fill('#sf', 'cse 12');
+await page.press('#sf', 'Enter');
+check('course code normalized', (await page.inputValue('#sf')) === 'CSE-012', await page.inputValue('#sf'));
+await page.fill('#sf', 'linear algebra');
+await page.press('#sf', 'Enter');
+check('plain text search left alone', (await page.inputValue('#sf')) === 'linear algebra');
+
+// Command palette
+await page.click('body');
+await page.keyboard.press('Control+k');
+check('palette opens with Ctrl+K', (await shadowCount('.pal')) === 1);
+await page.keyboard.type('appoint');
+const firstItem = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.pal li.sel')?.textContent);
+check('palette finds page tile', /My Appointment Times/.test(firstItem || ''), firstItem);
+await page.keyboard.press('Enter');
+check('palette clicks the tile', (await page.evaluate(() => window.__clicked)) === 'appt');
+check('palette closed after run', (await shadowCount('.pal')) === 0);
+
+// Planner scan
+await openTool('Weekly planner');
+await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
+const shadowClick = (text) => page.evaluate((t) => {
+  const b = [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('button')].find((x) => x.textContent.includes(t));
+  b.click();
+}, text);
+await shadowClick('Scan this page');
+const scanText = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.card').innerText);
+check('planner found 3 courses', /Found 3 courses/i.test(scanText), JSON.stringify(scanText.slice(0, 80)));
+check('planner skipped the final exam', !/Sa 8:00a/.test(scanText));
+await shadowClick('Add selected');
+await page.waitForTimeout(200);
+check('planner draws calendar blocks', (await shadowCount('.blk')) === 3 + 1 + 3 + 2, String(await shadowCount('.blk')));
+check('planner flags CSE 12 / MATH 20C conflict', (await shadowCount('.blk.conflict')) === 6, String(await shadowCount('.blk.conflict')));
+if (shots) await page.screenshot({ path: path.join(shots, 'planner.png') });
+
+// .ics export needs quarter dates
+await setSettings({ quarterStart: '2027-01-04', quarterEnd: '2027-03-12' });
+await page.waitForTimeout(200);
+const dl = page.waitForEvent('download');
+await shadowClick('Export .ics');
+const file = await dl;
+const ics = fs.readFileSync(await file.path(), 'utf8');
+check('ics export has 4 weekly events', (ics.match(/BEGIN:VEVENT/g) || []).length === 4);
+await page.keyboard.press('Escape');
+
+// GPA
+await openTool('GPA calculator');
+await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.gpa-summary'));
+await shadowClick('Scan Academic History');
+await page.waitForTimeout(300);
+const gpa = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.stat.hero .v').textContent);
+// (4*4 + 4*3.3 + 4*3.7) / 12 = 3.667
+check('GPA computed from history', gpa === '3.667', gpa);
+if (shots) await page.screenshot({ path: path.join(shots, 'gpa.png') });
+await page.keyboard.press('Escape');
+
+// Theme via UI5
+await setSettings({ theme: 'sap_horizon_dark', compact: true });
+await page.waitForTimeout(400);
+check('dark theme applied through UI5', (await page.evaluate(() => window.__theme)) === 'sap_horizon_dark');
+check('compact density applied', await page.evaluate(() => document.body.classList.contains('sapUiSizeCompact') && !document.body.classList.contains('sapUiSizeCozy')));
+
+// Enroll wording
+await setSettings({ enrollTerms: true });
+await page.waitForTimeout(400);
+const para = await page.evaluate(() => document.querySelector('p').textContent);
+check('booking wording replaced', para.includes('Enroll in Courses') && para.includes('Enrollment window') && para.includes('Facebook'), para);
+await setSettings({ enrollTerms: false });
+await page.waitForTimeout(300);
+check('booking wording restored', (await page.evaluate(() => document.querySelector('p').textContent)).includes('Book Courses'));
+
+// Loading watchdog
+await setSettings({ watchdogSeconds: 10 });
+await page.evaluate(() => { document.getElementById('busy-slot').innerHTML = '<div class="sapUiLocalBusyIndicator"></div>'; });
+await page.waitForTimeout(11500);
+check('watchdog offers reload', (await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.toast[data-id=watchdog]')?.textContent || '')).includes('Reload'));
+
+// Session recovery: remember the deep page, then expire.
+await page.evaluate(() => { location.hash = '#YSchedule-view'; });
+await page.waitForTimeout(400);
+await page.evaluate(() => {
+  const d = document.createElement('div');
+  d.className = 'sapMDialog';
+  d.textContent = 'Your session has expired. Please log on again.';
+  document.body.append(d);
+});
+await page.waitForTimeout(600);
+check('session expiry detected', (await shadowCount('.toast[data-id=session]')) === 1);
+const last = await sw.evaluate(() => chrome.storage.local.get('lastLocation'));
+check('last page remembered', /YSchedule-view/.test(last.lastLocation?.href || ''), last.lastLocation?.href);
+
+if (shots) {
+  await setSettings({ theme: 'default', compact: false });
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('sched');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(shots, 'palette.png') });
+}
+
+// Popup renders
+const extId = sw.url().split('/')[2];
+const popup = await ctx.newPage();
+await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+check('popup renders settings', (await popup.locator('.opt').count()) > 10);
+await popup.fill('#rem-label', 'First pass');
+await popup.fill('#rem-at', '2030-01-10T09:00');
+await popup.click('#add-reminder button');
+await popup.waitForTimeout(500);
+const alarms = await sw.evaluate(() => chrome.alarms.getAll());
+check('reminder schedules 2 alarms', alarms.filter((a) => a.name.startsWith('rem|')).length === 2, String(alarms.length));
+if (shots) {
+  await popup.setViewportSize({ width: 380, height: 760 });
+  await popup.screenshot({ path: path.join(shots, 'popup.png'), fullPage: true });
+}
+
+await ctx.close();
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+process.exit(failures ? 1 : 0);

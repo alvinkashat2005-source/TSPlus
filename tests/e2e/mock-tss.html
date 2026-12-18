@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- A small stand-in for TSS that uses the same SAP UI5 class names, for automated tests. -->
+<html>
+<head>
+  <title>Home</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; }
+    .sapUshellShellHead { height: 48px; background: #fff; border-bottom: 1px solid #ddd; display: flex; align-items: center; padding: 0 16px; }
+    .sapMGT { display: inline-block; width: 150px; height: 120px; margin: 8px; border: 1px solid #ccc; border-radius: 12px; padding: 10px; cursor: pointer; vertical-align: top; }
+    .sapMSF { margin: 16px; }
+    table { border-collapse: collapse; margin: 16px; }
+    td, th { border: 1px solid #ddd; padding: 4px 8px; }
+    .sapUiLocalBusyIndicator { width: 40px; height: 40px; background: #ccc; }
+  </style>
+  <script>
+    // Minimal UI5 stub so the theme bridge has something to call.
+    window.__appliedThemes = [];
+    window.sap = { ui: {
+      require: () => null,
+      getCore: () => ({
+        isInitialized: () => true,
+        applyTheme: (t) => { window.__appliedThemes.push(t); window.__theme = t; },
+        getConfiguration: () => ({ getTheme: () => window.__theme || 'sap_horizon' })
+      })
+    } };
+  </script>
+</head>
+<body class="sapUiBody sapUiSizeCozy">
+  <div class="sapUshellShellHead"><span class="sapMTitle">Triton Student System</span></div>
+
+  <div id="tiles">
+    <div class="sapMGT" role="link" tabindex="0" aria-label="My Appointment Times" onclick="window.__clicked='appt'">My Appointment Times</div>
+    <div class="sapMGT" role="link" tabindex="0" aria-label="Academic History" onclick="window.__clicked='history'">Academic History</div>
+  </div>
+
+  <div class="sapMSF sapMSearchField">
+    <form onsubmit="return false"><input class="sapMInputBaseInner sapMSFI" type="search" placeholder="Search" id="sf"></form>
+  </div>
+
+  <h2 class="sapMTitle">Booked Modules</h2>
+  <table id="booked">
+    <tr><th>Course</th><th>Type</th><th>Days</th><th>Time</th><th>Location</th></tr>
+    <tr><td>CSE 12 - Basic Data Structures</td><td>LE</td><td>MWF</td><td>10:00a-10:50a</td><td>CENTR 115</td></tr>
+    <tr><td></td><td>DI</td><td>Tu</td><td>5:00p-5:50p</td><td>WLH 2001</td></tr>
+    <tr><td></td><td>FI</td><td>12/12/2026 Sa</td><td>8:00a-10:59a</td><td>TBA</td></tr>
+    <tr><td>MATH-020C Calculus III</td><td>LE</td><td>MWF</td><td>10:00a-10:50a</td><td>PCYNH 106</td></tr>
+    <tr><td>COGS 108 Data Science in Practice</td><td>LE</td><td>TuTh</td><td>2:00 PM - 3:20 PM</td><td>CSB 001</td></tr>
+  </table>
+
+  <h2 class="sapMTitle">Fall 2025</h2>
+  <table id="history">
+    <tr><th>Course</th><th>Title</th><th>Units</th><th>Grade</th></tr>
+    <tr><td>CSE 8A</td><td>Intro to Programming</td><td>4.00</td><td>A</td></tr>
+    <tr><td>MATH 20A</td><td>Calculus I</td><td>4.00</td><td>B+</td></tr>
+    <tr><td>CAT 1</td><td>Culture, Art, Technology</td><td>4.00</td><td>P</td></tr>
+  </table>
+  <h2 class="sapMTitle">Winter 2026</h2>
+  <table>
+    <tr><td>CSE 8B</td><td>Intro to Programming II</td><td>4.00</td><td>A-</td></tr>
+  </table>
+
+  <p>Book Courses here. Booking window opens soon. Facebook is unrelated.</p>
+  <div id="busy-slot"></div>
+</body>
+</html>

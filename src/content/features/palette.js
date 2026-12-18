@@ -1,0 +1,183 @@
+/*
+ * Ctrl+K / Cmd+K command palette. Jump anywhere in TSS by typing instead of
+ * hunting through tiles: quick links, TS+ tools, and every link, tile, tab
+ * and button visible on the current page.
+ */
+(function () {
+  const LINKS = [
+    { label: 'TSS Home', hint: 'tss.ucsd.edu', icon: '🏠', url: 'https://tss.ucsd.edu/fiori' },
+    { label: 'Schedule of Classes', hint: 'Search courses', icon: '🔎', url: 'https://tss.ucsd.edu/fiori#YSchedule-view' },
+    { label: 'Degree Audit (uAchieve)', hint: 'Degree progress', icon: '🎓', url: 'https://itsuachieve.ucsd.edu/uAchieveDashboard/general/selectinstitution.html?src=institutionrequired' },
+    { label: 'Canvas', hint: 'canvas.ucsd.edu', icon: '📚', url: 'https://canvas.ucsd.edu' },
+    { label: 'TSS help articles', hint: 'students.ucsd.edu', icon: '❓', url: 'https://students.ucsd.edu/my-tritonlink/tools/tool-help/index.html' },
+    { label: 'TSS known issues', hint: 'Official list', icon: '🐞', url: 'https://docs.google.com/document/d/1_BmxSW2ygbr1jTFfDyayTF_8097S6dRdtCEjiTiPbi4/edit?usp=sharing' },
+    { label: 'Is TSS down? (status page)', hint: 'status.ucsd.edu', icon: '🚦', url: 'https://status.ucsd.edu/' },
+    { label: 'Email TSS support', hint: 'tss@ucsd.edu', icon: '✉️', url: 'mailto:tss@ucsd.edu' }
+  ];
+  const CLICKABLE = 'a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], .sapMGT, .sapUshellTile, .sapMLnk, .sapMSLI, .sapMStdTile';
+
+  /** Simple fuzzy match: every query character in order, rewarding word starts and runs. */
+  function score(label, query) {
+    if (!query) return { score: 1, marks: [] };
+    const l = label.toLowerCase();
+    const q = query.toLowerCase();
+    const idx = l.indexOf(q);
+    if (idx >= 0) return { score: 100 - idx + (idx === 0 || l[idx - 1] === ' ' ? 50 : 0), marks: [[idx, idx + q.length]] };
+    let s = 0;
+    let li = 0;
+    let prev = -2;
+    const marks = [];
+    for (const ch of q) {
+      if (ch === ' ') continue;
+      const found = l.indexOf(ch, li);
+      if (found < 0) return null;
+      s += found === prev + 1 ? 5 : 1;
+      if (found === 0 || l[found - 1] === ' ') s += 3;
+      marks.push([found, found + 1]);
+      prev = found;
+      li = found + 1;
+    }
+    return { score: s, marks };
+  }
+
+  function labelOf(el) {
+    const raw = el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText || el.textContent || '';
+    return raw.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+
+  function realClick(el) {
+    el.scrollIntoView({ block: 'center' });
+    el.focus && el.focus();
+    const opts = { bubbles: true, cancelable: true, composed: true, view: window };
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+      el.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, opts));
+    }
+    el.click();
+  }
+
+  TSSPlus.register({
+    name: 'palette',
+    setting: 'palette',
+    start(ctx) {
+      this.ctx = ctx;
+      this.onKey = (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (ctx.isTop) this.toggle();
+          else window.top.postMessage({ __tssplus: 'palette' }, '*');
+        }
+      };
+      window.addEventListener('keydown', this.onKey, true);
+      if (ctx.isTop) {
+        ctx.features.palette = this;
+        this.onMessage = (e) => {
+          if (e.data && e.data.__tssplus === 'palette' && e.source !== window) this.toggle();
+        };
+        window.addEventListener('message', this.onMessage);
+      }
+    },
+    stop() {
+      window.removeEventListener('keydown', this.onKey, true);
+      if (this.onMessage) window.removeEventListener('message', this.onMessage);
+      this.close && this.close();
+      delete this.ctx.features.palette;
+    },
+
+    commands() {
+      const f = this.ctx.features;
+      const cmds = [];
+      if (f.planner) cmds.push({ label: 'Open weekly planner', hint: 'TS+', icon: '🗓️', run: () => f.planner.open() });
+      if (f.gpa) cmds.push({ label: 'Open GPA calculator', hint: 'TS+', icon: '🧮', run: () => f.gpa.open() });
+      cmds.push({ label: 'TS+ settings', hint: 'TS+', icon: '⚙️', run: () => chrome.runtime.sendMessage({ type: 'openOptions' }) });
+      cmds.push({
+        label: 'Toggle dark mode', hint: 'TS+', icon: '🌓',
+        run: () => {
+          const dark = /dark|hcb|invert/.test(this.ctx.settings.theme);
+          this.ctx.saveSettings({ theme: dark ? 'sap_horizon' : 'sap_horizon_dark' });
+        }
+      });
+      cmds.push({ label: 'Reload this page', hint: 'Fixes most stuck screens', icon: '↻', run: () => location.reload() });
+      for (const l of LINKS) cmds.push({ ...l, run: () => (l.url.startsWith('mailto:') ? (location.href = l.url) : (location.href = l.url)) });
+
+      // Everything clickable on the page right now.
+      const seen = new Set(cmds.map((c) => c.label.toLowerCase()));
+      for (const doc of this.ctx.allDocuments()) {
+        for (const el of doc.querySelectorAll(CLICKABLE)) {
+          if (el.closest('#tssplus-root') || el.closest('[aria-hidden=true]')) continue;
+          if (el.parentElement && el.parentElement.closest(CLICKABLE)) continue; // nested clickables
+          const label = labelOf(el);
+          if (label.length < 2 || seen.has(label.toLowerCase()) || !this.ctx.isVisible(el)) continue;
+          seen.add(label.toLowerCase());
+          cmds.push({ label, hint: 'On this page', icon: '↗', run: () => realClick(el) });
+        }
+      }
+      return cmds;
+    },
+
+    toggle() {
+      if (this.close) this.close();
+      else this.open();
+    },
+
+    open() {
+      const { h } = this.ctx;
+      const root = this.ctx.ui();
+      const all = this.commands();
+      let results = [];
+      let sel = 0;
+      const input = h('input', { type: 'text', placeholder: 'Search TSS pages, links and TS+ tools…', 'aria-label': 'Command', spellcheck: 'false' });
+      const list = h('ul', { role: 'listbox' });
+      const wrap = h('div', { class: 'pal-wrap' },
+        h('div', { class: 'pal-scrim', onclick: () => this.close() }),
+        h('div', { class: 'pal', role: 'dialog', 'aria-label': 'TS+ command palette' },
+          input, list,
+          h('div', { class: 'foot' }, h('span', {}, h('kbd', {}, '↑↓'), ' move'), h('span', {}, h('kbd', {}, 'Enter'), ' open'), h('span', {}, h('kbd', {}, 'Esc'), ' close'))));
+
+      const highlight = (label, marks) => {
+        const out = [];
+        let i = 0;
+        for (const [a, b] of marks) {
+          out.push(label.slice(i, a), h('mark', {}, label.slice(a, b)));
+          i = b;
+        }
+        out.push(label.slice(i));
+        return out;
+      };
+
+      const draw = () => {
+        const q = input.value.trim();
+        results = all.map((c) => ({ c, m: score(c.label, q) })).filter((x) => x.m).sort((a, b) => b.m.score - a.m.score).slice(0, 40);
+        sel = Math.min(sel, Math.max(0, results.length - 1));
+        list.replaceChildren(...results.map((r, i) => h('li', {
+          class: i === sel ? 'sel' : '', role: 'option',
+          onmousemove: () => { if (sel !== i) { sel = i; draw(); } },
+          onclick: () => run(i)
+        }, h('span', { class: 'ic' }, r.c.icon || '•'), h('span', {}, highlight(r.c.label, r.m.marks)), h('span', { class: 'k' }, r.c.hint || ''))));
+        if (!results.length) list.replaceChildren(h('li', {}, h('span', { class: 'muted' }, 'No matches')));
+        list.children[sel]?.scrollIntoView({ block: 'nearest' });
+      };
+
+      const run = (i) => {
+        const r = results[i];
+        if (!r) return;
+        this.close();
+        r.c.run();
+      };
+
+      input.addEventListener('input', () => { sel = 0; draw(); });
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation(); // keep UI5 shortcuts from firing while typing
+        if (e.key === 'ArrowDown') { sel = (sel + 1) % Math.max(1, results.length); draw(); e.preventDefault(); }
+        else if (e.key === 'ArrowUp') { sel = (sel - 1 + results.length) % Math.max(1, results.length); draw(); e.preventDefault(); }
+        else if (e.key === 'Enter') { run(sel); e.preventDefault(); }
+        else if (e.key === 'Escape') { this.close(); e.preventDefault(); }
+      });
+
+      root.append(wrap);
+      this.close = () => { wrap.remove(); this.close = null; };
+      draw();
+      input.focus();
+    }
+  });
+})();

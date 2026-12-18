@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TS+ settings</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">TS+</span><span>TSS Plus</span></div>
+    <a class="open-tss" href="https://sis.ucsd.edu/" target="_blank" rel="noopener">Open TSS ↗</a>
+  </header>
+
+  <section id="next-window" class="next" hidden></section>
+
+  <main id="settings"></main>
+
+  <section class="group">
+    <h2>Booking window reminders</h2>
+    <p class="hint">Get a notification 15 minutes and 1 minute before each window opens. Find your times under "My Appointment Times" in TSS.</p>
+    <ul id="reminders" class="reminders"></ul>
+    <form id="add-reminder" class="add-row">
+      <input id="rem-label" type="text" placeholder="First pass" aria-label="Label">
+      <input id="rem-at" type="datetime-local" required aria-label="Date and time">
+      <button type="submit">Add</button>
+    </form>
+  </section>
+
+  <footer>
+    <span>Not affiliated with UC San Diego.</span>
+    <a id="full" href="#">Open in a tab</a>
+  </footer>
+  <script src="../shared/settings.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

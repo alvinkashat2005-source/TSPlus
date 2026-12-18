@@ -1,0 +1,67 @@
+# TS+ (TSS Plus)
+
+A Chrome extension that makes UC San Diego's **Triton Student System (TSS)** faster to use, nicer to look at, and less likely to lose your work.
+
+TSS replaced My TritonLink and WebReg in July 2026. It is built on SAP Student Lifecycle Management with an SAP Fiori (UI5) front end at `tss.ucsd.edu/fiori` (sign-in through `sis.ucsd.edu`). TS+ runs on those two sites only.
+
+> Not affiliated with or endorsed by UC San Diego.
+
+## Install (developer mode)
+
+1. Download or clone this repo.
+2. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick this folder (the one with `manifest.json`).
+4. Pin the **TS+** icon, then open TSS.
+
+## Features
+
+| Feature | What it does | Student complaint it answers |
+| --- | --- | --- |
+| **Weekly planner** | Calendar of your classes with side-by-side conflict display. "Scan this page" reads course codes and meeting times off any TSS page; you can also type courses in ("LE MWF 10:00a-10:50a CENTR 115"). Export to `.ics` for Google, Apple or Outlook calendars. | TSS launched with no WebReg-style weekly calendar or built-in planner; the official planner is a separate site. |
+| **GPA calculator** | Reads Academic History and computes cumulative and per-term GPA, with "what-if" rows for planned grades. | Academic History does not show GPA. |
+| **Command palette** (`Ctrl+K` / `⌘K`) | Type to jump to any tile, link, tab or button on the page, plus quick links (Schedule of Classes, Degree Audit, Canvas, status page, known issues). | "29 buttons" of navigation; hard to find things. |
+| **Smart course search** | Type `cse 12` or `math20c`; TS+ searches `CSE-012` / `MATH-020C`, the only format TSS accepts. | Search fails unless you use hyphens and leading zeros. |
+| **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack), plus a filter-based dark fallback. UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
+| **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines, high contrast themes. | TSS team said accessibility is "not where we want it to be". |
+| **Compact layout** | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
+| **Keep me signed in** | Quietly touches TSS every few minutes so it does not time out while open. | Timeout errors after inactivity. |
+| **Session recovery** | Detects "session expired" dialogs, offers one-click sign-in, and returns you to the page you were on. | Having to start over after a timeout. |
+| **Stuck-loading helper** | If TSS spins longer than a set time, offers a reload. | Endless "loading courses" during booking. |
+| **Maintenance warning** | Banner before and during the nightly 11 p.m. to 7 a.m. PT downtime. | Pages silently failing late at night. |
+| **Booking window reminders** | Desktop notifications 15 minutes and 1 minute before each enrollment window. Click to open TSS and sign in early. | Missing or being late to a booking window. |
+| **"Enroll" wording** (off by default) | Shows "Enroll" / "Enrolled" / "Drop" instead of SAP's "Book" / "Booked" / "Unbook". | Confusing new terminology. |
+| **RateMyProfessors lookup** | Select an instructor's name, right click, "Look up on RateMyProfessors". | No instructor info in TSS. |
+
+Everything can be turned on or off from the toolbar popup. All data (planner, GPA rows, settings) stays in your browser's extension storage; TS+ sends nothing anywhere.
+
+## How it works
+
+- `src/content/core.js`: feature registry, settings, and a small UI kit. All TS+ UI renders in a shadow root so SAP's CSS and ours never collide.
+- `src/content/features/*.js`: one file per feature. Each registers `{ name, setting, start, stop, update }` and can be toggled live.
+- `src/content/main-world.js`: tiny script in the page's own world that calls UI5's theming API (`sap/ui/core/Theming`). It only listens for TS+ theme events.
+- `src/shared/parse.js`: pure parsing (course codes, day and time formats, GPA, `.ics`), unit tested in Node.
+- `src/background.js`: reminders (alarms and notifications) and the right-click menu.
+- `src/popup/`: settings UI (toolbar popup and full options page).
+
+The scanners for the planner and GPA calculator do not depend on exact TSS markup. They walk table and list rows (standard UI5 classes plus ARIA roles), pull out course codes, day patterns (`MWF`, `TuTh`, `Mon, Wed`, `Mo We Fr`), time ranges (`10:00a-10:50a`, `2:00 PM - 3:20 PM`, `11:00-12:20pm`) and grades, and skip finals and midterms.
+
+## Testing
+
+```bash
+npm test          # parser unit tests (Node)
+npm run e2e       # loads the extension in Chromium against tests/e2e/mock-tss.html
+npm run zip       # builds tss-plus.zip for the Chrome Web Store
+```
+
+The end-to-end test uses a mock page with UI5 class names because the real TSS needs a UCSD login. It covers course search, the palette, planner scan, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, session recovery, and reminders.
+
+## Known limits
+
+- Built without access to a logged-in TSS session, so selectors follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; send the page's HTML structure and the scanner can be tuned.
+- Phones and Safari/Firefox are out of reach for a Chrome extension.
+- GPA is an estimate, not an official record.
+
+## Research sources
+
+- UCSD Guardian: [TSS failed to deliver](https://ucsdguardian.org/2026/09/28/tss-failed-to-deliver/), [Three words: T S S](https://ucsdguardian.org/2026/10/05/three-words-t-s-s/), [AS protest against TSS](https://ucsdguardian.org/2026/11/16/associated-students-leaders-hold-protest-against-tss-amid-recurring-enrollment-system-outages/)
+- UCSD: [TSS login and navigation](https://students.ucsd.edu/my-tritonlink/tools/tool-help/tss-login-nav.html), [TSS project page](https://esr.ucsd.edu/projects/student/ecosystem/core-sis.html)

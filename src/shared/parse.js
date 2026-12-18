@@ -1,0 +1,372 @@
+/*
+ * Pure helpers with no DOM or chrome.* access, so they can be unit tested
+ * in Node (tests/parse.test.js) and reused by every content feature.
+ */
+(function (root) {
+  // ---------- Course codes ----------
+
+  // Words that look like a subject code but are not one.
+  const NOT_SUBJECTS = new Set([
+    'AM', 'PM', 'PT', 'PST', 'PDT', 'TBA', 'TBD', 'ID', 'TSN', 'PID', 'GPA', 'LE', 'DI', 'LA', 'SE',
+    'FI', 'MI', 'ST', 'RM', 'BLDG', 'UNITS', 'UNIT', 'UC', 'UCSD', 'SAP', 'TEA', 'AS', 'TO', 'OF',
+    'IN', 'ON', 'AT', 'BY', 'OR', 'AND', 'THE', 'NO', 'MAX', 'MIN', 'SEAT', 'SEATS', 'WAIT', 'CRN',
+    'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN', 'DEC', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'FALL', 'WI', 'SP', 'FA', 'SU', 'S1', 'S2', 'Q', 'WK', 'WEEK'
+  ]);
+
+  const CODE_INPUT_RE = /^\s*([A-Za-z]{2,5})\s*-?\s*(\d{1,3})([A-Za-z]{0,2})\s*$/;
+
+  /**
+   * Turns what a student types ("cse 12", "math20c", "ANTH-2") into the
+   * format TSS search expects ("CSE-012", "MATH-020C", "ANTH-002").
+   * Returns null when the text does not look like a course code.
+   */
+  function normalizeCourseCode(input) {
+    if (typeof input !== 'string') return null;
+    const m = input.match(CODE_INPUT_RE);
+    if (!m) return null;
+    const subject = m[1].toUpperCase();
+    if (NOT_SUBJECTS.has(subject)) return null;
+    return `${subject}-${m[2].padStart(3, '0')}${m[3].toUpperCase()}`;
+  }
+
+  const CODE_IN_TEXT_RE = /\b([A-Z]{2,5})[ \u00a0-]?(\d{1,3})([A-Z]{0,2})\b/g;
+
+  /** Finds the first course code in a block of text, as "CSE 12". */
+  function findCourseCode(text) {
+    if (!text) return null;
+    CODE_IN_TEXT_RE.lastIndex = 0;
+    let m;
+    while ((m = CODE_IN_TEXT_RE.exec(text))) {
+      if (NOT_SUBJECTS.has(m[1])) continue;
+      if (text[m.index + m[0].length] === ':') continue; // "MWF 10:00" is a time, not a course
+      return `${m[1]} ${String(parseInt(m[2], 10))}${m[3]}`;
+    }
+    return null;
+  }
+
+  // ---------- Days and times ----------
+
+  const DAY_ORDER = ['M', 'Tu', 'W', 'Th', 'F', 'Sa', 'Su'];
+  const BYDAY = { M: 'MO', Tu: 'TU', W: 'WE', Th: 'TH', F: 'FR', Sa: 'SA', Su: 'SU' };
+  // JS getDay(): 0 = Sunday
+  const JS_DAY = { Su: 0, M: 1, Tu: 2, W: 3, Th: 4, F: 5, Sa: 6 };
+
+  const DAY_WORDS = [
+    [/^(monday|mon)$/i, 'M'],
+    [/^(tuesday|tues|tue)$/i, 'Tu'],
+    [/^(wednesday|wed)$/i, 'W'],
+    [/^(thursday|thurs|thur|thu)$/i, 'Th'],
+    [/^(friday|fri)$/i, 'F'],
+    [/^(saturday|sat)$/i, 'Sa'],
+    [/^(sunday|sun)$/i, 'Su']
+  ];
+
+  /**
+   * Parses day strings in the many shapes registrars use:
+   * "MWF", "TuTh", "TTh", "MTWRF", "Mon, Wed", "Mo We Fr", "Tuesday".
+   * Returns days in week order with no duplicates, or [] when unsure.
+   */
+  function parseDays(str) {
+    if (!str) return [];
+    const out = new Set();
+    const words = str.split(/[\s,/&+]+/).filter(Boolean);
+    for (const word of words) {
+      // Whole words like "Mon" or "Thursday".
+      if (word.length >= 3) {
+        let matched = false;
+        for (const [re, day] of DAY_WORDS) {
+          if (re.test(word)) {
+            out.add(day);
+            matched = true;
+            break;
+          }
+        }
+        if (matched) continue;
+      }
+      // Packed letters like "MWF", "TuTh", "MTWRF".
+      const tokens = word.match(/Th|Tu|Sa|Su|Mo|We|Fr|M|T|W|R|F|S|U/g);
+      if (!tokens || tokens.join('') !== word) return [];
+      for (const t of tokens) {
+        const day = { Th: 'Th', Tu: 'Tu', Sa: 'Sa', Su: 'Su', Mo: 'M', We: 'W', Fr: 'F', M: 'M', T: 'Tu', W: 'W', R: 'Th', F: 'F', S: 'Sa', U: 'Su' }[t];
+        out.add(day);
+      }
+    }
+    return DAY_ORDER.filter((d) => out.has(d));
+  }
+
+  const TIME_RE = /(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?\s*(m\.?)?/i;
+
+  /** "10:00 AM" | "10:00a" | "22:15" | "1:00" -> minutes since midnight. */
+  function parseTime(str, { assumePmBelow = 7 } = {}) {
+    const m = String(str).trim().match(TIME_RE);
+    if (!m) return null;
+    let h = parseInt(m[1], 10);
+    const min = m[2] ? parseInt(m[2], 10) : 0;
+    if (h > 23 || min > 59) return null;
+    const mer = m[3] ? m[3].toLowerCase() : null;
+    if (mer === 'p' && h < 12) h += 12;
+    else if (mer === 'a' && h === 12) h = 0;
+    else if (!mer && h < assumePmBelow) h += 12; // classes do not start at 1 a.m.
+    return h * 60 + min;
+  }
+
+  const T = String.raw`\d{1,2}(?::\d{2})?\s*(?:[ap]\.?\s*m?\.?)?`;
+  const RANGE_RE = new RegExp(`(${T})\\s*(?:-|\u2013|\u2014|to)\\s*(${T})`, 'gi');
+
+  /** Every time range in text, with its position. */
+  function findTimeRanges(text) {
+    const out = [];
+    RANGE_RE.lastIndex = 0;
+    let m;
+    while ((m = RANGE_RE.exec(text))) {
+      const rawStart = m[1].trim();
+      const rawEnd = m[2].trim();
+      // A range needs a colon or a meridiem somewhere, otherwise "1-2" in "Units 1-2" matches.
+      if (!/[:apAP]/.test(rawStart + rawEnd)) continue;
+      const endMer = (rawEnd.match(/[ap]/i) || [])[0];
+      const startMer = (rawStart.match(/[ap]/i) || [])[0];
+      let end = parseTime(rawEnd);
+      let start;
+      if (!startMer && endMer) {
+        // "11:00-12:20pm": try the end's meridiem first, then the other one.
+        start = parseTime(rawStart + endMer);
+        if (start > end) start = parseTime(rawStart + (endMer.toLowerCase() === 'p' ? 'a' : 'p'));
+      } else {
+        start = parseTime(rawStart);
+      }
+      if (start == null || end == null) continue;
+      if (end <= start && !endMer) end += 12 * 60;
+      if (end <= start || end - start > 6 * 60) continue;
+      out.push({ start, end, index: m.index, length: m[0].length });
+    }
+    return out;
+  }
+
+  const DAYS_TOKEN_RE = /((?:\b(?:Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:rs?(?:day)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Mo|Tu|We|Th|Fr|Sa|Su)\b[\s,/&]*)+|\b[MTWRFSU][MTWRFSUuha]{0,9}\b)/g;
+  const EXAM_RE = /\b(FI|MI|FINAL|MIDTERM|EXAM)\b|\d{1,2}\/\d{1,2}\/\d{2,4}/i;
+  const TYPE_RE = /\b(LE|DI|LA|SE|ST|LECTURE|DISCUSSION|LAB|SEMINAR|STUDIO|TUTORIAL|TU)\b/i;
+
+  function lastDaysBefore(text) {
+    let found = null;
+    DAYS_TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = DAYS_TOKEN_RE.exec(text))) {
+      const days = parseDays(m[0].trim());
+      if (days.length) found = days;
+    }
+    return found;
+  }
+
+  /**
+   * Pulls weekly meetings out of a row of text such as
+   * "LE A00 MWF 10:00a-10:50a CENTR 115" or "Lecture Tu, Th 2:00 PM - 3:20 PM".
+   * Exams (dated or marked FI/MI) are skipped because they are not weekly.
+   */
+  function extractMeetings(text) {
+    if (!text) return [];
+    const meetings = [];
+    const ranges = findTimeRanges(text);
+    let prevEnd = 0;
+    for (let i = 0; i < ranges.length; i++) {
+      const r = ranges[i];
+      const before = text.slice(Math.max(prevEnd, r.index - 40), r.index);
+      const afterLimit = i + 1 < ranges.length ? ranges[i + 1].index : r.index + r.length + 40;
+      const after = text.slice(r.index + r.length, Math.min(afterLimit, r.index + r.length + 25));
+      prevEnd = r.index + r.length;
+      if (EXAM_RE.test(before.slice(-25))) continue;
+      const days = lastDaysBefore(before) || lastDaysBefore(after.split(/\s{2,}|\|/)[0]);
+      if (!days || !days.length) continue;
+      const typeMatch = before.match(TYPE_RE);
+      const location = (after.match(/^\s*([A-Z]{2,6}\s+\d{1,4}[A-Z]?)\b/) || [])[1] || '';
+      meetings.push({ days, start: r.start, end: r.end, type: typeMatch ? typeMatch[1].toUpperCase().slice(0, 2) : '', location });
+    }
+    return meetings;
+  }
+
+  function formatMinutes(mins) {
+    const h24 = Math.floor(mins / 60);
+    const m = mins % 60;
+    const h = ((h24 + 11) % 12) + 1;
+    return `${h}:${String(m).padStart(2, '0')}${h24 < 12 ? 'a' : 'p'}`;
+  }
+
+  // ---------- Conflicts ----------
+
+  /** Returns a Set of "courseId|courseId" keys for meetings that overlap. */
+  function findConflicts(courses) {
+    const slots = [];
+    for (const c of courses) {
+      if (c.hidden) continue;
+      for (const mt of c.meetings || []) {
+        for (const d of mt.days) slots.push({ id: c.id, d, s: mt.start, e: mt.end });
+      }
+    }
+    const out = new Set();
+    for (let i = 0; i < slots.length; i++) {
+      for (let j = i + 1; j < slots.length; j++) {
+        const a = slots[i];
+        const b = slots[j];
+        if (a.id !== b.id && a.d === b.d && a.s < b.e && b.s < a.e) {
+          out.add([a.id, b.id].sort().join('|'));
+        }
+      }
+    }
+    return out;
+  }
+
+  // ---------- GPA ----------
+
+  const GRADE_POINTS = {
+    'A+': 4.0, A: 4.0, 'A-': 3.7,
+    'B+': 3.3, B: 3.0, 'B-': 2.7,
+    'C+': 2.3, C: 2.0, 'C-': 1.7,
+    'D+': 1.3, D: 1.0, 'D-': 0.7,
+    F: 0.0
+  };
+  // Grades that appear on a transcript but do not count toward GPA.
+  const NON_GPA_GRADES = new Set(['P', 'NP', 'S', 'U', 'W', 'I', 'IP', 'NR', 'WIP', 'RD', 'NG']);
+  const ANY_GRADE_RE = /^(A\+|A-|A|B\+|B-|B|C\+|C-|C|D\+|D-|D|F|P|NP|S|U|W|I|IP|NR|WIP|RD|NG)$/;
+
+  function isGrade(str) {
+    return ANY_GRADE_RE.test(String(str).trim());
+  }
+
+  /** rows: [{ units, grade, include? }] -> { gpa, units, points, countedUnits } */
+  function computeGpa(rows) {
+    let points = 0;
+    let gpaUnits = 0;
+    let units = 0;
+    for (const r of rows) {
+      if (r.include === false) continue;
+      const u = Number(r.units) || 0;
+      const g = String(r.grade || '').trim().toUpperCase();
+      if (g in GRADE_POINTS) {
+        points += GRADE_POINTS[g] * u;
+        gpaUnits += u;
+        units += u;
+      } else if (g === 'P' || g === 'S') {
+        units += u;
+      }
+    }
+    return {
+      gpa: gpaUnits ? Math.round((points / gpaUnits) * 1000) / 1000 : null,
+      points: Math.round(points * 100) / 100,
+      gpaUnits,
+      units
+    };
+  }
+
+  // ---------- iCalendar export ----------
+
+  function pad(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function parseDate(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  function icsDate(d) {
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  }
+
+  function icsEscape(s) {
+    return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  }
+
+  const VTIMEZONE = [
+    'BEGIN:VTIMEZONE',
+    'TZID:America/Los_Angeles',
+    'BEGIN:DAYLIGHT',
+    'TZOFFSETFROM:-0800',
+    'TZOFFSETTO:-0700',
+    'TZNAME:PDT',
+    'DTSTART:19700308T020000',
+    'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU',
+    'END:DAYLIGHT',
+    'BEGIN:STANDARD',
+    'TZOFFSETFROM:-0700',
+    'TZOFFSETTO:-0800',
+    'TZNAME:PST',
+    'DTSTART:19701101T020000',
+    'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
+    'END:STANDARD',
+    'END:VTIMEZONE'
+  ];
+
+  /**
+   * Builds an .ics file with one weekly repeating event per meeting.
+   * quarterStart / quarterEnd are "YYYY-MM-DD" strings.
+   */
+  function buildIcs(courses, { quarterStart, quarterEnd, now = new Date() } = {}) {
+    const start = parseDate(quarterStart);
+    const end = parseDate(quarterEnd);
+    if (!start || !end || end < start) throw new Error('Set the first and last day of instruction first.');
+    const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TS+//TSS Plus//EN', 'CALSCALE:GREGORIAN', ...VTIMEZONE];
+    let n = 0;
+    for (const c of courses) {
+      if (c.hidden) continue;
+      for (const mt of c.meetings || []) {
+        if (!mt.days.length) continue;
+        // First date on or after the quarter start that falls on one of the meeting days.
+        const first = new Date(start);
+        const wanted = new Set(mt.days.map((d) => JS_DAY[d]));
+        while (!wanted.has(first.getDay())) first.setDate(first.getDate() + 1);
+        if (first > end) continue;
+        const st = `${icsDate(first)}T${pad(Math.floor(mt.start / 60))}${pad(mt.start % 60)}00`;
+        const en = `${icsDate(first)}T${pad(Math.floor(mt.end / 60))}${pad(mt.end % 60)}00`;
+        const title = [c.code, mt.type, c.section].filter(Boolean).join(' ');
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:tssplus-${c.id}-${n++}@tssplus`,
+          `DTSTAMP:${stamp}`,
+          `SUMMARY:${icsEscape(title)}`,
+          `DESCRIPTION:${icsEscape(c.title || '')}`,
+          mt.location ? `LOCATION:${icsEscape(mt.location)}` : null,
+          `DTSTART;TZID=America/Los_Angeles:${st}`,
+          `DTEND;TZID=America/Los_Angeles:${en}`,
+          `RRULE:FREQ=WEEKLY;BYDAY=${mt.days.map((d) => BYDAY[d]).join(',')};UNTIL=${icsDate(end)}T235959`,
+          'END:VEVENT'
+        );
+      }
+    }
+    lines.push('END:VCALENDAR');
+    return lines.filter((l) => l !== null).join('\r\n') + '\r\n';
+  }
+
+  // ---------- Time zone helpers ----------
+
+  /** Hour and minute in Pacific time for a Date. */
+  function pacificClock(date = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hourCycle: 'h23'
+    }).formatToParts(date);
+    const get = (t) => Number(parts.find((p) => p.type === t).value);
+    return { hour: get('hour'), minute: get('minute') };
+  }
+
+  /** TSS is down nightly from 11 p.m. to 7 a.m. Pacific. */
+  function maintenanceState(date = new Date(), { startHour = 23, endHour = 7, warnMinutes = 20 } = {}) {
+    const { hour, minute } = pacificClock(date);
+    const mins = hour * 60 + minute;
+    const s = startHour * 60;
+    const e = endHour * 60;
+    const inWindow = s > e ? mins >= s || mins < e : mins >= s && mins < e;
+    if (inWindow) return { state: 'down', minutesLeft: (e - mins + 1440) % 1440 };
+    const until = (s - mins + 1440) % 1440;
+    if (until <= warnMinutes) return { state: 'soon', minutesLeft: until };
+    return { state: 'up', minutesLeft: until };
+  }
+
+  const api = {
+    normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
+    formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,
+    pacificClock, maintenanceState, DAY_ORDER
+  };
+  root.TSSPlusParse = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : self);
