@@ -182,16 +182,6 @@ try {
   await shot('ff-planner-phone.png');
   await shadow(`s.querySelector('.panel-scrim').click()`);
 
-  await shadow(`s.querySelector('.launcher').click()`);
-  await shadowClick('GPA calculator');
-  await sleep(300);
-  await shadowClick('Scan Academic History');
-  await sleep(300);
-  check('GPA computed', (await shadow(`return s.querySelector('.stat.hero .v').textContent`)) === '3.667');
-  await shot('ff-gpa-phone.png');
-  await shadow(`s.querySelector('.panel-scrim').click()`);
-  await sleep(300);
-
   // Home page tidy-up at phone width (cards shaped like the real Overview Page)
   for (let i = 0; i < 30 && !(await exec(`return !!document.querySelector('#card01 [data-tssp-grid]')`)); i++) await sleep(200);
   check('main campus mode hides the Extended Studies card', await exec(`return getComputedStyle(document.getElementById('card02')).display === 'none'`));
@@ -230,6 +220,10 @@ try {
   check('table details sit 3 to a line', pages.lines === 2 && pages.pop < 100, JSON.stringify(pages));
   check('unused filters fold behind "More filters"', pages.btn === 'More filters (10)', JSON.stringify(pages));
   check('header photo shrinks and the timetable fills the width', pages.photo === 64 && pages.cal === pages.vw, JSON.stringify(pages));
+  const ah = await exec(`const box = document.querySelector('[data-tssp-ah=terms]');
+    return { gpa: box && box.querySelector('.tssp-ah-big').textContent, terms: box ? [...box.querySelectorAll('.tssp-ah-term-name')].map((t) => t.textContent) : [],
+      noteHidden: getComputedStyle(document.getElementById('ah-term-note')).display === 'none', cum: !!document.querySelector('[data-tssp-ah=cumulative] .tssp-ah-table') }`);
+  check('Academic History shows GPA and term summaries in place of TSS\'s notes', ah.gpa === '3.667' && ah.noteHidden && ah.cum && ah.terms.join('|') === 'Fall Quarter 2025|Winter Quarter 2025|Fall Quarter 2024', JSON.stringify(ah));
   // The launchpad frame (see mock-shell.html)
   await go('https://tss.ucsd.edu/shell#YStudent-Overview');
   for (let i = 0; i < 25 && !(await exec(`return document.documentElement.classList.contains('tssp-autohead')`)); i++) await sleep(200);

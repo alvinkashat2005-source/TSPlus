@@ -1,0 +1,276 @@
+/*
+ * GPA and transcript on My Academic History.
+ *
+ * TSS lists every course (Course, Course Title, Grade, and under each row
+ * Year, Session, Acad. Level, Attempted, Earned, Grade Points) but shows
+ * "Term summaries (units, GPA, etc.) will be available in a future release"
+ * above the table and "This functionality will be available in a future
+ * release" under Cumulative Summary. TS+ fills those two spots in:
+ *
+ *  - above the courses: your GPA, a line per term, and "Transcript PDF";
+ *  - under Cumulative Summary: the Letter, P/NP and total table from the old
+ *    TritonLink academic history, plus "What if" grades.
+ *
+ * "Transcript PDF" saves an unofficial transcript laid out like TritonLink's
+ * (shared/transcript.js). Everything is computed on the phone from what the
+ * page shows; nothing is sent anywhere. Structure from a snapshot of the real
+ * page (see tests/e2e/mock-pages.html).
+ */
+(function () {
+  const REASON = 'history';
+  const FIELDS = {
+    code: /^course$/i,
+    title: /^course title$/i,
+    grade: /^grade$/i,
+    year: /^(academic )?year$/i,
+    session: /^(session|term)$/i,
+    level: /^(acad\.?\s*level|level)$/i,
+    attempted: /^attempted$/i,
+    earned: /^earned$/i,
+    points: /^grade points$/i
+  };
+  const UNIT_CHOICES = [1, 2, 3, 4, 5, 6, 8, 12];
+  const WHAT_IF_GRADES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'F'];
+
+  const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
+  const label = (el) => text(el).replace(/:$/, '').trim();
+  const shown = (el) => el && !el.closest('[data-tssp-hide], .sapUiHidden, [hidden]') && el.getClientRects().length > 0;
+
+  /** A UI5 responsive table as records, merging columns and the pop-in fields under each row. */
+  function readTable(table) {
+    const headers = [...table.querySelectorAll(':scope > thead th.sapMListTblHeaderCell, :scope > thead th[role=columnheader]')].map(label);
+    const out = [];
+    for (const row of table.querySelectorAll(':scope > tbody > tr.sapMListTblRow')) {
+      const rec = {};
+      [...row.querySelectorAll(':scope > td.sapMListTblCell')].forEach((td, i) => {
+        if (headers[i]) rec[headers[i]] = text(td);
+      });
+      const sub = row.nextElementSibling;
+      if (sub && sub.classList.contains('sapMListTblSubRow')) {
+        for (const pair of sub.querySelectorAll('.sapMListTblSubCntRow')) {
+          const hdr = pair.querySelector('.sapMListTblSubCntHdr');
+          const k = label(hdr && (hdr.querySelector('.sapMText, span') || hdr));
+          if (k) rec[k] = text(pair.querySelector('.sapMListTblSubCntVal'));
+        }
+      }
+      out.push(rec);
+    }
+    return out;
+  }
+
+  function pick(rec, re) {
+    for (const [k, v] of Object.entries(rec)) if (re.test(k)) return v;
+    return '';
+  }
+
+  function sectionByTitle(re) {
+    for (const t of document.querySelectorAll('.sapUxAPObjectPageSectionTitle')) {
+      if (re.test(text(t))) return t.closest('.sapUxAPObjectPageSection') || t.parentElement;
+    }
+    return null;
+  }
+
+  /** The course table: has Course and Grade, and per-course units or grade points. */
+  function findCourses() {
+    for (const table of document.querySelectorAll('table.sapMListTbl')) {
+      if (table.closest('#tssplus-root') || !shown(table)) continue;
+      const recs = readTable(table);
+      if (!recs.length) continue;
+      const keys = new Set(recs.flatMap((r) => Object.keys(r)));
+      const has = (re) => [...keys].some((k) => re.test(k));
+      if (!has(FIELDS.code) || !has(FIELDS.grade) || !(has(FIELDS.attempted) || has(FIELDS.points))) continue;
+      const courses = recs.map((r) => Object.fromEntries(Object.entries(FIELDS).map(([f, re]) => [f, pick(r, re)]))).filter((c) => c.code);
+      return { table, courses };
+    }
+    return null;
+  }
+
+  function student() {
+    const title = document.querySelector('.sapUxAPObjectPageHeaderTitle');
+    const name = text(title && title.querySelector('[role=heading]'));
+    const id = text(title && (title.querySelector('.sapFDynamicPageTitleExpanded') || title.querySelector('.sapFDynamicPageTitleSnapped')));
+    const status = {};
+    for (const st of document.querySelectorAll('.sapUxAPObjectPageHeaderDetails .sapMObjStatus, .sapFDynamicPageHeader .sapMObjStatus')) {
+      const k = label(st.querySelector('.sapMObjStatusTitle'));
+      const v = text(st.querySelector('.sapMObjStatusText'));
+      if (k && v && !status[k]) status[k] = v;
+    }
+    const get = (re) => Object.entries(status).find(([k]) => re.test(k))?.[1] || '';
+    return { name, id: /\d{5,}/.test(id) ? id : '', program: get(/^program type$/i), college: get(/^college$/i), major: get(/^major/i), minor: get(/^minor/i) };
+  }
+
+  function sectionRecords(titleRe) {
+    const sec = sectionByTitle(titleRe);
+    const table = sec && sec.querySelector('table.sapMListTbl');
+    return table ? readTable(table) : [];
+  }
+
+  /** The TSS "future release" note in a section, if it is still there. */
+  function placeholder(section, re) {
+    if (!section) return null;
+    return [...section.querySelectorAll('.sapMMsgStrip')].find((s) => re.test(text(s))) || null;
+  }
+
+  TSSPlus.register({
+    name: 'history',
+    setting: 'gpa',
+    topOnly: true,
+    start(ctx) {
+      this.ctx = ctx;
+      ctx.features.history = this;
+      this.whatIf = [];
+      this.sig = {};
+      this.run = () => this.apply();
+      this.unsub = ctx.onMutations(this.run);
+      ctx.onReady(this.run);
+    },
+    stop() {
+      this.unsub && this.unsub();
+      this.clear();
+      delete this.ctx.features.history;
+    },
+    update() {
+      this.apply();
+    },
+
+    clear() {
+      document.querySelectorAll('[data-tssp-ah]').forEach((el) => el.remove());
+      this.ctx.unhideAll(REASON);
+      this.sig = {};
+    },
+
+    /** True on Academic History once its courses are on screen. */
+    get available() {
+      return Boolean(this.found);
+    },
+
+    apply() {
+      if (!document.body) return;
+      this.found = findCourses();
+      if (!this.found) {
+        if (document.querySelector('[data-tssp-ah]')) this.clear();
+        return;
+      }
+      const P = globalThis.TSSPlusParse;
+      this.summary = P.summarizeHistory(this.found.courses);
+      const historySec = sectionByTitle(/^academic history$/i) || this.found.table.closest('.sapUxAPObjectPageSection');
+      this.career = text(historySec && historySec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';
+
+      // Above the courses: in place of the "term summaries" note, or just above the table.
+      const termNote = placeholder(historySec, /term summar/i);
+      const termAnchor = termNote || this.found.table.closest('.sapMPanel') || this.found.table.closest('.sapMList') || this.found.table;
+      this.place('terms', termAnchor, Boolean(termNote), () => this.renderTerms());
+
+      // Cumulative Summary: only where TSS still shows its placeholder.
+      const cumNote = placeholder(sectionByTitle(/^cumulative summary$/i), /future release/i);
+      if (cumNote) this.place('cumulative', cumNote, true, () => this.renderCumulative());
+      else document.querySelector('[data-tssp-ah="cumulative"]')?.remove();
+    },
+
+    /** Puts a box after a TSS note (hiding the note) or before an element, re-rendering only when its numbers change. */
+    place(kind, anchor, replacesNote, render) {
+      let box = document.querySelector(`[data-tssp-ah="${kind}"]`);
+      const sig = JSON.stringify([this.summary, this.career, kind === 'cumulative' ? this.whatIf : null]);
+      const where = replacesNote ? anchor.nextElementSibling : anchor.previousElementSibling;
+      if (box && where !== box) {
+        box.remove();
+        box = null;
+      }
+      if (!box || this.sig[kind] !== sig) {
+        const fresh = render();
+        fresh.setAttribute('data-tssp-ah', kind);
+        if (box) box.replaceWith(fresh);
+        else if (replacesNote) anchor.after(fresh);
+        else anchor.before(fresh);
+        this.sig[kind] = sig;
+      }
+      if (replacesNote && anchor.getAttribute('data-tssp-hide') !== REASON) this.ctx.hideEl(anchor, REASON);
+    },
+
+    renderTerms() {
+      const { h } = this.ctx;
+      const s = this.summary;
+      const gpa = s.letter.gpa;
+      const terms = [...s.terms].reverse();
+      return h('div', { class: 'tssp-ah' },
+        h('div', { class: 'tssp-ah-top' },
+          h('div', { class: 'tssp-ah-gpa' },
+            h('span', { class: 'tssp-ah-big' }, gpa == null ? 'No GPA yet' : gpa.toFixed(3)),
+            h('span', { class: 'tssp-ah-label' }, [gpa == null ? '' : 'GPA', this.career].filter(Boolean).join(' · ')),
+            h('span', { class: 'tssp-ah-sub' }, `${fmtUnits(s.total.passed)} units passed · ${fmtUnits(s.letter.gpaUnits)} GPA units`)),
+          h('button', { type: 'button', class: 'tssp-ah-btn', onclick: () => this.downloadPdf() }, 'Transcript PDF')),
+        h('div', { class: 'tssp-ah-terms', role: 'list' }, terms.map((t) => {
+          const pending = t.courses.every((c) => !c.grade);
+          return h('div', { class: 'tssp-ah-term', role: 'listitem' },
+            h('span', { class: 'tssp-ah-term-name' }, t.label),
+            h('span', { class: 'tssp-ah-term-nums' }, pending ? `${t.courses.length} course${t.courses.length === 1 ? '' : 's'} in progress`
+              : [`${fmtUnits(t.passed)} units`, t.gpa == null ? 'P/NP only' : `GPA ${t.gpa.toFixed(3)}`,
+                t.courses.some((c) => !c.grade) ? `${t.courses.filter((c) => !c.grade).length} in progress` : ''].filter(Boolean).join(' · ')));
+        })),
+        h('div', { class: 'tssp-ah-note' }, 'Calculated by TS+ from the courses below, using TSS\'s grade points. Not an official GPA.'));
+    },
+
+    renderCumulative() {
+      const { h } = this.ctx;
+      const s = this.summary;
+      const row = (name, b, cls) => h('tr', { class: cls || '' }, h('th', { scope: 'row' }, name),
+        h('td', {}, b.attempted.toFixed(2)), h('td', {}, b.passed.toFixed(2)), h('td', {}, b.gpaUnits.toFixed(2)),
+        h('td', { class: 'tssp-ah-pts' }, b.points.toFixed(2)), h('td', {}, b.gpa == null ? '0.000' : b.gpa.toFixed(3)));
+      const projected = globalThis.TSSPlusParse.whatIfGpa(s, this.whatIf);
+      const setWhatIf = (list) => {
+        this.whatIf = list;
+        this.apply();
+      };
+      return h('div', { class: 'tssp-ah' },
+        h('table', { class: 'tssp-ah-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Grade option'), h('th', {}, 'Attempted'), h('th', {}, 'Passed'), h('th', {}, 'GPA units'),
+            h('th', { class: 'tssp-ah-pts' }, 'Grade points'), h('th', {}, 'GPA'))),
+          h('tbody', {}, row('Letter', s.letter), row('P/NP', s.pnp), row('Total', s.total, 'tssp-ah-total'))),
+        h('div', { class: 'tssp-ah-sub' }, `Upper division units passed: ${s.upperPassed.toFixed(2)}`),
+        h('details', { class: 'tssp-ah-whatif', open: this.whatIf.length > 0 },
+          h('summary', {}, 'What if?'),
+          h('p', { class: 'tssp-ah-note' }, 'Add courses you are taking or planning, with the grade you expect, to see your GPA after them.'),
+          this.whatIf.map((w, i) => h('div', { class: 'tssp-ah-wirow' },
+            h('select', { 'aria-label': 'Units', onchange: (e) => setWhatIf(this.whatIf.map((x, j) => (j === i ? { ...x, units: Number(e.target.value) } : x))) },
+              UNIT_CHOICES.map((u) => h('option', { value: String(u), selected: u === w.units }, `${u} units`))),
+            h('select', { 'aria-label': 'Grade', onchange: (e) => setWhatIf(this.whatIf.map((x, j) => (j === i ? { ...x, grade: e.target.value } : x))) },
+              WHAT_IF_GRADES.map((g) => h('option', { value: g, selected: g === w.grade }, g))),
+            h('button', { type: 'button', class: 'tssp-ah-x', 'aria-label': 'Remove', onclick: () => setWhatIf(this.whatIf.filter((_, j) => j !== i)) }, '×'))),
+          h('div', { class: 'tssp-ah-wirow' },
+            h('button', { type: 'button', class: 'tssp-ah-btn tssp-ah-ghost', onclick: () => setWhatIf([...this.whatIf, { units: 4, grade: 'A' }]) }, 'Add a course'),
+            this.whatIf.length ? h('span', { class: 'tssp-ah-result' }, `GPA with these: ${projected == null ? 'n/a' : projected.toFixed(3)}`) : null)),
+        h('div', { class: 'tssp-ah-top' },
+          h('div', { class: 'tssp-ah-note' }, 'Calculated by TS+ from Academic History. Not an official record.'),
+          h('button', { type: 'button', class: 'tssp-ah-btn', onclick: () => this.downloadPdf() }, 'Transcript PDF')));
+    },
+
+    /** Builds the unofficial transcript and saves it. */
+    downloadPdf() {
+      try {
+        if (!this.found) this.apply();
+        if (!this.found) {
+          this.ctx.toast('Open My Academic History first.');
+          return;
+        }
+        const ext = sectionRecords(/^external work$/i).map((r) => ({ school: pick(r, /school|entity/i), credits: pick(r, /credit/i), date: pick(r, /date/i) })).filter((e) => e.school);
+        const events = sectionRecords(/^academic events$/i).map((r) => ({ name: pick(r, /event/i), date: pick(r, /begin date|^date$/i) })).filter((e) => e.name);
+        const now = new Date();
+        const bytes = globalThis.TSSPlusTranscript.build({
+          student: student(), career: this.career, created: now, summary: this.summary, external: ext, events
+        });
+        const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const name = `academic-history-${day}.pdf`;
+        this.ctx.download(name, bytes, 'application/pdf');
+        this.lastPdf = bytes;
+        this.ctx.toast(`Saved ${name} to your downloads. It is unofficial, like TritonLink's was.`, { id: 'transcript', timeout: 5000 });
+      } catch (e) {
+        console.warn('[TS+] transcript PDF failed', e);
+        this.ctx.toast('Could not make the transcript PDF on this page.', { id: 'transcript' });
+      }
+    }
+  });
+
+  function fmtUnits(n) {
+    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  }
+})();

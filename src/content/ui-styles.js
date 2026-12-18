@@ -169,7 +169,6 @@ input[type=text], input[type=number], input[type=date], input:not([type]), selec
 .scan-item { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); }
 
 /* ---------- GPA ---------- */
-.gpa-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .stat { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .stat .v { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
 .stat .l { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-2); }
@@ -235,8 +234,7 @@ table.grid tr.planned td { background: color-mix(in srgb, var(--gold) 12%, trans
   .pal-wrap { padding-top: 8px; }
   .pal { width: calc(100vw - 16px); }
   .pal ul { max-height: 60vh; }
-  .gpa-summary { gap: 6px; }
-  .stat { padding: 8px; }
+    .stat { padding: 8px; }
   .stat .v { font-size: 21px; }
   .course { flex-wrap: wrap; }
   .course .grow { flex-basis: calc(100% - 40px); }

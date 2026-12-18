@@ -39,7 +39,7 @@ const GROUPS = [
     title: 'Tools',
     items: [
       { key: 'planner', label: 'Weekly planner', help: 'Calendar view, conflict check, .ics export.' },
-      { key: 'gpa', label: 'GPA calculator', help: 'Reads Academic History; what-if grades.' },
+      { key: 'gpa', label: 'GPA and transcript on Academic History', help: 'Fills in term summaries, cumulative GPA and what-if grades, and saves an unofficial transcript PDF.' },
       { key: 'rmpContextMenu', label: 'RateMyProfessors lookup', help: 'Select a name, right click.', needs: 'contextMenus' }
     ]
   },

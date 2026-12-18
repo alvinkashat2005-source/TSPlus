@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TS+ (TSS Plus)",
   "short_name": "TS+",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Makes UC San Diego's Triton Student System faster to use and nicer to look at: weekly planner, GPA calculator, command palette, themes and more.",
   "icons": {
     "16": "icons/icon16.png",
@@ -48,6 +48,8 @@
       "js": [
         "src/shared/settings.js",
         "src/shared/parse.js",
+        "src/shared/pdf.js",
+        "src/shared/transcript.js",
         "src/content/core.js",
         "src/content/ui-styles.js",
         "src/content/features/theme.js",
@@ -57,7 +59,7 @@
         "src/content/features/watchdog.js",
         "src/content/features/terms.js",
         "src/content/features/planner.js",
-        "src/content/features/gpa.js",
+        "src/content/features/history.js",
         "src/content/features/home.js",
         "src/content/features/phone.js",
         "src/content/features/calendar.js",

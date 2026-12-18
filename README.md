@@ -40,7 +40,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | Feature | What it does | Student complaint it answers |
 | --- | --- | --- |
 | **Weekly planner** | Calendar of your classes with side-by-side conflict display. "Scan this page" reads course codes and meeting times off any TSS page; you can also type courses in ("LE MWF 10:00a-10:50a CENTR 115"). Export to `.ics` for Google, Apple or Outlook calendars. | TSS launched with no WebReg-style weekly calendar or built-in planner; the official planner is a separate site. |
-| **GPA calculator** | Reads Academic History and computes cumulative and per-term GPA, with "what-if" rows for planned grades. | Academic History does not show GPA. |
+| **GPA and transcript on Academic History** | Fills TSS's "available in a future release" notes on Academic History with your GPA, a line per term (units and term GPA) and a Cumulative Summary table, plus a "What if?" section for planned grades. A "Transcript PDF" button saves an unofficial transcript laid out like the old TritonLink one: courses by term, totals, transfer credit and academic events. | Academic History shows no GPA, no term summaries and no printable transcript. |
 | **Command palette** (`Ctrl+K` / `⌘K`) | Type to jump to any tile, link, tab or button on the page, plus quick links (Schedule of Classes, Degree Audit, Canvas, status page, known issues). | "29 buttons" of navigation; hard to find things. |
 | **Smart course search** | Type `cse 12` or `math20c`; TS+ searches `CSE-012` / `MATH-020C`, the only format TSS accepts. | Search fails unless you use hyphens and leading zeros. |
 | **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack), plus a filter-based dark fallback. UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
@@ -66,7 +66,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **"Enroll" wording** (off by default) | Shows "Enroll" / "Enrolled" / "Drop" instead of SAP's "Book" / "Booked" / "Unbook". | Confusing new terminology. |
 | **RateMyProfessors lookup** | Select an instructor's name, right click, "Look up on RateMyProfessors". | No instructor info in TSS. |
 
-Everything can be turned on or off from the toolbar popup. All data (planner, GPA rows, settings) stays in your browser's extension storage; TS+ sends nothing anywhere.
+Everything can be turned on or off from the toolbar popup. All data (planner, settings) stays in your browser's extension storage; TS+ sends nothing anywhere.
 
 ## How it works
 
@@ -78,7 +78,7 @@ Everything can be turned on or off from the toolbar popup. All data (planner, GP
 - `src/popup/`: settings UI (toolbar popup and full options page).
 - `scripts/build.mjs`: writes the Chrome and Firefox packages. The root `manifest.json` is the Chrome one; the Firefox build swaps the service worker for an event page and adds Firefox's add-on id and minimum versions.
 
-The scanners for the planner and GPA calculator do not depend on exact TSS markup. They walk table and list rows (standard UI5 classes plus ARIA roles), pull out course codes, day patterns (`MWF`, `TuTh`, `Mon, Wed`, `Mo We Fr`), time ranges (`10:00a-10:50a`, `2:00 PM - 3:20 PM`, `11:00-12:20pm`) and grades, and skip finals and midterms.
+The scanners for the planner and Academic History do not depend on exact TSS markup. They walk table and list rows (standard UI5 classes plus ARIA roles), pull out course codes, day patterns (`MWF`, `TuTh`, `Mon, Wed`, `Mo We Fr`), time ranges (`10:00a-10:50a`, `2:00 PM - 3:20 PM`, `11:00-12:20pm`) and grades, and skip finals and midterms.
 
 ## Testing
 
@@ -94,12 +94,12 @@ The end-to-end tests use a mock page with UI5 class names because the real TSS n
 
 ## Known limits
 
-- Built without access to a logged-in TSS session. The home page tidy-up (main campus mode, app grid, empty widgets, card outlines in dark mode) is based on a masked snapshot of the real home page, so it matches TSS's actual structure; the test page in `tests/e2e/mock-tss.html` copies that structure. The phone fixes for Academic History, Schedule of Classes and the timetable are based on collected snapshots of those pages (`tests/e2e/mock-pages.html`). Other parts still follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; a snapshot of that page lets the scanner be tuned.
+- Built without access to a logged-in TSS session. The home page tidy-up (main campus mode, app grid, empty widgets, card outlines in dark mode) is based on a masked snapshot of the real home page, so it matches TSS's actual structure; the test page in `tests/e2e/mock-tss.html` copies that structure. The phone fixes for Academic History, Schedule of Classes and the timetable are based on collected snapshots of those pages (`tests/e2e/mock-pages.html`). Other parts still follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner still works with manual entry; a snapshot of that page lets the scanner be tuned.
 - On computers, main campus mode does not hide home page cards yet: TSS places those cards by script, so hiding one there would leave a hole. Phones are handled by stacking the cards in normal flow.
 - In SAP themes (such as dark mode), TS+ puts the UC San Diego logo back using the logo it saw in TSS's own theme. If you have only ever opened TSS in an SAP theme, switch to "TSS default" once so TS+ can see it.
 - Automated tests run phone layouts at phone sizes in desktop Firefox and in Chromium's touchscreen emulation. Firefox for Android is tested by hand.
 - Safari (iPhone, iPad, Mac) is not supported yet. It needs an Xcode wrapper app and an Apple developer account.
-- GPA is an estimate, not an official record.
+- GPA and the transcript PDF are computed by TS+ from what Academic History shows. They are not official records.
 
 ## Research sources
 

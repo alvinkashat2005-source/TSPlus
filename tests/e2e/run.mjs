@@ -2,6 +2,7 @@
 // Usage: node tests/e2e/run.mjs [screenshotDir]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -61,6 +62,8 @@ const shadowCount = (sel) => page.evaluate((s) => document.getElementById('tsspl
 check('launcher button rendered', (await shadowCount('.launcher')) === 1);
 check('triton colors class on <html>', await page.evaluate(() => document.documentElement.classList.contains('tssp-triton')));
 check('focus ring class on <html>', await page.evaluate(() => document.documentElement.classList.contains('tssp-focus')));
+await page.locator('.sapMGT').first().focus();
+await page.keyboard.press('Shift+Tab');
 await page.keyboard.press('Tab');
 check('computer: keyboard focus gets the gold ring', (await page.evaluate(() => getComputedStyle(document.activeElement).outlineColor)) === 'rgb(255, 205, 0)', await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
 
@@ -253,17 +256,6 @@ await shadowClick('Export .ics');
 const file = await dl;
 const ics = fs.readFileSync(await file.path(), 'utf8');
 check('ics export has 4 weekly events', (ics.match(/BEGIN:VEVENT/g) || []).length === 4);
-await page.keyboard.press('Escape');
-
-// GPA
-await openTool('GPA calculator');
-await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.gpa-summary'));
-await shadowClick('Scan Academic History');
-await page.waitForTimeout(300);
-const gpa = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.stat.hero .v').textContent);
-// (4*4 + 4*3.3 + 4*3.7) / 12 = 3.667
-check('GPA computed from history', gpa === '3.667', gpa);
-if (shots) await page.screenshot({ path: path.join(shots, 'gpa.png') });
 await page.keyboard.press('Escape');
 
 // Theme via UI5
@@ -474,6 +466,44 @@ await ctx.close();
   check('phone: a filter you filled in stays out after "Fewer filters"', f3.includes('Building') && f3.length === 5, JSON.stringify(f3));
   const cal = await pg.evaluate(() => ({ cal: Math.round(document.getElementById('tt-cal').getBoundingClientRect().width), vw: document.documentElement.clientWidth }));
   check('phone: timetable uses the full screen width', cal.cal === cal.vw, JSON.stringify(cal));
+  // Academic History: GPA, term summaries and the transcript PDF, in TSS's own page
+  const ah = await pg.evaluate(() => {
+    const box = document.querySelector('[data-tssp-ah=terms]');
+    return {
+      gpa: box && box.querySelector('.tssp-ah-big').textContent,
+      sub: box && box.querySelector('.tssp-ah-sub').textContent,
+      terms: box ? [...box.querySelectorAll('.tssp-ah-term')].map((t) => t.textContent) : [],
+      noteHidden: getComputedStyle(document.getElementById('ah-term-note')).display === 'none',
+      cumHidden: getComputedStyle(document.getElementById('ah-cum-note')).display === 'none',
+      total: document.querySelector('[data-tssp-ah=cumulative] .tssp-ah-total')?.textContent,
+      upper: document.querySelector('[data-tssp-ah=cumulative] > .tssp-ah-sub')?.textContent,
+      fits: box ? box.getBoundingClientRect().right <= innerWidth : false
+    };
+  });
+  check('phone: Academic History shows the GPA where TSS says "future release"', ah.gpa === '3.667' && ah.noteHidden && /28 units passed · 24 GPA units/.test(ah.sub) && ah.fits, JSON.stringify(ah));
+  check('phone: one line per term, newest first, in-progress courses noted', ah.terms.length === 3 && /^Fall Quarter 2025\s*4 units · GPA 4\.000 · 1 in progress/.test(ah.terms[0]) && /^Winter Quarter 2025\s*12 units · GPA 3\.567/.test(ah.terms[1]) && /^Fall Quarter 2024\s*12 units · GPA 3\.650/.test(ah.terms[2]), JSON.stringify(ah.terms));
+  check('phone: Cumulative Summary gets the Letter, P/NP and total table', ah.cumHidden && /Total\s*28\.00\s*28\.00\s*24\.00/.test(ah.total.replace(/(\d)(?=\d+\.\d\d)/g, '$1 ')) || /Total28\.0028\.0024\.00/.test(ah.total), JSON.stringify([ah.total, ah.upper]));
+  check('phone: upper division units passed', /4\.00$/.test(ah.upper), ah.upper);
+  await pg.locator('.tssp-ah-whatif summary').tap();
+  await pg.locator('.tssp-ah-whatif button', { hasText: 'Add a course' }).tap();
+  await pg.waitForTimeout(400);
+  check('phone: what-if grades give a projected GPA', (await pg.locator('.tssp-ah-result').textContent()) === 'GPA with these: 3.714', await pg.locator('.tssp-ah-result').textContent());
+  await pg.locator('[data-tssp-ah=cumulative] .tssp-ah-whatif select').nth(1).selectOption('B');
+  await pg.waitForTimeout(400);
+  check('phone: changing a what-if grade updates it', (await pg.locator('.tssp-ah-result').textContent()) === 'GPA with these: 3.571', await pg.locator('.tssp-ah-result').textContent());
+  if (shots) await pg.locator('[data-tssp-ah=terms]').screenshot({ path: path.join(shots, 'phone-history.png') });
+  if (shots) await pg.locator('[data-tssp-ah=cumulative]').screenshot({ path: path.join(shots, 'phone-cumulative.png') });
+  const pdfDl = pg.waitForEvent('download');
+  await pg.locator('[data-tssp-ah=terms] .tssp-ah-btn').tap();
+  const pdfFile = await (await pdfDl).path();
+  const pdfBytes = fs.readFileSync(pdfFile);
+  check('phone: "Transcript PDF" saves a PDF', pdfBytes.slice(0, 5).toString() === '%PDF-', pdfBytes.slice(0, 8).toString());
+  let pdfText = '';
+  try { pdfText = execFileSync('pdftotext', ['-layout', pdfFile, '-']).toString(); } catch (e) { pdfText = 'pdftotext failed: ' + e.message; }
+  check('phone: the transcript has the student, terms, courses and totals', ['Academic History', 'Not an Official Transcript', 'Student: Jordan Quill', 'PID: A12345678', 'College: Sixth College',
+    'Term: Fall Quarter 2024', 'Term: Winter Quarter 2025', 'Intro to Programming', 'Culture, Art, and Technology 1', '3.667', 'Advanced Placement Credit', 'UC ENTRY LEVEL WRITING SATISFIED']
+    .every((t) => pdfText.includes(t)), pdfText.slice(0, 600));
+  if (shots) fs.copyFileSync(pdfFile, path.join(shots, 'transcript.pdf'));
   if (shots) await pg.screenshot({ path: path.join(shots, 'phone-pages.png'), fullPage: true });
   // Each fix has its own switch.
   await phone.serviceWorkers()[0].evaluate(async () => {

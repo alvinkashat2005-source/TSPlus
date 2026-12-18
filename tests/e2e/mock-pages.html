@@ -45,36 +45,95 @@
   </style>
 </head>
 <body class="sapUiBody sapUiSizeCompact">
-  <!-- My Academic History -->
+  <!-- My Academic History: an Object Page (title with name and ID, header facts,
+       then sections). TSS leaves two "future release" notes where summaries go. -->
   <article class="sapUxAPObjectPageLayout" id="ah">
+    <header class="sapUxAPObjectPageHeaderTitle sapContrastPlus" role="banner">
+      <div class="sapFDynamicPageTitle sapFDynamicPageTitleFocus">
+        <span class="sapFDynamicPageTitleFocusSpan" role="button" tabindex="0"></span>
+        <div class="sapFDynamicPageTitleMainHeadingInner"><div class="sapMTitle" role="heading"><span>Jordan Quill</span></div></div>
+        <div class="sapFDynamicPageTitleExpanded"><span class="sapMText">A12345678</span></div>
+      </div>
+    </header>
     <section class="sapContrastPlus sapFDynamicPageHeader sapFDynamicPageHeaderWithContent" role="region" id="ah-header">
       <div class="sapFDynamicPageHeaderContent">
         <div class="sapMFlexBox sapMHBox sapMFlexBoxWrapWrap">
           <div class="sapMFlexItem"><span class="sapFAvatar sapFAvatarCustom sapFAvatarImage sapFAvatarSquare" role="img" id="ah-photo" style="width: 150px; height: 150px;"></span></div>
-          <div class="sapMFlexBox sapMVBox"><h3 class="sapMTitle">Personal Information</h3><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Status</span> <span class="sapMObjStatusText">Active</span></div><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Level</span></div></div>
-          <div class="sapMFlexBox sapMVBox"><h3 class="sapMTitle">Contact Information</h3><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Email</span></div><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Phone</span></div></div>
+          <div class="sapMFlexBox sapMVBox"><h3 class="sapMTitle">Personal Information</h3>
+            <div class="sapMObjStatus"><span class="sapMObjStatusTitle">First Name</span> <span class="sapMObjStatusText">Jordan</span></div>
+            <div class="sapMObjStatus"><span class="sapMObjStatusTitle">Pronoun</span></div></div>
+          <div class="sapMFlexBox sapMVBox"><h3 class="sapMTitle">Academic Information</h3>
+            <div class="sapMObjStatus"><span class="sapMObjStatusTitle">Program Type</span> <span class="sapMObjStatusText">Undergraduate</span></div>
+            <div class="sapMObjStatus"><span class="sapMObjStatusTitle">College</span> <span class="sapMObjStatusText">Sixth College</span></div>
+            <div class="sapMObjStatus"><span class="sapMObjStatusTitle">Major/s</span> <span class="sapMObjStatusText">CSE-BS-001 - Computer Science</span></div>
+            <div class="sapMObjStatus"><span class="sapMObjStatusTitle">Minor/s</span></div></div>
         </div>
       </div>
     </section>
-    <div class="sapMList sapMListTblCnt">
-      <table class="sapMListTbl sapMListUl" role="grid" id="ah-table">
-        <thead><tr class="sapMListTblRow sapMListTblHeader"><th role="columnheader">Course</th><th role="columnheader">Course Title</th><th role="columnheader">Grade</th></tr></thead>
-        <tbody class="sapMListItems sapMTableTBody sapMListTblHasPopin" id="ah-body"></tbody>
+    <section class="sapUxAPObjectPageSection" id="ah-sec-history">
+      <div class="sapUxAPObjectPageSectionTitle">Academic History</div>
+      <div class="sapMFlexBox sapMVBox">
+        <div class="sapMFlexItem"><div class="sapMMsgStrip sapMMsgStripInformation" role="note" id="ah-term-note"><div class="sapMMsgStripMessage"><div class="sapMFT">Term summaries (units, GPA, etc.) will be available in a future release</div></div></div></div>
+        <div class="sapMFlexItem"><div class="sapMITH" role="navigation"><div class="sapMITBHead" role="tablist">
+          <div class="sapMITBItem sapMITBSelected" role="tab"><div class="sapMITBText"><span class="sapMITHTextContent">Undergraduate</span></div></div>
+          <div class="sapMITBItem" role="tab"><div class="sapMITBText"><span class="sapMITHTextContent">Non-Degree</span></div></div></div></div></div>
+        <div class="sapMFlexItem"><div class="sapMPanel" role="form"><div class="sapMPanelContent">
+          <h2 class="sapMTitle"><span>Courses</span></h2>
+          <div class="sapMList sapMListTblCnt">
+            <table class="sapMListTbl sapMListUl" role="grid" id="ah-table">
+              <thead class="sapMTableTHead"><tr class="sapMListTblRow sapMListTblHeader" role="row">
+                <th class="sapMListTblCell sapMTableTH sapMListTblHeaderCell" role="columnheader"><div class="sapMColumnHeader"><span class="sapMColumnHeaderContent">Course</span></div></th>
+                <th class="sapMListTblCell sapMTableTH sapMListTblHeaderCell" role="columnheader"><div class="sapMColumnHeader"><span class="sapMColumnHeaderContent">Course Title</span></div></th>
+                <th class="sapMListTblCell sapMTableTH sapMListTblHeaderCell" role="columnheader"><div class="sapMColumnHeader"><span class="sapMColumnHeaderContent">Grade</span></div></th></tr></thead>
+              <tbody class="sapMListItems sapMTableTBody sapMListTblHasPopin" id="ah-body"></tbody>
+            </table>
+          </div>
+        </div></div></div>
+      </div>
+    </section>
+    <section class="sapUxAPObjectPageSection" id="ah-sec-cum">
+      <div class="sapUxAPObjectPageSectionTitle">Cumulative Summary</div>
+      <div class="sapMMsgStrip sapMMsgStripInformation" role="note" id="ah-cum-note"><div class="sapMMsgStripMessage"><div class="sapMFT">This functionality will be available in a future release</div></div></div>
+    </section>
+    <section class="sapUxAPObjectPageSection">
+      <div class="sapUxAPObjectPageSectionTitle">External Work</div>
+      <table class="sapMListTbl sapMListUl" role="grid" id="ah-ext">
+        <thead><tr class="sapMListTblRow sapMListTblHeader"><th class="sapMListTblCell sapMListTblHeaderCell" role="columnheader">School Name</th><th class="sapMListTblCell sapMListTblHeaderCell" role="columnheader">Total Credits</th></tr></thead>
+        <tbody class="sapMListItems sapMTableTBody sapMListTblHasPopin"></tbody>
       </table>
-    </div>
+    </section>
+    <section class="sapUxAPObjectPageSection">
+      <div class="sapUxAPObjectPageSectionTitle">Academic Events</div>
+      <table class="sapMListTbl sapMListUl" role="grid" id="ah-events">
+        <thead><tr class="sapMListTblRow sapMListTblHeader"><th class="sapMListTblCell sapMListTblHeaderCell" role="columnheader">Academic Event</th></tr></thead>
+        <tbody class="sapMListItems sapMTableTBody sapMListTblHasPopin"></tbody>
+      </table>
+    </section>
   </article>
   <script>
     (function () {
-      const courses = [['CSE-008A', 'Intro to Programming', 'A'], ['MATH-020A', 'Calculus I', 'B+'], ['CAT-001', 'Culture, Art, Technology', 'P'],
-        ['CSE-008B', 'Intro to Programming II', 'A-'], ['MATH-020B', 'Calculus II', 'A'], ['PHYS-002A', 'Physics: Mechanics', 'B']];
       const pop = (h, v) => '<div class="sapMListTblSubCntRow"><div class="sapMListTblSubCntHdr"><span class="sapMText">' + h + '</span><span class="sapMListTblSubCntSpr">:</span></div>' +
         '<div class="sapMListTblSubCntVal sapMListTblSubCntValBlock"><span class="sapMText">' + v + '</span></div></div>';
-      document.getElementById('ah-body').innerHTML = courses.map(([c, t, g], i) =>
-        '<tr class="sapMLIB sapMListTblRow" role="row"><td class="sapMListTblCell">' + c + '</td><td class="sapMListTblCell">' + t + '</td><td class="sapMListTblCell">' + g + '</td></tr>' +
-        '<tr class="sapMListTblSubRow" role="none"><td class="sapMListTblSubRowCell" colspan="3"><div class="sapMListTblSubCnt sapMListTblSubCntGridSmall" role="gridcell">' +
-        pop('Year', '2025/2026') + pop('Term', 'Fall Quarter') + pop('Level', 'Lower Division') + pop('Attempted', '4.00') + pop('Earned', '4.00') + pop('Grade Points', '16.0000') +
-        (i === 0 ? pop('Note', 'Counted toward the Sixth College writing requirement') : '') +
-        '</div></td></tr>').join('');
+      const row = (cells, pops) => '<tr class="sapMLIB sapMListTblRow" role="row">' + cells.map((c) => '<td class="sapMListTblCell" role="gridcell"><span class="sapMText">' + c + '</span></td>').join('') + '</tr>' +
+        '<tr class="sapMListTblSubRow" role="none"><td class="sapMListTblSubRowCell" colspan="' + cells.length + '"><div class="sapMListTblSubCnt sapMListTblSubCntGridSmall" role="gridcell">' +
+        pops.map(([h, v]) => pop(h, v)).join('') + '</div></td></tr>';
+      // Made-up courses, newest first. GPA: (16 + 13.2 + 14.8 + 16 + 12 + 16) / 24 = 3.667
+      const courses = [
+        ['POLI-100B', 'The U.S. Congress', 'A', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '4.00', '16.00'],
+        ['CSE-100', 'Advanced Data Structures', '', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '0.00', '0.00'],
+        ['CSE-008B', 'Intro to Programming II', 'A-', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '14.80'],
+        ['MATH-020B', 'Calculus II', 'A', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '16.00'],
+        ['PHYS-002A', 'Physics: Mechanics', 'B', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '12.00'],
+        ['CSE-008A', 'Intro to Programming', 'A', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '16.00'],
+        ['MATH-020A', 'Calculus I', 'B+', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '13.20'],
+        ['CAT-001', 'Culture, Art, and Technology 1', 'P', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '0.00']
+      ];
+      document.getElementById('ah-body').innerHTML = courses.map(([c, t, g, y, s, l, a, e, p], i) => row([c, t, g],
+        [['Year', y], ['Session', s], ['Acad. Level', l], ['Attempted', a], ['Earned', e], ['Grade Points', p]]
+          .concat(i === 0 ? [['Note', 'Counted toward the Sixth College writing requirement']] : []))).join('');
+      document.querySelector('#ah-ext tbody').innerHTML = row(['Advanced Placement Credit', '40.00'], [['Issue Date', '07/03/2024']]) +
+        row(['Example Community College', '4.50'], [['Issue Date', '07/03/2024']]);
+      document.querySelector('#ah-events tbody').innerHTML = row(['UC ENTRY LEVEL WRITING SATISFIED'], [['Program Type', 'Undergraduate'], ['Begin Date', '09/13/2024'], ['End Date', '12/31/9999']]);
     })();
   </script>
 

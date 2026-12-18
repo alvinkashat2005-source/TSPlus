@@ -437,7 +437,112 @@
     return out + tail;
   }
 
+  /*
+   * Academic History: TSS lists each course with Year ("2024/2025"), Session
+   * ("Fall Quarter"), Acad. Level, Attempted, Earned and Grade Points, but
+   * leaves term and cumulative summaries for "a future release". These turn
+   * the course rows into the same numbers the old TritonLink academic history
+   * showed. TSS's own Grade Points are used when present.
+   */
+  const SESSION_ORDER = [[/fall/i, 0], [/winter/i, 1], [/spring/i, 2], [/summer\s*session\s*(i|1)\b/i, 3],
+    [/summer\s*session\s*(ii|2)\b/i, 4], [/summer/i, 5]];
+  const PASS_NO_PASS = new Set(['P', 'NP', 'S', 'U']);
+
+  function toNumber(v) {
+    const n = parseFloat(String(v ?? '').replace(/,/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  /** "Fall Quarter" + "2024/2025" -> { label: "Fall Quarter 2024", order } (Fall takes the first year). */
+  function termOf(session, year) {
+    const s = String(session || '').trim();
+    const ys = String(year || '').match(/(\d{4})(?:\s*[/-]\s*(\d{2,4}))?/);
+    const first = ys ? Number(ys[1]) : 0;
+    const idx = (SESSION_ORDER.find(([re]) => re.test(s)) || [null, 6])[1];
+    const calYear = ys ? (idx === 0 ? first : first + 1) : null;
+    return { label: [s || 'Term', calYear].filter(Boolean).join(' '), order: first * 10 + idx };
+  }
+
+  /** "CAT-001" -> { subject: "CAT", number: "1" }; "POLI-011D" -> "11D". */
+  function splitCourse(code) {
+    const m = String(code || '').trim().match(/^([A-Za-z]{2,5})[\s-]*0*(\d+[A-Za-z]{0,3})$/);
+    return m ? { subject: m[1].toUpperCase(), number: m[2].toUpperCase() } : { subject: String(code || '').trim(), number: '' };
+  }
+
+  function bucket() {
+    return { attempted: 0, passed: 0, gpaUnits: 0, points: 0, gpa: null };
+  }
+  function finish(b) {
+    const r = (n) => Math.round(n * 100) / 100;
+    b.attempted = r(b.attempted);
+    b.passed = r(b.passed);
+    b.gpaUnits = r(b.gpaUnits);
+    b.points = r(b.points);
+    b.gpa = b.gpaUnits ? Math.round((b.points / b.gpaUnits) * 1000) / 1000 : null;
+    return b;
+  }
+
+  /**
+   * courses: [{ code, title, grade, year, session, level, attempted, earned, points }]
+   * -> { terms: [{ label, order, courses, ...totals }], letter, pnp, total, upperPassed, inProgress }
+   * Letter grades (A+ to F) count toward GPA; P/NP/S/U only toward units; a
+   * course with no grade yet (or W, I, IP) counts toward neither.
+   */
+  function summarizeHistory(courses) {
+    const letter = bucket();
+    const pnp = bucket();
+    const total = bucket();
+    const terms = new Map();
+    let upperPassed = 0;
+    let inProgress = 0;
+    for (const c of courses) {
+      const grade = String(c.grade || '').trim().toUpperCase();
+      const attempted = toNumber(c.attempted) ?? toNumber(c.units) ?? 0;
+      const earned = toNumber(c.earned) ?? 0;
+      const t = termOf(c.session, c.year);
+      if (!terms.has(t.label)) terms.set(t.label, { label: t.label, order: t.order, courses: [], ...bucket() });
+      const term = terms.get(t.label);
+      let points = null;
+      if (grade in GRADE_POINTS) {
+        points = toNumber(c.points) ?? GRADE_POINTS[grade] * attempted;
+        for (const b of [letter, total, term]) {
+          b.attempted += attempted;
+          b.gpaUnits += attempted;
+          b.points += points;
+        }
+      } else if (PASS_NO_PASS.has(grade)) {
+        points = 0;
+        for (const b of [pnp, total, term]) b.attempted += attempted;
+      } else {
+        inProgress += 1;
+      }
+      if (grade && earned) {
+        for (const b of [grade in GRADE_POINTS ? letter : PASS_NO_PASS.has(grade) ? pnp : null, total, term]) if (b) b.passed += earned;
+        if (/upper/i.test(c.level || '')) upperPassed += earned;
+      }
+      term.courses.push({ ...c, ...splitCourse(c.code), grade, attempted, earned, points });
+    }
+    const list = [...terms.values()].sort((a, b) => a.order - b.order).map(finish);
+    return { terms: list, letter: finish(letter), pnp: finish(pnp), total: finish(total), upperPassed: Math.round(upperPassed * 100) / 100, inProgress };
+  }
+
+  /** GPA after adding what-if courses ([{ units, grade }]) to a summary's letter-grade totals. */
+  function whatIfGpa(summary, extra) {
+    let points = summary.letter.points;
+    let units = summary.letter.gpaUnits;
+    for (const e of extra) {
+      const g = String(e.grade || '').toUpperCase();
+      const u = toNumber(e.units) || 0;
+      if (g in GRADE_POINTS && u > 0) {
+        points += GRADE_POINTS[g] * u;
+        units += u;
+      }
+    }
+    return units ? Math.round((points / units) * 1000) / 1000 : null;
+  }
+
   const api = {
+    summarizeHistory, whatIfGpa, termOf, splitCourse,
     to12h,
     routeKey, planCapture,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,

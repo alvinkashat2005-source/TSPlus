@@ -447,3 +447,167 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
   overflow: visible !important;
   margin: 0 !important;
 }
+
+/* ---------- GPA and transcript on Academic History (history.js) ----------
+   Drawn into TSS's own page, so it uses TSS's theme colors (UI5 CSS
+   variables), with UC San Diego navy as the fallback. */
+.tssp-ah {
+  font-family: var(--sapFontFamily, "72", Arial, sans-serif);
+  color: var(--sapTextColor, #1d2d3e);
+  background: var(--sapGroup_ContentBackground, #fff);
+  border: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 0 0 12px;
+  box-sizing: border-box;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.tssp-ah-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tssp-ah-gpa {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.tssp-ah-big {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--sapTitleColor, #182b49);
+  letter-spacing: -0.01em;
+}
+.tssp-ah-label {
+  font-weight: 600;
+  color: var(--sapContent_LabelColor, #556b82);
+}
+.tssp-ah-sub {
+  grid-column: 1 / -1;
+  color: var(--sapContent_LabelColor, #556b82);
+  font-size: 0.8125rem;
+  margin-top: 2px;
+}
+.tssp-ah > .tssp-ah-sub {
+  margin: 8px 0 4px;
+}
+.tssp-ah-btn {
+  font: inherit;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid #182b49;
+  background: #182b49;
+  color: #fff;
+  cursor: pointer;
+}
+.tssp-ah-btn.tssp-ah-ghost {
+  background: transparent;
+  color: var(--sapButton_Lite_TextColor, #0064d9);
+  border-color: var(--sapButton_BorderColor, #bcc3ca);
+}
+.tssp-ah-terms {
+  margin-top: 12px;
+  border-top: 1px solid var(--sapList_BorderColor, #e5e5e5);
+}
+.tssp-ah-term {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
+}
+.tssp-ah-term-name {
+  font-weight: 600;
+}
+.tssp-ah-term-nums {
+  color: var(--sapContent_LabelColor, #556b82);
+  text-align: right;
+  white-space: nowrap;
+}
+.tssp-ah-note {
+  color: var(--sapContent_LabelColor, #556b82);
+  font-size: 0.75rem;
+  margin: 8px 0 0;
+}
+.tssp-ah-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.tssp-ah-table th,
+.tssp-ah-table td {
+  padding: 6px 4px;
+  text-align: right;
+  border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  font-size: 0.8125rem;
+}
+.tssp-ah-table thead th {
+  color: var(--sapContent_LabelColor, #556b82);
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.tssp-ah-table :is(th, td):first-child {
+  text-align: left;
+}
+.tssp-ah-total :is(th, td) {
+  font-weight: 700;
+}
+.tssp-ah-whatif {
+  margin-top: 10px;
+}
+.tssp-ah-whatif summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--sapLinkColor, #0064d9);
+  min-height: 32px;
+  line-height: 32px;
+}
+.tssp-ah-wirow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.tssp-ah-wirow select {
+  font: inherit;
+  min-height: 36px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--sapField_BorderColor, #8396a8);
+  background: var(--sapField_Background, #fff);
+  color: inherit;
+}
+.tssp-ah-x {
+  font: inherit;
+  font-size: 1.25rem;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sapContent_LabelColor, #556b82);
+  cursor: pointer;
+}
+.tssp-ah-result {
+  font-weight: 700;
+}
+html.tssp-dark .tssp-ah-btn:not(.tssp-ah-ghost) {
+  background: #8fc5ff;
+  border-color: #8fc5ff;
+  color: #0b1a2e;
+}
+html.tssp-dark .tssp-ah-big {
+  color: #ffcd00;
+}
+@media (max-width: 480px) {
+  .tssp-ah-pts {
+    display: none;
+  }
+}

@@ -160,3 +160,38 @@ test('to12h', () => {
   assert.equal(P.to12h('Room 11:00'), null);
   assert.equal(P.to12h('25:00 - 26:00'), null);
 });
+
+test('termOf and splitCourse', () => {
+  assert.deepEqual(P.termOf('Fall Quarter', '2024/2025'), { label: 'Fall Quarter 2024', order: 20240 });
+  assert.deepEqual(P.termOf('Winter Quarter', '2024/2025'), { label: 'Winter Quarter 2025', order: 20241 });
+  assert.equal(P.termOf('Summer Session II', '2023/2024').label, 'Summer Session II 2024');
+  assert.ok(P.termOf('Summer Session II', '2023/2024').order < P.termOf('Fall Quarter', '2024/2025').order);
+  assert.deepEqual(P.splitCourse('CAT-001'), { subject: 'CAT', number: '1' });
+  assert.deepEqual(P.splitCourse('POLI-011D'), { subject: 'POLI', number: '11D' });
+  assert.deepEqual(P.splitCourse('MATH 20A'), { subject: 'MATH', number: '20A' });
+});
+
+test('summarizeHistory', () => {
+  const row = (code, grade, session, year, points, extra = {}) => ({ code, title: code, grade, session, year, level: 'Lower Division', attempted: '4.00', earned: grade && grade !== 'F' ? '4.00' : '0.00', points, ...extra });
+  const s = P.summarizeHistory([
+    row('CSE-008A', 'A', 'Fall Quarter', '2024/2025', '16.00'),
+    row('MATH-020A', 'B+', 'Fall Quarter', '2024/2025', '13.20'),
+    row('CAT-001', 'P', 'Fall Quarter', '2024/2025', '0.00'),
+    row('CSE-008B', 'A-', 'Winter Quarter', '2024/2025', ''),
+    row('POLI-100B', 'A', 'Winter Quarter', '2024/2025', '16.00', { level: 'Upper Division' }),
+    row('CSE-100', '', 'Fall Quarter', '2025/2026', '')
+  ]);
+  assert.deepEqual(s.terms.map((t) => t.label), ['Fall Quarter 2024', 'Winter Quarter 2025', 'Fall Quarter 2025']);
+  assert.equal(s.terms[0].gpa, 3.65);
+  assert.equal(s.terms[0].passed, 12);
+  assert.equal(s.terms[1].points, 30.8); // A- computed: 3.7 * 4
+  assert.equal(s.letter.gpaUnits, 16);
+  assert.equal(s.letter.gpa, 3.75);
+  assert.equal(s.pnp.attempted, 4);
+  assert.equal(s.pnp.passed, 4);
+  assert.equal(s.total.passed, 20);
+  assert.equal(s.upperPassed, 4);
+  assert.equal(s.inProgress, 1);
+  assert.equal(s.terms[2].gpa, null);
+  assert.equal(P.whatIfGpa(s, [{ units: 4, grade: 'A' }]), 3.8);
+});

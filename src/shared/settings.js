@@ -29,7 +29,7 @@
 
     // Tools
     planner: true, // weekly calendar, conflicts, .ics export
-    gpa: true, // GPA and what-if calculator
+    gpa: true, // GPA, term summaries and transcript PDF on Academic History
 
     // Reliability
     keepAlive: true, // keep the session from timing out
