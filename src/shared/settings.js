@@ -11,6 +11,9 @@
     declutter: true, // "Hide things on this page"
     mainCampusMode: true, // hide the Extended Studies (DES) and UCSD Alumni sections
     appGrid: true, // phones: link lists become a grid of icons
+    compactTables: true, // phones: the stacked extra columns under table rows become a tight grid
+    compactFilters: true, // phones: unused filter fields fold away behind "More filters"
+    phoneFit: true, // phones: smaller header photos, full-width timetable
     tidyEmpty: true, // drop big illustrations from empty widgets
     textScale: 100, // percent
     focusRings: true, // clearer keyboard focus outlines

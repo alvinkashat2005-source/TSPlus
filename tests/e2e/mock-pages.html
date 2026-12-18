@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--
+  Stand-ins for other TSS pages, shaped like TS+ snapshots of the real ones
+  (class names, nesting and phone sizes match; all data is made up):
+    #ah        My Academic History: object page header with a big photo,
+               and a responsive table whose extra columns pop in under rows
+    #soc       Schedule of Classes: filter bar with 13 stacked fields
+    #tt        My Timetable: week calendar inside padded containers
+-->
+<html>
+<head>
+  <title>TSS pages</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f5f6f7; font-size: 14px; }
+    .sapFDynamicPageHeader { background: #fff; padding: 12px 16px; }
+    .sapMFlexBox { display: flex; } .sapMFlexBoxWrapWrap { flex-wrap: wrap; } .sapMVBox { flex-direction: column; }
+    .sapFAvatar { display: inline-block; border-radius: 4px; background: #ccd; margin: 0 32px 8px 0; }
+    .sapMObjStatus { height: 18px; }
+    /* Responsive table with pop-ins, sized like UI5 on a phone */
+    .sapMListTbl { width: 100%; border-collapse: collapse; background: #fff; }
+    .sapMListTblRow td { height: 41px; padding: 0 8px; border-top: 1px solid #e5e5e5; }
+    .sapMListTblSubCnt { display: grid; padding: 8px 16px 16px; }
+    .sapMListTblSubCntRow { padding: 4px 0 5px; }
+    .sapMListTblSubCntHdr { color: #556b82; height: 16px; }
+    .sapMListTblSubCntVal { height: 16px; }
+    .sapMListTblSubCntValBlock { display: block; }
+    /* Filter bar: AlignedFlowLayout with the Go button pinned to the end */
+    .sapUiAFLayout { position: relative; display: flex; flex-wrap: wrap; padding-bottom: 50px; }
+    .sapUiAFLayoutItem { width: 100%; height: 51px; box-sizing: border-box; padding: 0 4px; }
+    .sapUiAFLayoutEnd { position: absolute; right: 0; bottom: 0; height: 50px; }
+    .sapMInputBaseContentWrapper { display: flex; height: 26px; border: 1px solid #889; background: #fff; }
+    .sapMInputBaseInner { flex: 1; border: 0; font: inherit; }
+    .sapMLabel { display: block; height: 19px; color: #556b82; }
+    .sapMLabelRequired::after { content: " *"; color: #b00; }
+    .sapMToken { padding: 0 6px; border: 1px solid #27367b; border-radius: 4px; }
+    /* Timetable */
+    .sapFDynamicPageContent { padding: 16px; }
+    .sapUiDSCM { padding: 16px; }
+    .sapMSinglePC { width: 100%; background: #fff; }
+    .sapMSinglePCGridContent { display: flex; height: 300px; }
+    .sapMSinglePCRowHeaders { width: 64px; background: #eee; }
+    .sapMSinglePCColumns { display: flex; flex: 1; }
+    .sapMSinglePCColumn { flex: 1; border-left: 1px solid #ddd; }
+  </style>
+</head>
+<body class="sapUiBody sapUiSizeCompact">
+  <!-- My Academic History -->
+  <article class="sapUxAPObjectPageLayout" id="ah">
+    <section class="sapContrastPlus sapFDynamicPageHeader sapFDynamicPageHeaderWithContent" role="region" id="ah-header">
+      <div class="sapFDynamicPageHeaderContent">
+        <div class="sapMFlexBox sapMHBox sapMFlexBoxWrapWrap">
+          <div class="sapMFlexItem"><span class="sapFAvatar sapFAvatarCustom sapFAvatarImage sapFAvatarSquare" role="img" id="ah-photo" style="width: 150px; height: 150px;"></span></div>
+          <div class="sapMFlexBox sapMVBox"><h3 class="sapMTitle">Personal Information</h3><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Status</span> <span class="sapMObjStatusText">Active</span></div><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Level</span></div></div>
+          <div class="sapMFlexBox sapMVBox"><h3 class="sapMTitle">Contact Information</h3><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Email</span></div><div class="sapMObjStatus"><span class="sapMObjStatusTitle">Phone</span></div></div>
+        </div>
+      </div>
+    </section>
+    <div class="sapMList sapMListTblCnt">
+      <table class="sapMListTbl sapMListUl" role="grid" id="ah-table">
+        <thead><tr class="sapMListTblRow sapMListTblHeader"><th role="columnheader">Course</th><th role="columnheader">Course Title</th><th role="columnheader">Grade</th></tr></thead>
+        <tbody class="sapMListItems sapMTableTBody sapMListTblHasPopin" id="ah-body"></tbody>
+      </table>
+    </div>
+  </article>
+  <script>
+    (function () {
+      const courses = [['CSE-008A', 'Intro to Programming', 'A'], ['MATH-020A', 'Calculus I', 'B+'], ['CAT-001', 'Culture, Art, Technology', 'P'],
+        ['CSE-008B', 'Intro to Programming II', 'A-'], ['MATH-020B', 'Calculus II', 'A'], ['PHYS-002A', 'Physics: Mechanics', 'B']];
+      const pop = (h, v) => '<div class="sapMListTblSubCntRow"><div class="sapMListTblSubCntHdr"><span class="sapMText">' + h + '</span><span class="sapMListTblSubCntSpr">:</span></div>' +
+        '<div class="sapMListTblSubCntVal sapMListTblSubCntValBlock"><span class="sapMText">' + v + '</span></div></div>';
+      document.getElementById('ah-body').innerHTML = courses.map(([c, t, g], i) =>
+        '<tr class="sapMLIB sapMListTblRow" role="row"><td class="sapMListTblCell">' + c + '</td><td class="sapMListTblCell">' + t + '</td><td class="sapMListTblCell">' + g + '</td></tr>' +
+        '<tr class="sapMListTblSubRow" role="none"><td class="sapMListTblSubRowCell" colspan="3"><div class="sapMListTblSubCnt sapMListTblSubCntGridSmall" role="gridcell">' +
+        pop('Year', '2025/2026') + pop('Term', 'Fall Quarter') + pop('Level', 'Lower Division') + pop('Attempted', '4.00') + pop('Earned', '4.00') + pop('Grade Points', '16.0000') +
+        (i === 0 ? pop('Note', 'Counted toward the Sixth College writing requirement') : '') +
+        '</div></td></tr>').join('');
+    })();
+  </script>
+
+  <!-- Schedule of Classes -->
+  <section class="sapFDynamicPageHeader" role="region" id="soc-header">
+    <div class="sapUiMdcFilterBarBase" id="soc-filterbar">
+      <div class="sapUiAFLayout sapUiMdcFilterBarBaseAFLayout" id="soc-layout"></div>
+    </div>
+  </section>
+  <div id="soc-results" style="height: 300px; background: #fff;">Courses</div>
+  <script>
+    (function () {
+      const field = (label, opts = {}) => '<div class="sapUiAFLayoutItem" data-filter="' + (opts.search ? 'search' : label) + '"><div class="sapUiVlt">' +
+        '<label class="sapMLabel' + (opts.required ? ' sapMLabelRequired' : '') + '"><bdi>' + (opts.search ? '' : label) + '</bdi></label>' +
+        (opts.search ? '<div class="sapMSF"><form class="sapMSFF" onsubmit="return false"><input class="sapMSFI" type="search" placeholder="Search"></form></div>'
+          : '<div class="sapMInputBase"><div class="sapMInputBaseContentWrapper">' +
+            (opts.multi ? '<div class="sapMTokenizer' + (opts.token ? '' : ' sapMTokenizerEmpty') + '">' + (opts.token ? '<div class="sapMToken">' + opts.token + '</div>' : '') + '</div>' : '') +
+            '<input class="sapMInputBaseInner" value="' + (opts.value || '') + '"></div></div>') +
+        '</div></div>';
+      document.getElementById('soc-layout').innerHTML = [
+        field('', { search: true }),
+        field('Academic Year', { required: true, value: '2026/2027' }),
+        field('Term', { required: true, value: 'Winter Quarter' }),
+        field('Academic Level', { multi: true }), field('Department', { multi: true }), field('Building', { multi: true }),
+        field('Location'), field('Modality', { multi: true }), field('Instructor', { multi: true, token: 'Example, Pat' }),
+        field('Day of the Week', { multi: true }), field('Section ID'), field('Seats Available'), field('Wishlisted'), field('Credits')
+      ].join('') +
+        '<div class="sapUiAFLayoutEnd"><button class="sapMBtn" id="soc-go">Go</button> <button class="sapMBtn">Adapt Filters (3)</button></div>' +
+        '<div class="sapUiAFLayoutItem sapUiAFLayoutSpacer" style="height:0"></div>';
+    })();
+  </script>
+
+  <!-- My Timetable -->
+  <div class="sapFDynamicPage" id="tt">
+    <div class="sapFDynamicPageContent" id="tt-content">
+      <div class="sapUiDSC sapUiDSCExplored sapUiContentPadding">
+        <div class="sapUiDSCSpan12 sapUiDSCM">
+          <div class="sapMSinglePC sapMSinglePCStickyNavBarAndColHeaders" role="region" id="tt-cal">
+            <div class="sapMSinglePCGridContent">
+              <div class="sapMSinglePCRowHeaders"></div>
+              <div class="sapMSinglePCColumns"><div class="sapMSinglePCColumn"></div><div class="sapMSinglePCColumn"></div><div class="sapMSinglePCColumn"></div><div class="sapMSinglePCColumn"></div><div class="sapMSinglePCColumn"></div><div class="sapMSinglePCColumn"></div><div class="sapMSinglePCColumn"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

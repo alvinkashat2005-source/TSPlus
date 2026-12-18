@@ -154,6 +154,82 @@ html.tssp-picking * {
   }
 }
 
+/* ---------- Phone fixes across TSS (phone.js) ---------- */
+@media (max-width: 640px) {
+  /* Compact tables: the details UI5 stacks under each row ("pop-in"), one
+     per line, become a 3-column grid. Long values take a whole row. */
+  html.tssp-tables .sapMListTblSubCnt {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px 12px !important;
+    padding-top: 2px !important;
+    padding-bottom: 8px !important;
+  }
+  html.tssp-tables .sapMListTblSubCntRow {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html.tssp-tables .sapMListTblSubCntRow[data-tssp-wide] {
+    grid-column: 1 / -1 !important;
+  }
+  html.tssp-tables .sapMListTblSubCntHdr,
+  html.tssp-tables .sapMListTblSubCntHdr .sapMText {
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 0.75rem !important;
+    line-height: 1.25 !important;
+  }
+  html.tssp-tables .sapMListTblSubCntSpr {
+    display: none !important;
+  }
+  html.tssp-tables .sapMListTblSubCntVal {
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-wrap: anywhere;
+  }
+
+  /* Fit to phone: big header photos (150px in Academic History) shrink. */
+  html.tssp-phonefit .sapFDynamicPageHeader .sapFAvatar:is(.sapFAvatarCustom, .sapFAvatarXL, .sapFAvatarL) {
+    width: 64px !important;
+    height: 64px !important;
+    font-size: 1.5rem !important;
+  }
+  /* The timetable's week view loses 64px to padding around it. */
+  html.tssp-phonefit .sapFDynamicPageContent:has(.sapMSinglePC) {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  html.tssp-phonefit .sapUiDSC:has(.sapMSinglePC),
+  html.tssp-phonefit .sapUiDSC:has(.sapMSinglePC) > .sapUiDSCM {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+
+/* "More filters" button added under folded filter bars (phone.js). */
+.tssp-filter-toggle {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border: 1px dashed currentColor;
+  border-radius: 10px;
+  background: transparent;
+  color: #27367b;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+html.tssp-dark .tssp-filter-toggle {
+  color: #8fc5ff;
+}
+
 /* ---------- Dark mode polish ---------- */
 
 /* Outline each card so it stands apart from the page. On the Overview Page the

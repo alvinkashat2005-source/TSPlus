@@ -48,10 +48,13 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Compact layout** | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
 | **Main campus mode** | Hides the "Extended Studies (DES)" and "UCSD Alumni" home cards on phones. Turn off if you take DES courses. | Home page full of sections that do not apply. |
 | **App grid on phones** | Long link lists ("TSS Apps", "More Links") become a grid of icons, like a phone home screen. | Endless scrolling through full-width rows on mobile. |
+| **Compact tables on phones** | When TSS stacks a table's extra columns under each row (Academic History, Enrollments), TS+ lays them out three to a line instead of one per line. Long values get a full line. | A 30-course history that takes dozens of screens to scroll. |
+| **Fewer filters on phones** | Search pages such as Schedule of Classes show only the search box, required fields and fields you've filled in. "More filters" brings the rest back. | A filter area taller than the whole screen before any results. |
+| **Fit pages to phone screens** | Shrinks the large photo in page headers and lets the weekly timetable use the full screen width. | Headers that push content off screen and a cramped timetable. |
 | **Hide anything** | TS+ menu > "Hide things on this page", tap a link, card or floating bar, and it stays hidden. "Select bigger area" widens the selection; "Hidden items" brings things back. | Cluttered pages and floating widgets. |
 | **Shrink empty widgets** | Drops big "No classes" style pictures. | Wasted space on phones. |
 | **Report a layout problem** | Saves a text outline of the page (UI5 classes, sizes, colors) to send to the developer. Page text is masked except interface labels, so names, grades and form values are not included. | Fixing layout and dark mode issues without a UCSD login. |
-| **Collect pages** | Turn it on from the TS+ menu, browse TSS, and TS+ saves a masked snapshot of each page (and each state, such as search results or a pop-up) once it finishes loading. Share them all as one file when you're done. A pill at the top shows it's on, and it turns itself off after 3 hours. | Reviewing the whole site from a phone without sharing one file per page. |
+| **Collect pages** | Turn it on from the TS+ menu, browse TSS, and TS+ saves a masked snapshot of each page (and each state, such as search results or a pop-up) once it finishes loading. Share them all as one file when you're done. Snapshots stay on your device until you share them, and page text is masked the same way as in a report. A pill at the top shows it's on, and it turns itself off after 3 hours. | Reviewing the whole site from a phone without sharing one file per page. |
 | **Keep me signed in** | Quietly touches TSS every few minutes so it does not time out while open. | Timeout errors after inactivity. |
 | **Session recovery** | Detects "session expired" dialogs, offers one-click sign-in, and returns you to the page you were on. | Having to start over after a timeout. |
 | **Stuck-loading helper** | If TSS spins longer than a set time, offers a reload. | Endless "loading courses" during booking. |
@@ -88,10 +91,10 @@ The end-to-end tests use a mock page with UI5 class names because the real TSS n
 
 ## Known limits
 
-- Built without access to a logged-in TSS session. The home page tidy-up (main campus mode, app grid, empty widgets, card outlines in dark mode) is based on a masked snapshot of the real home page, so it matches TSS's actual structure; the test page in `tests/e2e/mock-tss.html` copies that structure. Other pages still follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; a snapshot of that page lets the scanner be tuned.
+- Built without access to a logged-in TSS session. The home page tidy-up (main campus mode, app grid, empty widgets, card outlines in dark mode) is based on a masked snapshot of the real home page, so it matches TSS's actual structure; the test page in `tests/e2e/mock-tss.html` copies that structure. The phone fixes for Academic History, Schedule of Classes and the timetable are based on collected snapshots of those pages (`tests/e2e/mock-pages.html`). Other parts still follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; a snapshot of that page lets the scanner be tuned.
 - On computers, main campus mode does not hide home page cards yet: TSS places those cards by script, so hiding one there would leave a hole. Phones are handled by stacking the cards in normal flow.
 - In SAP themes (such as dark mode), TS+ puts the UC San Diego logo back using the logo it saw in TSS's own theme. If you have only ever opened TSS in an SAP theme, switch to "TSS default" once so TS+ can see it.
-- Firefox for Android itself has not been run yet (no Android device or emulator here). Phone layouts were tested at phone sizes in desktop Firefox and in Chromium's touchscreen emulation.
+- Automated tests run phone layouts at phone sizes in desktop Firefox and in Chromium's touchscreen emulation. Firefox for Android is tested by hand.
 - Safari (iPhone, iPad, Mac) is not supported yet. It needs an Xcode wrapper app and an Apple developer account.
 - GPA is an estimate, not an official record.
 

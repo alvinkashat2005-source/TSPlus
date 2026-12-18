@@ -34,8 +34,9 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days
   '-addext', 'subjectAltName=DNS:tss.ucsd.edu,DNS:sis.ucsd.edu',
   '-keyout', path.join(tmp, 'key.pem'), '-out', path.join(tmp, 'cert.pem')], { stdio: 'ignore' });
 const mock = fs.readFileSync(path.join(here, 'mock-tss.html'));
+const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'));
 const server = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')), cert: fs.readFileSync(path.join(tmp, 'cert.pem')) },
-  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(mock); });
+  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url.startsWith('/pages') ? mockPages : mock); });
 await new Promise((resolve, reject) => server.listen(443, '127.0.0.1', resolve).on('error', reject));
 
 // ---------- geckodriver / WebDriver helpers ----------
@@ -212,6 +213,19 @@ try {
   await sleep(300);
   check('card hidden', await exec(`return getComputedStyle(document.getElementById('card01')).display === 'none'`));
   await shadowClick('Done');
+
+  // Other TSS pages at phone width (shaped like the real ones)
+  await go('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
+  for (let i = 0; i < 25 && !(await exec(`return !!document.querySelector('.tssp-filter-toggle')`)); i++) await sleep(200);
+  const pages = await exec(`const sub = document.querySelectorAll('.sapMListTblSubRow')[1];
+    return { pop: Math.round(sub.getBoundingClientRect().height), lines: new Set([...sub.querySelectorAll('.sapMListTblSubCntRow')].map((r) => Math.round(r.getBoundingClientRect().top))).size,
+      btn: document.querySelector('.tssp-filter-toggle')?.textContent, photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),
+      cal: Math.round(document.getElementById('tt-cal').getBoundingClientRect().width), vw: document.documentElement.clientWidth }`);
+  check('table details sit 3 to a line', pages.lines === 2 && pages.pop < 100, JSON.stringify(pages));
+  check('unused filters fold behind "More filters"', pages.btn === 'More filters (10)', JSON.stringify(pages));
+  check('header photo shrinks and the timetable fills the width', pages.photo === 64 && pages.cal === pages.vw, JSON.stringify(pages));
+  await go('https://tss.ucsd.edu/fiori#Shell-home');
+  await sleep(800);
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });
 
   // Collect mode

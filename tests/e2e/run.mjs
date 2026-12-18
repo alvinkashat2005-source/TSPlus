@@ -10,6 +10,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extPath = path.resolve(here, '../..');
 const mock = fs.readFileSync(path.join(here, 'mock-tss.html'), 'utf8');
+const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'), 'utf8');
+const serve = (route) => route.fulfill({ status: 200, contentType: 'text/html', body: route.request().url().includes('/pages') ? mockPages : mock });
 const shots = process.argv[2];
 const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-'));
 
@@ -19,7 +21,7 @@ const ctx = await chromium.launchPersistentContext(userDir, {
   viewport: { width: 1280, height: 860 },
   args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`]
 });
-await ctx.route('https://tss.ucsd.edu/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: mock }));
+await ctx.route('https://tss.ucsd.edu/**', serve);
 
 let failures = 0;
 const check = (name, ok, extra = '') => {
@@ -177,6 +179,22 @@ await page.keyboard.press('Escape');
 await page.evaluate(() => { location.hash = '#Shell-home'; });
 await page.waitForTimeout(300);
 
+// Other TSS pages on a computer: phone fixes stay off
+{
+  const dp = await ctx.newPage();
+  await dp.goto('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
+  await dp.waitForFunction(() => document.documentElement.classList.contains('tssp-tables'));
+  await dp.waitForTimeout(500);
+  const d = await dp.evaluate(() => ({
+    pop: Math.round(document.querySelector('.sapMListTblSubRow').getBoundingClientRect().height),
+    photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),
+    hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length,
+    toggle: !!document.querySelector('.tssp-filter-toggle')
+  }));
+  check('computer: tables, filters and photos are left as TSS made them', d.pop > 200 && d.photo === 150 && d.hidden === 0 && !d.toggle, JSON.stringify(d));
+  await dp.close();
+}
+
 // Launcher: drag to the left edge, tuck while scrolling
 const lb = await page.evaluate(() => { const r = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 await page.mouse.move(lb.x, lb.y);
@@ -313,7 +331,7 @@ await ctx.close();
     hasTouch: true,
     args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`, '--touch-events=enabled']
   });
-  await phone.route('https://tss.ucsd.edu/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: mock }));
+  await phone.route('https://tss.ucsd.edu/**', serve);
   const p = await phone.newPage();
   // Chromium on Linux reports a fine pointer even with touch on, so force the coarse-pointer media query.
   const cdp = await phone.newCDPSession(p);
@@ -405,6 +423,60 @@ await ctx.close();
   await p.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.launcher'));
   await p.waitForTimeout(1500);
   check('phone: card stays hidden after reload', await p.evaluate(() => getComputedStyle(document.getElementById('card03')).display === 'none'));
+  // Other TSS pages, shaped like the real ones (see mock-pages.html)
+  const pg = await phone.newPage();
+  await pg.goto('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
+  await pg.waitForFunction(() => document.querySelector('.tssp-filter-toggle'), null, { timeout: 8000 }).catch(() => {});
+  await pg.waitForTimeout(300);
+  const t = await pg.evaluate(() => {
+    const sub = [...document.querySelectorAll('.sapMListTblSubRow')];
+    const first = sub[0].querySelectorAll('.sapMListTblSubCntRow');
+    const tops = new Set([...sub[1].querySelectorAll('.sapMListTblSubCntRow')].map((r) => Math.round(r.getBoundingClientRect().top)));
+    return {
+      pop: Math.round(sub[1].getBoundingClientRect().height),
+      lines: tops.size,
+      wide: Math.round(first[first.length - 1].getBoundingClientRect().width),
+      narrow: Math.round(first[0].getBoundingClientRect().width),
+      table: Math.round(document.getElementById('ah-table').getBoundingClientRect().height)
+    };
+  });
+  check('phone: table details sit 3 to a line (6 details in 2 lines)', t.lines === 2, JSON.stringify(t));
+  check('phone: each course takes far less room (details were about 280px)', t.pop < 100, JSON.stringify(t));
+  check('phone: a long detail gets a whole line', t.wide > t.narrow * 2, JSON.stringify(t));
+  check('phone: header photo shrinks to 64px', (await pg.evaluate(() => Math.round(document.getElementById('ah-photo').getBoundingClientRect().width))) === 64);
+  const f = await pg.evaluate(() => ({
+    shown: [...document.querySelectorAll('#soc-layout > .sapUiAFLayoutItem[data-filter]')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.dataset.filter),
+    btn: document.querySelector('.tssp-filter-toggle')?.textContent,
+    header: Math.round(document.getElementById('soc-header').getBoundingClientRect().height)
+  }));
+  check('phone: filters keep search, required and filled-in ones', JSON.stringify(f.shown) === JSON.stringify(['search', 'Academic Year', 'Term', 'Instructor']), JSON.stringify(f));
+  check('phone: the rest fold behind "More filters"', f.btn === 'More filters (10)' && f.header < 360, JSON.stringify(f));
+  await pg.locator('.tssp-filter-toggle').tap();
+  await pg.waitForTimeout(200);
+  const f2 = await pg.evaluate(() => ({
+    shown: [...document.querySelectorAll('#soc-layout > .sapUiAFLayoutItem[data-filter]')].filter((x) => getComputedStyle(x).display !== 'none').length,
+    btn: document.querySelector('.tssp-filter-toggle')?.textContent
+  }));
+  check('phone: "More filters" shows them all again', f2.shown === 14 && f2.btn === 'Fewer filters', JSON.stringify(f2));
+  // Typing into a folded filter keeps it out after folding again.
+  await pg.locator('#soc-layout [data-filter="Building"] input').fill('CENTR');
+  await pg.locator('.tssp-filter-toggle').tap();
+  await pg.waitForTimeout(300);
+  const f3 = await pg.evaluate(() => [...document.querySelectorAll('#soc-layout > .sapUiAFLayoutItem[data-filter]')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.dataset.filter));
+  check('phone: a filter you filled in stays out after "Fewer filters"', f3.includes('Building') && f3.length === 5, JSON.stringify(f3));
+  const cal = await pg.evaluate(() => ({ cal: Math.round(document.getElementById('tt-cal').getBoundingClientRect().width), vw: document.documentElement.clientWidth }));
+  check('phone: timetable uses the full screen width', cal.cal === cal.vw, JSON.stringify(cal));
+  if (shots) await pg.screenshot({ path: path.join(shots, 'phone-pages.png'), fullPage: true });
+  // Each fix has its own switch.
+  await phone.serviceWorkers()[0].evaluate(async () => {
+    const cur = (await chrome.storage.sync.get('settings')).settings || {};
+    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false }) });
+  });
+  await pg.waitForTimeout(500);
+  const off = await pg.evaluate(() => ({ pop: Math.round(document.querySelectorAll('.sapMListTblSubRow')[1].getBoundingClientRect().height), btn: !!document.querySelector('.tssp-filter-toggle'), hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length }));
+  check('phone: turning the settings off restores TSS\'s layout', off.pop > 200 && !off.btn && off.hidden === 0, JSON.stringify(off));
+  await pg.close();
+
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
   await p.waitForTimeout(300);
