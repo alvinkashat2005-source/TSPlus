@@ -46,7 +46,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack), plus a filter-based dark fallback. UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
 | **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines, high contrast themes. | TSS team said accessibility is "not where we want it to be". |
 | **Compact layout** | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
-| **Main campus mode** | Hides the "Extended Studies (DES)" and "UCSD Alumni" home sections. Turn off if you take DES courses. | Home page full of sections that do not apply. |
+| **Main campus mode** | Hides the "Extended Studies (DES)" and "UCSD Alumni" home cards on phones. Turn off if you take DES courses. | Home page full of sections that do not apply. |
 | **App grid on phones** | Long link lists ("TSS Apps", "More Links") become a grid of icons, like a phone home screen. | Endless scrolling through full-width rows on mobile. |
 | **Hide anything** | TS+ menu > "Hide things on this page", tap a link, card or floating bar, and it stays hidden. "Select bigger area" widens the selection; "Hidden items" brings things back. | Cluttered pages and floating widgets. |
 | **Shrink empty widgets** | Drops big "No classes" style pictures. | Wasted space on phones. |
@@ -87,7 +87,9 @@ The end-to-end tests use a mock page with UI5 class names because the real TSS n
 
 ## Known limits
 
-- Built without access to a logged-in TSS session, so selectors follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; send the page's HTML structure and the scanner can be tuned.
+- Built without access to a logged-in TSS session. The home page tidy-up (main campus mode, app grid, empty widgets, card outlines in dark mode) is based on a masked snapshot of the real home page, so it matches TSS's actual structure; the test page in `tests/e2e/mock-tss.html` copies that structure. Other pages still follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; a snapshot of that page lets the scanner be tuned.
+- On computers, main campus mode does not hide home page cards yet: TSS places those cards by script, so hiding one there would leave a hole. Phones are handled by stacking the cards in normal flow.
+- In SAP themes (such as dark mode), TS+ puts the UC San Diego logo back using the logo it saw in TSS's own theme. If you have only ever opened TSS in an SAP theme, switch to "TSS default" once so TS+ can see it.
 - Firefox for Android itself has not been run yet (no Android device or emulator here). Phone layouts were tested at phone sizes in desktop Firefox and in Chromium's touchscreen emulation.
 - Safari (iPhone, iPad, Mac) is not supported yet. It needs an Xcode wrapper app and an Apple developer account.
 - GPA is an estimate, not an official record.

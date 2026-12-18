@@ -13,7 +13,36 @@ TSSPlus.register({
     this.apply(ctx.settings);
     ctx.onReady(() => this.apply(ctx.settings));
     // UI5 re-renders containers with sapUiSizeCozy, so keep compact mode applied.
-    ctx.onMutations(() => this.ctx.settings.compact && this.applyCompact(true));
+    ctx.onMutations(() => {
+      if (this.ctx.settings.compact) this.applyCompact(true);
+      this.keepLogo();
+    });
+    // SAP's themes swap the UC San Diego logo for SAP's own. Remember the
+    // logo from TSS's normal theme and put it back while dark mode is on.
+    if (ctx.isTop) {
+      ctx.store.get('brandLogo', '').then((url) => {
+        this.brandLogo = url;
+        this.keepLogo();
+      });
+      this.onBrand = (e) => this.rememberLogo(String(e.detail || ''));
+      document.addEventListener('tssplus:brand-logo', this.onBrand);
+    }
+  },
+  rememberLogo(url) {
+    if (!/^https:\/\//.test(url) || url === this.brandLogo) return;
+    this.brandLogo = url;
+    this.ctx.store.set('brandLogo', url);
+  },
+  keepLogo() {
+    const img = document.getElementById('shell-header-icon');
+    if (!img || !this.ctx.isTop) return;
+    // Any SAP theme picked in TS+ (dark, light, high contrast) loses the UCSD logo.
+    const sapTheme = this.resolved && this.resolved !== 'default' && this.resolved !== 'invert';
+    if (!sapTheme) {
+      if (img.src) this.rememberLogo(img.src);
+    } else if (this.brandLogo && img.src !== this.brandLogo) {
+      img.src = this.brandLogo;
+    }
   },
   update(settings) {
     this.apply(settings);
@@ -25,6 +54,7 @@ TSSPlus.register({
   apply(s) {
     const html = document.documentElement;
     const theme = this.resolveTheme(s.theme);
+    this.resolved = theme;
     html.classList.toggle('tssp-focus', !!s.focusRings);
     html.classList.toggle('tssp-triton', !!s.tritonColors);
     html.classList.toggle('tssp-invert', theme === 'invert');
@@ -35,6 +65,7 @@ TSSPlus.register({
     // Hand the UI5 theme to the page's own world.
     const ui5Theme = theme === 'invert' ? 'default' : theme;
     document.dispatchEvent(new CustomEvent('tssplus:theme', { detail: ui5Theme }));
+    this.keepLogo();
   },
   applyCompact(on) {
     const body = document.body;

@@ -185,29 +185,32 @@ try {
   await shadow(`s.querySelector('.panel-scrim').click()`);
   await sleep(300);
 
-  // Home page tidy-up at phone width
-  check('main campus mode hides Extended Studies', await exec(`return getComputedStyle(document.getElementById('sec-des')).display === 'none'`));
-  const grid = await exec(`const ul = document.querySelector('#sec-apps ul'); return { d: getComputedStyle(ul).display, n: ul.querySelectorAll('[data-tssp-tile]').length }`);
-  check('phone width turns links into an icon grid', grid.d === 'grid' && grid.n === 5, JSON.stringify(grid));
-  await exec(`document.getElementById('sec-apps').scrollIntoView()`);
+  // Home page tidy-up at phone width (cards shaped like the real Overview Page)
+  for (let i = 0; i < 30 && !(await exec(`return !!document.querySelector('#card01 [data-tssp-grid]')`)); i++) await sleep(200);
+  check('main campus mode hides the Extended Studies card', await exec(`return getComputedStyle(document.getElementById('card02')).display === 'none'`));
+  const grid = await exec(`const ul = document.querySelector('#card01 ul'); return { d: getComputedStyle(ul).display, n: ul.querySelectorAll('[data-tssp-tile]').length }`);
+  check('phone width turns links into an icon grid', grid.d === 'grid' && grid.n === 8, JSON.stringify(grid));
+  const gaps = await exec(`const r = ['card01', 'card03', 'card05'].map((id) => document.getElementById(id).getBoundingClientRect()); return [Math.round(r[1].top - r[0].bottom), Math.round(r[2].top - r[1].bottom)]`);
+  check('cards stack in order with no holes', gaps.every((g) => g >= -1 && g < 30), JSON.stringify(gaps));
+  await exec(`document.getElementById('ovp-scroll').scrollTop = 0`);
   await sleep(200);
   await shot('ff-home-phone.png');
 
-  // Hide things on this page: tap a tile with a real WebDriver click
+  // Hide things on this page: tap a link with a real WebDriver click
   await shadow(`s.querySelector('.launcher').click()`);
   await shadowClick('Hide things on this page');
   await sleep(200);
-  const tileEl = Object.values(await wd('POST', `${S}/element`, { using: 'css selector', value: '#sec-apps li' }))[0];
+  const tileEl = Object.values(await wd('POST', `${S}/element`, { using: 'css selector', value: '#card01 li[data-row="My Holds"]' }))[0];
   await wd('POST', `${S}/element/${tileEl}/click`, {});
   await sleep(200);
   const pick = await shadow(`return s.querySelector('.pick-msg').textContent`);
-  check('hide tool selects the tapped link row', /Hide "Schedule of Classes"\?$/.test(pick), pick);
+  check('hide tool selects the tapped link', /Hide "My Holds"\?$/.test(pick), pick);
   await shadowClick('Select bigger area');
   await sleep(150);
-  check('"Select bigger area" picks the whole section', /TSS Apps - Main Campus/.test(await shadow(`return s.querySelector('.pick-msg').textContent`)));
+  check('"Select bigger area" picks the whole card', /TSS Apps - Main Campus/.test(await shadow(`return s.querySelector('.pick-msg').textContent`)));
   await shadow(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Hide').click()`);
   await sleep(300);
-  check('section hidden', await exec(`return getComputedStyle(document.getElementById('sec-apps')).display === 'none'`));
+  check('card hidden', await exec(`return getComputedStyle(document.getElementById('card01')).display === 'none'`));
   await shadowClick('Done');
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });
 
@@ -216,6 +219,7 @@ try {
   await go('https://tss.ucsd.edu/fiori#Shell-home');
   await sleep(1200);
   check('dark theme applied through UI5 (main world script)', (await exec(`return window.__theme`)) === 'sap_horizon_dark');
+  check('dark theme keeps the UC San Diego logo', (await exec(`return document.getElementById('shell-header-icon').src`)) === 'https://tss.ucsd.edu/ucsd-logo.png');
 } catch (e) {
   console.log('ERROR', e.message);
   failures++;

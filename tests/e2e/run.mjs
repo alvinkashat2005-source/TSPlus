@@ -75,20 +75,18 @@ await page.keyboard.press('Enter');
 check('palette clicks the tile', (await page.evaluate(() => window.__clicked)) === 'appt');
 check('palette closed after run', (await shadowCount('.pal')) === 0);
 
-// Home page tidy-up (give TS+ a moment to finish its early passes)
-await page.waitForFunction(() => document.querySelectorAll('[data-tssp-hide="campus"]').length >= 3, null, { timeout: 12000 }).catch(() => {});
+// Home page tidy-up on a computer (give TS+ a moment to finish its early passes)
+await page.waitForFunction(() => window.__ovpReady && document.querySelector('#card01[data-tssp-section]') && document.getElementById('wc-des').getAttribute('data-tssp-hide') === 'campus', null, { timeout: 12000 }).catch(() => {});
 const shown = (sel) => page.evaluate((x) => { const e = document.querySelector(x); return !!e && getComputedStyle(e).display !== 'none'; }, sel);
-check('main campus mode hides Extended Studies', !(await shown('#sec-des')), await page.evaluate(() => { const e = document.getElementById('sec-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')} style=${e.getAttribute('style')} url=${location.hash}`; }));
-check('main campus mode hides UCSD Alumni', !(await shown('#sec-alumni')));
-check('main campus sections stay', await shown('#sec-apps') && await shown('#sec-upcoming') && await shown('#wc-links'));
-check('main campus mode hides a web component card (title in shadow DOM)', !(await shown('#wc-des')), await page.evaluate(() => { const e = document.getElementById('wc-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')} style=${e.getAttribute('style')} sections=${[...document.querySelectorAll('[data-tssp-section]')].map((x) => x.id).join(',')}`; }));
-check('empty widget illustration removed', !(await shown('#sec-upcoming svg')));
-check('section marked for dark outlines', (await page.evaluate(() => document.getElementById('sec-apps').getAttribute('data-tssp-section'))) === 'TSS Apps - Main Campus');
-check('desktop keeps the normal list (no grid)', (await page.evaluate(() => getComputedStyle(document.querySelector('#sec-apps ul')).display)) !== 'grid');
+check('home cards found by their real title class', (await page.evaluate(() => document.getElementById('card01').getAttribute('data-tssp-section'))) === 'TSS Apps - Main Campus');
+check('card title is the header, not "No classes"', (await page.evaluate(() => document.getElementById('card12').getAttribute('data-tssp-section'))) === 'Upcoming Classes');
+check('computer: script-placed cards are left alone (no holes)', await shown('#card02') && await shown('#card00') && !(await page.evaluate(() => document.documentElement.classList.contains('tssp-ovpflow'))));
+check('main campus mode hides a web component card (title in shadow DOM)', !(await shown('#wc-des')), await page.evaluate(() => { const e = document.getElementById('wc-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')}`; }));
+check('empty widget illustration removed', !(await shown('#upcoming-empty svg')) && (await page.evaluate(() => document.getElementById('upcoming-empty').textContent.includes('No classes'))));
+check('desktop keeps the normal list (no grid)', (await page.evaluate(() => getComputedStyle(document.querySelector('#card01 ul')).display)) !== 'grid');
 await setSettings({ mainCampusMode: false });
 await page.waitForTimeout(400);
-check('turning main campus mode off brings DES back', await shown('#sec-des'));
-check('main campus mode works on web components too', await page.evaluate(() => getComputedStyle(document.getElementById('wc-des')).display === 'none') === false);
+check('turning main campus mode off brings the web component card back', await shown('#wc-des'));
 await setSettings({ mainCampusMode: true });
 await page.waitForTimeout(400);
 
@@ -124,7 +122,9 @@ const snap = fs.readFileSync(await (await snapDl).path(), 'utf8');
 check('snapshot lists UI5 classes', snap.includes('div.sapMGT'));
 check('snapshot keeps interface labels', snap.includes('"Booked Modules"') && snap.includes('"Grade"'));
 check('snapshot masks grades and names', !snap.includes('"B+"') && snap.includes('"X+"') && !snap.includes('Intro to Programming'));
-check('snapshot looks inside web components', snap.includes('#shadow-root') && snap.includes('title-text="More Links - Main Campus"') && snap.includes('li.ui5-li-root'));
+check('snapshot looks inside web components', snap.includes('#shadow-root') && snap.includes('title-text="Campus Links"') && snap.includes('li.ui5-li-root'));
+check('snapshot keeps card titles and link names', snap.includes('"TSS Apps - Main Campus"') && snap.includes('"Schedule of Classes"'));
+check('snapshot records script positioning', /easyScanLayoutItemWrapper[^\n]*pos=absolute[^\n]*fixed-h/.test(snap));
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
 await page.keyboard.press('Escape');
 
@@ -148,6 +148,14 @@ for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -100); await page.waitFo
 await page.waitForTimeout(200);
 check('launcher returns on scroll up', !(await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked'))));
 await page.evaluate(() => { document.body.style.paddingBottom = ''; window.scrollTo(0, 0); });
+// The real home page scrolls an inner panel, not the page itself.
+const sc = await page.locator('#ovp-scroll').boundingBox();
+await page.mouse.move(sc.x + 300, sc.y + 200);
+for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(60); }
+await page.waitForTimeout(200);
+check('launcher tucks when an inner panel scrolls (like the real home page)', await page.evaluate(() => document.getElementById('ovp-scroll').scrollTop > 0 && document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked')));
+await page.evaluate(() => { document.getElementById('ovp-scroll').scrollTop = 0; });
+await page.waitForTimeout(200);
 
 // Planner scan
 await openTool('Weekly planner');
@@ -187,6 +195,8 @@ await page.keyboard.press('Escape');
 await setSettings({ theme: 'sap_horizon_dark', compact: true });
 await page.waitForTimeout(400);
 check('dark theme applied through UI5', (await page.evaluate(() => window.__theme)) === 'sap_horizon_dark');
+await page.waitForTimeout(400);
+check('dark theme keeps the UC San Diego logo', (await page.evaluate(() => document.getElementById('shell-header-icon').src)) === 'https://tss.ucsd.edu/ucsd-logo.png', await page.evaluate(() => document.getElementById('shell-header-icon').src));
 check('compact density applied', await page.evaluate(() => document.body.classList.contains('sapUiSizeCompact') && !document.body.classList.contains('sapUiSizeCozy')));
 
 // Enroll wording
@@ -275,52 +285,77 @@ await ctx.close();
   check('phone: planner shows a day picker', (await sh(`return s.querySelectorAll('.day-picker button').length`)) === 5);
   await sh(`s.querySelector('.panel-scrim').click()`);
   await p.waitForTimeout(200);
+  // The real home page on a phone: script-placed cards, as in the snapshot.
+  await p.waitForFunction(() => window.__ovpReady && document.documentElement.classList.contains('tssp-ovpflow') && document.querySelector('#card01 [data-tssp-grid]'), null, { timeout: 12000 }).catch(() => {});
+  const home = await p.evaluate(() => {
+    const vis = (id) => getComputedStyle(document.getElementById(id)).display !== 'none';
+    const order = ['card01', 'card03', 'card05', 'card08', 'card12'];
+    const rects = order.map((id) => document.getElementById(id).getBoundingClientRect());
+    const gaps = rects.slice(1).map((r, i) => Math.round(r.top - rects[i].bottom));
+    return { alumni: vis('card00'), des: vis('card02'), gaps, ordered: gaps.every((g) => g >= -1), maxGap: Math.max(...gaps) };
+  });
+  check('phone: main campus mode hides the UCSD Alumni card', !home.alumni);
+  check('phone: main campus mode hides the Extended Studies card', !home.des);
+  check('phone: cards keep their on-screen order with no overlaps', home.ordered, JSON.stringify(home.gaps));
+  check('phone: hidden cards leave no holes', home.maxGap < 30, JSON.stringify(home.gaps));
   const grid = await p.evaluate(() => {
-    const ul = document.querySelector('#sec-apps ul');
+    const ul = document.querySelector('#card01 ul');
     const tiles = [...ul.querySelectorAll('[data-tssp-tile]')];
     return {
       display: getComputedStyle(ul).display,
       tiles: tiles.length,
       arrowsHidden: [...ul.querySelectorAll('.sapMLIBImgNav')].every((a) => getComputedStyle(a).display === 'none'),
       perRow: new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top))).size,
-      height: ul.getBoundingClientRect().height
+      card: Math.round(document.getElementById('card01').getBoundingClientRect().height)
     };
   });
-  check('phone: link list becomes an icon grid', grid.display === 'grid' && grid.tiles === 5, JSON.stringify(grid));
+  check('phone: link list becomes an icon grid', grid.display === 'grid' && grid.tiles === 8, JSON.stringify(grid));
   check('phone: grid arrows hidden', grid.arrowsHidden);
-  check('phone: 5 links fit in 2 rows', grid.perRow === 2, String(grid.perRow));
+  check('phone: 8 links fit in 2 rows', grid.perRow === 2, String(grid.perRow));
+  check('phone: the card shrinks to fit the grid (was about 700px)', grid.card < 330, String(grid.card));
+  check('phone: "No classes" picture removed, text kept', await p.evaluate(() => getComputedStyle(document.querySelector('#upcoming-empty svg')).display === 'none' && getComputedStyle(document.getElementById('upcoming-empty')).display !== 'none'));
   await p.evaluate(() => { window.__row = undefined; });
-  await p.locator('#sec-apps [data-tssp-tile]').first().tap();
-  check('phone: tapping a grid icon still opens it', (await p.evaluate(() => window.__row)) === 'soc');
+  await p.locator('#card01 [data-tssp-tile]').first().tap();
+  check('phone: tapping a grid icon still opens it', (await p.evaluate(() => window.__row)) === 'Schedule of Classes');
   if (shots) {
-    await p.evaluate(() => document.getElementById('sec-apps').scrollIntoView());
+    await p.evaluate(() => { document.getElementById('ovp-scroll').scrollTop = 0; });
     await p.screenshot({ path: path.join(shots, 'phone-home.png') });
   }
 
-  // Hide tool with real touch taps (this is what was broken on phones).
+  // Hide tool with real touch taps on a home page card.
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Hide things')).click()`);
   await p.waitForTimeout(200);
-  await p.evaluate(() => { window.__row = undefined; document.querySelector('#wc-links ui5-li').scrollIntoView({ block: 'center' }); });
+  await p.evaluate(() => { window.__row = undefined; document.querySelector('#card03 li[data-row="Canvas"]').scrollIntoView({ block: 'center' }); });
   await p.waitForTimeout(200);
-  await p.locator('#wc-links ui5-li').first().tap();
+  await p.locator('#card03 li[data-row="Canvas"]').tap();
   await p.waitForTimeout(200);
   const tapMsg = await sh(`return s.querySelector('.pick-msg').textContent`);
-  check('phone: tapping a web component row selects it', tapMsg === 'Hide "Canvas"?', tapMsg);
+  check('phone: tapping a link selects that link', tapMsg === 'Hide "Canvas"?', tapMsg);
   check('phone: the tap does not open the link', (await p.evaluate(() => window.__row)) === undefined);
   await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Select bigger area').click()`);
   await p.waitForTimeout(100);
-  await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Select bigger area').click()`);
-  await p.waitForTimeout(100);
-  check('phone: "Select bigger area" reaches the whole card', (await sh(`return s.querySelector('.pick-msg').textContent`)) === 'Hide "More Links - Main Campus"?');
+  const bigger = await sh(`return s.querySelector('.pick-msg').textContent`);
+  check('phone: one "Select bigger area" reaches the whole card', bigger === 'Hide "More Links - Main Campus"?', bigger);
   await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Hide').click()`);
   await p.waitForTimeout(300);
-  check('phone: card hidden', await p.evaluate(() => getComputedStyle(document.getElementById('wc-links')).display === 'none'));
+  const afterHide = await p.evaluate(() => {
+    const a = document.getElementById('card01').getBoundingClientRect();
+    const b = document.getElementById('card05').getBoundingClientRect();
+    return { hidden: getComputedStyle(document.getElementById('card03')).display === 'none', gap: Math.round(b.top - a.bottom) };
+  });
+  check('phone: card hidden without leaving a hole', afterHide.hidden && afterHide.gap < 30, JSON.stringify(afterHide));
+  // Web component rows can be picked too.
+  await p.evaluate(() => document.querySelector('#wc-links ui5-li').scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(200);
+  await p.locator('#wc-links ui5-li').first().tap();
+  await p.waitForTimeout(200);
+  check('phone: tapping a web component row selects it', (await sh(`return s.querySelector('.pick-msg').textContent`)) === 'Hide "Canvas"?');
   await sh(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Done').click()`);
   await p.reload();
   await p.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.launcher'));
-  await p.waitForTimeout(800);
-  check('phone: card stays hidden after reload', await p.evaluate(() => getComputedStyle(document.getElementById('wc-links')).display === 'none'));
+  await p.waitForTimeout(1500);
+  check('phone: card stays hidden after reload', await p.evaluate(() => getComputedStyle(document.getElementById('card03')).display === 'none'));
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
   await p.waitForTimeout(300);

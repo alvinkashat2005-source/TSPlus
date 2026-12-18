@@ -19,98 +19,113 @@
       require: () => null,
       getCore: () => ({
         isInitialized: () => true,
-        applyTheme: (t) => { window.__appliedThemes.push(t); window.__theme = t; },
-        getConfiguration: () => ({ getTheme: () => window.__theme || 'sap_horizon' })
+        applyTheme: (t) => {
+          window.__appliedThemes.push(t); window.__theme = t;
+          // Like the real shell: SAP themes have no UCSD logo, so the shell shows SAP's.
+          const logo = document.getElementById('shell-header-icon');
+          if (logo) logo.src = t === 'ucsd_custom' ? 'https://tss.ucsd.edu/ucsd-logo.png' : 'https://tss.ucsd.edu/sap-logo.png';
+        },
+        getConfiguration: () => ({ getTheme: () => window.__theme || 'ucsd_custom' })
       })
     } };
   </script>
 </head>
 <body class="sapUiBody sapUiSizeCozy">
-  <div class="sapUshellShellHead"><span class="sapMTitle">Triton Student System</span></div>
+  <div class="sapUshellShellHead"><img id="shell-header-icon" alt="" width="60" height="30" src="https://tss.ucsd.edu/ucsd-logo.png"><span class="sapMTitle">Triton Student System</span></div>
 
   <div id="tiles">
     <div class="sapMGT" role="link" tabindex="0" aria-label="My Appointment Times" onclick="window.__clicked='appt'">My Appointment Times</div>
     <div class="sapMGT" role="link" tabindex="0" aria-label="Academic History" onclick="window.__clicked='history'">Academic History</div>
   </div>
 
-  <!-- Home page sections shaped like the real TSS student overview. -->
+  <!--
+    The home page, shaped like the real TSS student overview (#YStudent-Overview)
+    as recorded by a TS+ snapshot: a SAP Fiori Overview Page whose cards are
+    positioned by script (absolute, fixed heights, on-screen order differs from
+    source order). Class names match the snapshot; link names are stand-ins.
+  -->
   <style>
-    .sapUshellSection { margin: 16px; border-radius: 12px; background: #f7f7f7; padding: 8px; }
-    .sapMListUl { list-style: none; margin: 0; padding: 0; }
-    .sapMLIB { display: flex; align-items: center; height: 64px; border-bottom: 1px solid #ddd; padding: 0 12px; cursor: pointer; }
-    .sapMLIBContent { display: flex; align-items: center; gap: 16px; flex: 1; }
-    .sapMLIBImgNav { margin-left: auto; font-size: 20px; }
+    .sapFDynamicPageContentWrapper { height: 560px; overflow: auto; background: #f5f6f7; }
+    .sapUshellEasyScanLayoutInner { position: relative; }
+    .easyScanLayoutItemWrapper { position: absolute; box-sizing: border-box; padding: 8px; }
+    .sapOvpBaseCard { display: flex; flex-direction: column; background: #fff; border-radius: 12px; box-shadow: 0 0 2px rgba(0,0,0,.2); overflow: hidden; }
+    .sapMFlexBox { display: flex; } .sapMVBox { flex-direction: column; }
+    .sapMLIB { display: flex; align-items: center; box-sizing: border-box; padding: 0 16px; border-bottom: 1px solid #e5e5e5; list-style: none; cursor: pointer; }
+    .sapMCLI { height: 53px; cursor: default; }
+    .sapMSLIThumbnail { height: 80px; }
+    .sapMLIBContent { display: flex; align-items: center; flex: 1; min-width: 0; }
+    .sapMSLIImg { width: 48px; height: 48px; margin-right: 16px; border-radius: 50%; }
+    .sapMSLITitleOnly { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sapMLIBImgNav::before { content: "\203A"; font-size: 20px; }
+    .sapOvpCardTitle { font-size: 16px; margin: 16px 0; }
+    .sapMListUl { margin: 0; padding: 0; }
+    .sapUiCal { width: 272px; height: 252px; background: #eef; margin: 8px; }
+    .sapMIllustratedMessage { margin: 8px; text-align: center; }
   </style>
-  <div class="sapUshellSection" id="sec-apps">
-    <h3 class="sapMTitle sapMTitleStyleH4">TSS Apps - Main Campus</h3>
-    <ul class="sapMListItems sapMListUl">
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='soc'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Schedule of Classes</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='holds'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Holds</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='pd'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Personal Details</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='priv'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Privacy Details</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='bank'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">My Bank Accounts</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-    </ul>
-  </div>
-  <div class="sapUshellSection" id="sec-alumni">
-    <h3 class="sapMTitle sapMTitleStyleH4">UCSD Alumni</h3>
-    <ul class="sapMListItems sapMListUl">
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='apd'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Alumni Personal Details</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='tr'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Order Transcripts</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-    </ul>
-  </div>
-  <div class="sapUshellSection" id="sec-upcoming">
-    <h3 class="sapMTitle sapMTitleStyleH4">Upcoming Classes</h3>
-    <div>0 classes</div>
-    <div class="sapMIllustratedMessage"><svg class="sapMIllustratedMessageIllustration" width="160" height="160"><rect width="160" height="160" rx="80" fill="#cdd"/></svg><div>No classes</div></div>
-  </div>
-  <div class="sapUshellSection" id="sec-des">
-    <h3 class="sapMTitle sapMTitleStyleH4">Extended Studies (DES)</h3>
-    <ul class="sapMListItems sapMListUl">
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='cc'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Course Catalog</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='ca'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Certificate Audit</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-      <li class="sapMLIB sapMSLI sapMLIBTypeNavigation" tabindex="0" onclick="window.__row='ds'">
-        <div class="sapMLIBContent"><div class="sapMSLIImgThumb"><img class="sapMSLIImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='19' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='8' fill='%23ffcd00'/%3E%3C/svg%3E" width="40" height="40" alt=""></div>
-          <div class="sapMSLIDiv"><div class="sapMSLITitleDiv"><div class="sapMSLITitleOnly">Disability Services</div></div></div></div>
-        <span class="sapUiIcon sapMLIBImgNav">&#8250;</span>
-      </li>
-    </ul>
-  </div>
+  <article class="sapFDynamicPage ovpApplication sapFDynamicPageWithScroll">
+    <div class="sapFDynamicPageContentWrapper sapUiScrollDelegate" id="ovp-scroll">
+      <div class="sapFDynamicPageContent">
+        <div class="sapUshellEasyScanLayout sapOvpDashboard ovpLayoutElement" role="region" id="ovp-layout">
+          <div class="sapUshellEasyScanLayoutInner" role="list" id="ovp-inner"></div>
+        </div>
+      </div>
+    </div>
+  </article>
+  <script>
+    (function () {
+      const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Ccircle cx='24' cy='24' r='23' fill='white' stroke='%23182b49' stroke-width='2'/%3E%3Ccircle cx='24' cy='24' r='9' fill='%23ffcd00'/%3E%3C/svg%3E";
+      const links = (names) => '<div class="sapMList sapMListBGSolid"><ul class="sapMListItems sapMListUl sapMListShowSeparatorsAll sapMListModeNone" role="list">' +
+        names.map((n) => '<li class="sapMLIB sapMLIB-CTX sapMLIBShowSeparator sapMLIBTypeNavigation sapMSLI sapMSLIThumbnail iconRound" role="listitem" tabindex="0" data-row="' + n + '" onclick="window.__row=this.dataset.row">' +
+          '<div class="sapMLIBContent"><img class="sapMImg sapMSLIImg" role="presentation" src="' + ICON + '"><div class="sapMSLIDiv"><div class="sapMSLITitleOnly">' + n + '</div></div></div>' +
+          '<span class="sapUiIcon sapUiIconMirrorInRTL sapMLIBType sapMLIBImgNav" role="img"></span></li>').join('') + '</ul></div>';
+      const card = (id, title, body, extra) => '<div class="easyScanLayoutItemWrapper sapOvpDashboardLayoutItem sapOvpDashboardLayoutItemNoDragIcon sapOvpNotResizableLeftRight" role="listitem" id="' + id + '">' +
+        '<div class="sapUiComponentContainer"><div class="uiarea"><div class="sapUiView sapUiXMLView ovpNonNavigableItem">' +
+        '<div class="sapMFlexBox sapMVBox sapOvpCardOverlaySideContainer"></div><div class="sapOvpBaseCardWrapper"><div class="sapMFlexBox sapMVBox sapOvpBaseCard">' +
+        (title ? '<div class="sapMFlexItem"><li class="sapMLIB sapMLIB-CTX sapMLIBShowSeparator sapMLIBTypeInactive sapMCLI" role="listitem"><div class="sapMLIBContent"><div class="sapMFlexBox sapMVBox">' +
+          '<div class="sapMFlexBox sapMHBox ovpHeaderContainer sapMFlexItem"><div class="sapMFlexItem"><span class="sapMText sapUiSelectable sapMTextMaxWidth sapOvpCardTitle sapUiSmallMarginBegin sapUiSmallMarginBottom sapUiSmallMarginTop">' + title + '</span></div>' +
+          (extra ? '<div class="sapMFlexItem"><span class="sapMText">' + extra + '</span></div>' : '') + '</div></div></div></li></div>' : '') +
+        '<div class="sapOvpCardContentContainer sapMTBStandard sapOvpWrapper sapMFlexItem">' + body + '</div>' +
+        '</div></div></div></div></div><div class="lastElement" role="none"></div></div>';
+      // Source order as in the snapshot: card00..card12.
+      const cards = [
+        card('card00', 'UCSD Alumni', links(['My Personal Details', 'Order Transcripts'])),
+        card('card01', 'TSS Apps - Main Campus', links(['Schedule of Classes', 'My Holds', 'My Appointment Times', 'My Privacy Details', 'My Academic History', 'My Bank Accounts', 'My Finances', 'Enrollment Verification'])),
+        card('card02', 'Extended Studies (DES)', links(['Course Catalog', 'Certificate Audit', 'Disability Services', 'Student Records', 'Transcripts'])),
+        card('card03', 'More Links - Main Campus', links(['Canvas', 'TritonPay', 'U.S. Citizens Register to Vote', 'Student Health', 'Financial Aid', 'Housing', 'Parking', 'Library', 'Career Center'])),
+        card('card05', 'Enrolled Courses', '<div class="sapMList"><ul class="sapMListUl" role="list"><li class="sapMLIB sapMObjLItem" role="listitem" style="height:124px"><div class="sapMLIBContent"><span class="sapMObjLTitle">Example Course</span><span class="sapMObjectNumber">4.00 UNT</span></div></li></ul></div>', '0 of 0'),
+        card('card08', '', '<div class="sapMQuickViewCard" style="height:220px;padding:16px"><span class="sapMLabel">University E-Mail</span></div>'),
+        card('card12', 'Upcoming Classes', '<div class="sapUiVlt"><div class="sapUiCal" id="cal"></div><figure class="sapMIllustratedMessage" id="upcoming-empty"><svg class="sapMIllustration" width="128" height="128"><rect width="128" height="128" rx="64" fill="#cdd"/></svg>' +
+          '<figcaption><div class="sapMTitle sapMTitleStyleAuto sapOvpCardTitle" role="heading"><span>No classes</span></div></figcaption></figure></div>', '0 classes')
+      ];
+      // On-screen order as on the real phone page, which differs from source order.
+      const screenOrder = ['card01', 'card03', 'card00', 'card05', 'card08', 'card12', 'card02'];
+      function layout() {
+        const inner = document.getElementById('ovp-inner');
+        const width = Math.min(inner.clientWidth, 400);
+        let y = 0;
+        for (const id of screenOrder) {
+          const w = document.getElementById(id);
+          w.style.height = '';
+          w.style.width = width + 'px';
+          w.style.left = '0px';
+          w.style.top = y + 'px';
+          const h = w.offsetHeight;
+          w.style.height = h + 'px';
+          w.querySelector('.sapUiComponentContainer').style.height = (h - 16) + 'px';
+          y += h;
+        }
+        inner.style.height = '319px'; // the real page reports a short inner box too
+      }
+      // TSS renders the cards a moment after the page loads.
+      setTimeout(() => {
+        document.getElementById('ovp-inner').innerHTML = cards.join('');
+        layout();
+        window.__ovpReady = true;
+      }, 300);
+      window.addEventListener('resize', () => window.__ovpReady && layout());
+    })();
+  </script>
+
   <!-- Sections built from UI5 Web Components, with shadow roots like the real thing. -->
   <script>
     customElements.define('ui5-card', class extends HTMLElement {
@@ -128,7 +143,7 @@
     });
   </script>
   <ui5-card id="wc-links">
-    <ui5-card-header slot="header" title-text="More Links - Main Campus"></ui5-card-header>
+    <ui5-card-header slot="header" title-text="Campus Links"></ui5-card-header>
     <ui5-list><ui5-li icon="education" onclick="window.__row='canvas'">Canvas</ui5-li><ui5-li icon="lead">TritonPay</ui5-li><ui5-li icon="flag">U.S. Citizens Register to Vote</ui5-li></ui5-list>
   </ui5-card>
   <ui5-card id="wc-des">

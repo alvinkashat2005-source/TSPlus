@@ -10,7 +10,7 @@
 (function () {
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'WBR']);
   // Interface chrome whose words are safe and useful to keep.
-  const LABEL_SEL = '.sapMTitle, .sapFCardTitle, .sapMPanelHdr, .sapMGTHdrTxt, .sapUshellTileBaseTitle, .sapMBtnContent, ' +
+  const LABEL_SEL = '.sapOvpCardTitle, .sapMSLITitleOnly, .sapMSLITitle, .sapUiUnifiedLegendDescription, .sapMTitle, .sapFCardTitle, .sapMPanelHdr, .sapMGTHdrTxt, .sapUshellTileBaseTitle, .sapMBtnContent, ' +
     '.sapMITBText, .sapMLabel, .sapMColumnHeader, th, [role=columnheader], [role=tab], [role=heading], h1, h2, h3, h4, h5, h6, button, label';
   const MAX_LINES = 6000;
 
@@ -82,7 +82,11 @@
       if (role) line += ` [role=${role}]`;
       line += componentAttrs(el);
       line += ` ${Math.round(r.width)}x${Math.round(r.height)}`;
-      if (cs.position === 'fixed' || cs.position === 'sticky') line += ` pos=${cs.position}`;
+      if (cs.position !== 'static' && cs.position !== 'relative') line += ` pos=${cs.position}`;
+      if (cs.transform !== 'none') line += ' transform';
+      if (/grid|contents/.test(cs.display)) line += ` disp=${cs.display}`;
+      if (cs.columnCount !== 'auto') line += ` cols=${cs.columnCount}`;
+      if (el.style.height) line += ' fixed-h';
       if (cs.visibility === 'hidden') line += ' hidden';
       if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') line += ` bg=${cs.backgroundColor}`;
       if (cs.backgroundImage !== 'none') line += ' bgimg';

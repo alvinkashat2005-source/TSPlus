@@ -18,11 +18,13 @@
     '.sapMBar', '.sapMList', '.sapMListTbl', '.sapMFlexBox', '.sapUiVlt', '.sapMVBox', '.sapMHBox', '.sapMDialog',
     '.sapMPopover', 'section', 'header', 'footer', 'aside', 'nav', '[role=region]', '[role=group]', '[role=toolbar]',
     '[role=dialog]', '[role=complementary]', '[role=banner]', '[role=contentinfo]',
+    // Cards on the TSS home page (a SAP Fiori Overview Page).
+    '.easyScanLayoutItemWrapper',
     // Single links and list rows, so one unwanted link can go without its whole section.
     '.sapMLIB', '[role=listitem]', 'li'
   ].join(', ');
   const ITEM_SEL = '.sapMLIB, [role=listitem], li, .sapMGT, [role=link], a, button, ui5-li, ui5-li-custom, ui5-li-standard, ui5-link, ui5-button';
-  const TITLE_SEL = '.sapMTitle, .sapFCardTitle, .sapFCardHeaderText, .sapMPanelHdr, .sapUshellTileBaseTitle, .sapMGTHdrTxt, ' +
+  const TITLE_SEL = '.sapOvpCardTitle, .sapMTitle, .sapFCardTitle, .sapFCardHeaderText, .sapMPanelHdr, .sapUshellTileBaseTitle, .sapMGTHdrTxt, ' +
     '.sapUxAPObjectPageSectionTitle, .sapUshellSectionTitle, .sapMMsgStripMessage, [role=heading], h1, h2, h3, h4, h5, h6, ui5-title';
   const TITLE_ATTRS = ['title-text', 'header-text', 'heading-text', 'heading', 'text'];
   // UI5 adds these while you interact; they must not be part of the remembered identity.
@@ -106,6 +108,12 @@
       if (!signature(el)) return false;
       const r = el.getBoundingClientRect();
       if (r.width < 24 || r.height < 16) return false;
+      // Inside a home page card, offer single rows and the whole card, not the
+      // layout boxes in between (or the card's title bar on its own).
+      if (!el.matches('.easyScanLayoutItemWrapper') && el.closest('.easyScanLayoutItemWrapper')) {
+        if (el.querySelector('.ovpHeaderContainer') || el.matches('.ovpHeaderContainer *')) return false;
+        if (!el.matches('.sapMLIB, li, [role=listitem]')) return false;
+      }
       if (el.matches(CANDIDATES) || isCustom(el)) return true;
       const pos = getComputedStyle(el).position;
       return pos === 'fixed' || pos === 'sticky'; // floating bars and buttons

@@ -7,9 +7,16 @@
  *  - Empty widgets: drops big "nothing here" illustrations
  *  - Marks each section so dark mode can outline it
  *
- * TSS's markup is not public, so sections are found from their titles: a
- * section is the largest block around a title that does not also contain
- * another title of the same kind.
+ * The real TSS home page (#YStudent-Overview) is a SAP Fiori "Overview Page":
+ * each section is a card (.easyScanLayoutItemWrapper) titled by
+ * .sapOvpCardTitle, and the cards are positioned by script, in an order that
+ * differs from the page source. This was confirmed from a TS+ snapshot of the
+ * real page. On phones the cards are put back into normal flow (keeping their
+ * on-screen order) so hidden or shrunken cards do not leave holes.
+ *
+ * Other pages fall back to finding sections from their titles: a section is
+ * the largest block around a title that does not also contain another title
+ * of the same kind.
  */
 (function () {
   const HEAD_SEL = '.sapMTitle, .sapFCardTitle, .sapMPanelHdr, .sapUshellSectionTitle, .sapUxAPObjectPageSectionTitle, ' +
@@ -18,17 +25,25 @@
     'ui5-title, ui5-card-header[title-text], [title-text], [header-text]';
   const ROW_SEL = 'li, [role=listitem], .sapMLIB';
   const ICON_SEL = 'img, svg, .sapUiIcon, .sapMImg, .sapMAvatar, .sapFAvatar';
+  const OVP_CARD = '.easyScanLayoutItemWrapper';
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
   const VOLATILE = /^(sapMFocus|sapMLIBFocus|sapUiFocus|sapMPressed|sapMActive|sapMHover|tssp-)/;
   const MARKS = ['data-tssp-section', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
     'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat'];
+  const PHONE = '(max-width: 640px)';
 
   const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
   const sig = (el) => el.tagName + '.' + [...el.classList].filter((c) => !VOLATILE.test(c)).sort().join('.');
 
+  /** An Overview Page card's title: the one in its header, not "No classes" further down. */
+  function ovpTitle(card) {
+    const t = card.querySelector('.ovpHeaderContainer .sapOvpCardTitle') || card.querySelector('.sapOvpCardTitle');
+    return t ? text(t) : '';
+  }
+
   function headings(doc) {
     const all = [...doc.querySelectorAll(HEAD_SEL)].filter((h) => {
-      if (h.closest('#tssplus-root')) return false;
+      if (h.closest('#tssplus-root') || h.closest(OVP_CARD)) return false;
       const t = text(h);
       return t.length >= 2 && t.length <= 60 && !h.querySelector(HEAD_SEL); // innermost only
     });
@@ -100,9 +115,18 @@
     }
   }
 
+  function spacedText(root) {
+    const walker = (root.ownerDocument || root).createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const parts = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) parts.push(n.data);
+    return parts.join(' ');
+  }
+
   /** Drops big illustrations from sections that say there is nothing to show. */
   function tidyEmpty(section, ctx) {
-    const words = section.textContent + ' ' + ctx.shadowRoots(section).map((r) => r.textContent).join(' ');
+    // Join text pieces with spaces: TSS puts "Upcoming Classes", "0 classes" and
+    // "No classes" in separate elements, so textContent runs them together.
+    const words = [section, ...ctx.shadowRoots(section)].map(spacedText).join(' ');
     if (!/\b(no|0) (classes|events|items|tasks|results|data|courses)\b|nothing (to show|here)/i.test(words)) return;
     for (const el of ctx.deepQueryAll(section, '.sapMIllustratedMessageIllustration, ui5-illustrated-message, svg, img')) {
       if (el.hasAttribute('data-tssp-hide')) continue;
@@ -114,6 +138,8 @@
     name: 'home',
     start(ctx) {
       this.ctx = ctx;
+      this.order = new WeakMap();
+      this.phone = matchMedia(PHONE);
       this.run = () => this.apply();
       ctx.onReady(this.run);
       this.unsub = ctx.onMutations(this.run);
@@ -122,13 +148,15 @@
       this.timers = [600, 1500, 3000, 6000, 10000].map((ms) => setTimeout(this.run, ms));
       this.onHash = () => [300, 1200, 3000].forEach((ms) => this.timers.push(setTimeout(this.run, ms)));
       window.addEventListener('hashchange', this.onHash);
+      this.phone.addEventListener('change', this.run);
     },
     update() {
       this.apply();
     },
     clear() {
       const html = document.documentElement;
-      html.classList.remove('tssp-appgrid', 'tssp-tidy');
+      html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow');
+      document.querySelectorAll(OVP_CARD).forEach((c) => c.style.removeProperty('order'));
       for (const m of MARKS) document.querySelectorAll(`[${m}]`).forEach((el) => el.removeAttribute(m));
       this.ctx.unhideAll('campus');
       this.ctx.unhideAll('empty');
@@ -142,6 +170,8 @@
       // Undo what a setting that was turned off had hidden.
       if (!s.mainCampusMode) this.ctx.unhideAll('campus');
       if (!s.tidyEmpty) this.ctx.unhideAll('empty');
+
+      this.applyOverview(s);
 
       const all = headings(document);
       for (const h of all) {
@@ -157,7 +187,48 @@
         if (s.tidyEmpty) tidyEmpty(section, this.ctx);
       }
     },
+    /** Puts Overview Page cards into normal flow on phones, keeping their on-screen order. */
+    flowCards(cards) {
+      const html = document.documentElement;
+      const known = (c) => this.order.has(c) || c.hasAttribute('data-tssp-hide');
+      if (!cards.every(known)) {
+        // Measure where TSS put each card, with our layout switched off for a moment.
+        html.classList.remove('tssp-ovpflow');
+        const spots = cards.map((c) => ({ c, r: c.getBoundingClientRect() }));
+        for (const { c, r } of spots) if (!c.hasAttribute('data-tssp-hide') && r.height) this.order.set(c, r.top * 10000 + r.left);
+      }
+      html.classList.add('tssp-ovpflow');
+      const sorted = cards.filter((c) => this.order.has(c)).sort((a, b) => this.order.get(a) - this.order.get(b));
+      sorted.forEach((c, i) => {
+        if (c.style.getPropertyValue('order') !== String(i)) c.style.setProperty('order', String(i), 'important');
+      });
+    },
+
+    applyOverview(s) {
+      const cards = [...document.querySelectorAll(OVP_CARD)];
+      const flow = cards.length > 0 && this.phone.matches;
+      if (flow) this.flowCards(cards);
+      else if (document.documentElement.classList.contains('tssp-ovpflow')) {
+        document.documentElement.classList.remove('tssp-ovpflow');
+        cards.forEach((c) => c.style.removeProperty('order'));
+      }
+      for (const card of cards) {
+        const title = ovpTitle(card);
+        if (title && card.getAttribute('data-tssp-section') !== title) card.setAttribute('data-tssp-section', title);
+        const campus = NOT_FOR_MAIN_CAMPUS.some((re) => re.test(title));
+        // Cards are placed by script on wider screens, so hiding one there would leave a hole.
+        if (campus && s.mainCampusMode && flow) {
+          this.ctx.hideEl(card, 'campus');
+          continue;
+        }
+        if (card.getAttribute('data-tssp-hide') === 'campus') this.ctx.unhideEl(card);
+        if (s.appGrid && !card.querySelector('[data-tssp-grid]')) gridify(card);
+        if (s.tidyEmpty) tidyEmpty(card, this.ctx);
+      }
+    },
+
     stop() {
+      this.phone && this.phone.removeEventListener('change', this.run);
       this.unsub && this.unsub();
       (this.timers || []).forEach(clearTimeout);
       window.removeEventListener('hashchange', this.onHash);
@@ -166,5 +237,5 @@
   });
 
   // Exposed for tests.
-  globalThis.TSSPlusHome = { headings, sectionFor };
+  globalThis.TSSPlusHome = { headings, sectionFor, ovpTitle };
 })();

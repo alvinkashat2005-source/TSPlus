@@ -69,6 +69,37 @@ html.tssp-picking * {
 /* Hiding (main campus mode, empty widgets, "Hide things") uses inline styles so it
    also works inside web components' shadow roots; see hideEl in core.js. */
 
+/* Overview Page cards (the real TSS home page) are positioned by script with
+   fixed heights. On phones, home.js sets tssp-ovpflow and an `order` on each
+   card so they stack in normal flow: hidden cards leave no hole and cards
+   shrink to fit their new content. */
+@media (max-width: 640px) {
+  html.tssp-ovpflow .sapUshellEasyScanLayout,
+  html.tssp-ovpflow .sapUshellEasyScanLayoutInner {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  html.tssp-ovpflow .sapUshellEasyScanLayoutInner {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  html.tssp-ovpflow .easyScanLayoutItemWrapper {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  html.tssp-ovpflow .easyScanLayoutItemWrapper :is(.sapUiComponentContainer, .sapUiComponentContainer > div, .sapUiView,
+    .sapOvpBaseCardWrapper, .sapOvpBaseCard, .sapOvpCardContentContainer) {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+}
+
 /* App grid: link lists become a grid of icons on phones. */
 @media (max-width: 640px) {
   html.tssp-appgrid [data-tssp-grid] {
@@ -104,6 +135,10 @@ html.tssp-picking * {
     margin: 0 !important;
     flex: none !important;
   }
+  html.tssp-appgrid img[data-tssp-tile-icon] {
+    width: 44px !important;
+    height: 44px !important;
+  }
   html.tssp-appgrid [data-tssp-tile-text] {
     display: -webkit-box !important;
     -webkit-box-orient: vertical;
@@ -121,13 +156,19 @@ html.tssp-picking * {
 
 /* ---------- Dark mode polish ---------- */
 
-/* Outline each section so cards stand apart from the page. */
-html.tssp-dark [data-tssp-section] {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09) !important;
+/* Outline each card so it stands apart from the page. On the Overview Page the
+   outline goes on the card itself, not its padded wrapper. */
+html.tssp-dark [data-tssp-section]:not(.easyScanLayoutItemWrapper),
+html.tssp-dark .sapOvpBaseCard {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) !important;
   border-radius: 14px !important;
+}
+html.tssp-dark .sapOvpBaseCard {
+  overflow: hidden !important;
 }
 /* Tone down bright white icon circles and pictures. */
 html.tssp-dark [data-tssp-section] img,
+html.tssp-dark .sapOvpBaseCard img.sapMSLIImg,
 html.tssp-dark [data-tssp-tile-icon] {
   filter: brightness(0.8) saturate(0.9);
 }

@@ -28,6 +28,23 @@
     else sap.ui.getCore().applyTheme(theme);
   }
 
+  /** Tells TS+ which logo TSS's own theme uses, before a SAP theme replaces it. */
+  function shareLogo() {
+    try {
+      const img = document.getElementById('shell-header-icon');
+      let url = img && img.getAttribute('src');
+      if (!url) {
+        const Parameters = sap.ui.require && sap.ui.require('sap/ui/core/theming/Parameters');
+        const value = Parameters && Parameters.get({ name: 'sapUiGlobalLogo' });
+        const m = /url\(\s*['"]?([^'")]+)/.exec(typeof value === 'string' ? value : '');
+        url = m && m[1];
+      }
+      if (url) document.dispatchEvent(new CustomEvent('tssplus:brand-logo', { detail: new URL(url, location.href).href }));
+    } catch (_) {
+      // Not available on this page; TS+ falls back to the logo it saw last time.
+    }
+  }
+
   function apply() {
     if (!wanted) return;
     if (!ui5Ready()) {
@@ -44,7 +61,10 @@
       }
       return;
     }
-    if (originalTheme === null) originalTheme = currentTheme();
+    if (originalTheme === null) {
+      originalTheme = currentTheme();
+      shareLogo();
+    }
     const target = wanted === 'default' ? originalTheme : wanted;
     if (target && target !== currentTheme()) {
       try {
