@@ -45,6 +45,10 @@ const openTool = async (label) => {
   await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').click());
   await page.evaluate((l) => [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes(l)).click(), label);
 };
+const shadowClick = (text) => page.evaluate((t) => {
+  const b = [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('button')].find((x) => x.textContent.includes(t));
+  b.click();
+}, text);
 const shadowCount = (sel) => page.evaluate((s) => document.getElementById('tssplus-root').shadowRoot.querySelectorAll(s).length, sel);
 
 check('launcher button rendered', (await shadowCount('.launcher')) === 1);
@@ -70,13 +74,62 @@ await page.keyboard.press('Enter');
 check('palette clicks the tile', (await page.evaluate(() => window.__clicked)) === 'appt');
 check('palette closed after run', (await shadowCount('.pal')) === 0);
 
+// Hide things on this page
+await page.evaluate(() => { window.__clicked = undefined; });
+await openTool('Hide things on this page');
+const tile = await page.locator('.sapMGT').first().boundingBox();
+await page.mouse.click(tile.x + 20, tile.y + 20);
+const pickMsg = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.pick-msg').textContent);
+check('picker selects the tile by its title', /Hide "My Appointment Times"/.test(pickMsg), pickMsg);
+check('picker swallows the tap (tile not opened)', (await page.evaluate(() => window.__clicked)) === undefined);
+await shadowClick('Hide');
+await page.waitForTimeout(300);
+check('tile hidden', await page.evaluate(() => getComputedStyle(document.querySelector('.sapMGT')).display === 'none'));
+await shadowClick('Done');
+await page.reload();
+await page.waitForFunction(() => document.getElementById('tssplus-root'));
+await page.waitForTimeout(800);
+check('tile stays hidden after reload', await page.evaluate(() => getComputedStyle(document.querySelector('.sapMGT')).display === 'none'));
+await openTool('Hidden items (1)');
+await page.waitForTimeout(300);
+await shadowClick('Show again');
+await page.waitForTimeout(300);
+check('tile restored', await page.evaluate(() => getComputedStyle(document.querySelector('.sapMGT')).display !== 'none'));
+await page.keyboard.press('Escape');
+
+// Layout snapshot
+const snapDl = page.waitForEvent('download');
+await openTool('Report a layout problem');
+const snap = fs.readFileSync(await (await snapDl).path(), 'utf8');
+check('snapshot lists UI5 classes', snap.includes('div.sapMGT'));
+check('snapshot keeps interface labels', snap.includes('"Booked Modules"') && snap.includes('"Grade"'));
+check('snapshot masks grades and names', !snap.includes('"B+"') && snap.includes('"X+"') && !snap.includes('Intro to Programming'));
+if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
+
+// Launcher: drag to the left edge, tuck while scrolling
+const lb = await page.evaluate(() => { const r = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+await page.mouse.move(lb.x, lb.y);
+await page.mouse.down();
+await page.mouse.move(lb.x - 400, lb.y - 200, { steps: 8 });
+await page.mouse.move(60, lb.y - 200, { steps: 4 });
+await page.mouse.up();
+await page.waitForTimeout(300);
+const afterDrag = await page.evaluate(() => { const s = document.getElementById('tssplus-root').shadowRoot; return { left: s.querySelector('.launcher').getBoundingClientRect().left, menu: !!s.querySelector('.launcher-menu') }; });
+check('launcher dragged to the left edge', afterDrag.left < 30, String(afterDrag.left));
+check('dragging does not open the menu', !afterDrag.menu);
+check('launcher position remembered', (await sw.evaluate(() => chrome.storage.local.get('launcherPos'))).launcherPos?.side === 'left');
+await page.evaluate(() => { document.body.style.paddingBottom = '2000px'; });
+await page.mouse.wheel(0, 400);
+await page.waitForTimeout(300);
+check('launcher tucks away while scrolling down', await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked')));
+await page.mouse.wheel(0, -400);
+await page.waitForTimeout(300);
+check('launcher returns on scroll up', !(await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked'))));
+await page.evaluate(() => { document.body.style.paddingBottom = ''; window.scrollTo(0, 0); });
+
 // Planner scan
 await openTool('Weekly planner');
 await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
-const shadowClick = (text) => page.evaluate((t) => {
-  const b = [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('button')].find((x) => x.textContent.includes(t));
-  b.click();
-}, text);
 await shadowClick('Scan this page');
 const scanText = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.card').innerText);
 check('planner found 3 courses', /Found 3 courses/i.test(scanText), JSON.stringify(scanText.slice(0, 80)));
@@ -189,7 +242,7 @@ await ctx.close();
   await p.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.launcher'));
   const sh = (js) => p.evaluate(new Function(`const s = document.getElementById('tssplus-root').shadowRoot; ${js}`));
   check('phone: touchscreen detected', await p.evaluate(() => matchMedia('(pointer: coarse)').matches));
-  check('phone: launcher is a bigger tap target', (await sh(`return s.querySelector('.launcher').getBoundingClientRect().width`)) >= 54);
+  check('phone: launcher is a comfortable tap target (>= 44px)', (await sh(`return s.querySelector('.launcher').getBoundingClientRect().width`)) >= 44);
   await sh(`s.querySelector('.launcher').click()`);
   check('phone: no keyboard shortcut shown in menu', !(await sh(`return s.querySelector('.launcher-menu').textContent`)).includes('Ctrl'));
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);

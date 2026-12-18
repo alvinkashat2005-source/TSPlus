@@ -8,6 +8,7 @@
     theme: 'default', // default | auto | sap_horizon | sap_horizon_dark | sap_horizon_hcb | sap_horizon_hcw
     tritonColors: true, // UCSD navy and gold shell
     compact: false, // denser tables and lists
+    declutter: true, // "Hide things on this page"
     textScale: 100, // percent
     focusRings: true, // clearer keyboard focus outlines
 

@@ -89,6 +89,9 @@
       const cmds = [];
       if (f.planner) cmds.push({ label: 'Open weekly planner', hint: 'TS+', icon: '🗓️', run: () => f.planner.open() });
       if (f.gpa) cmds.push({ label: 'Open GPA calculator', hint: 'TS+', icon: '🧮', run: () => f.gpa.open() });
+      if (f.declutter) cmds.push({ label: 'Hide things on this page', hint: 'TS+', icon: '🧹', run: () => f.declutter.startPicking() });
+      if (f.declutter && f.declutter.count()) cmds.push({ label: 'Show hidden items', hint: 'TS+', icon: '👁️', run: () => f.declutter.openHiddenList() });
+      if (f.snapshot) cmds.push({ label: 'Report a layout problem', hint: 'Saves a page snapshot', icon: '🩺', run: () => f.snapshot.save() });
       cmds.push({ label: 'TS+ settings', hint: 'TS+', icon: '⚙️', run: () => chrome.runtime.sendMessage({ type: 'openOptions' }) });
       cmds.push({
         label: 'Toggle dark mode', hint: 'TS+', icon: '🌓',

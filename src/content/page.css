@@ -58,3 +58,12 @@ html.tssp-invert canvas,
 html.tssp-invert #tssplus-root {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* Elements the user chose to hide with "Hide things on this page". */
+[data-tssp-hidden] {
+  display: none !important;
+}
+html.tssp-picking,
+html.tssp-picking * {
+  cursor: crosshair !important;
+}
