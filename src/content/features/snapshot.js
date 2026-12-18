@@ -6,6 +6,9 @@
  * Privacy: page text is masked ("Xxxxx 00") except short interface labels
  * such as section titles, buttons and column headers. Form values, table
  * cells, names and grades never appear in the file.
+ *
+ * build(ctx, { raw: true }) keeps the real text instead. Collect mode uses it,
+ * because it is a debugging tool for the developer's own account.
  */
 (function () {
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'WBR']);
@@ -13,6 +16,7 @@
   const LABEL_SEL = '.sapMListTblSubCntHdr, .sapMObjStatusTitle, .sapUxAPAnchorBar, .sapUxAPObjectPageSectionTitle, .sapMSegBBtn, .sapOvpCardTitle, .sapMSLITitleOnly, .sapMSLITitle, .sapUiUnifiedLegendDescription, .sapMTitle, .sapFCardTitle, .sapMPanelHdr, .sapMGTHdrTxt, .sapUshellTileBaseTitle, .sapMBtnContent, ' +
     '.sapMITBText, .sapMLabel, .sapMColumnHeader, th, [role=columnheader], [role=tab], [role=heading], h1, h2, h3, h4, h5, h6, button, label';
   const MAX_LINES = 6000;
+  let raw = false; // set for the length of one build() call
 
   function mask(text) {
     return text.replace(/[A-Za-z]/g, (c) => (c === c.toUpperCase() ? 'X' : 'x')).replace(/\d/g, '0');
@@ -42,6 +46,7 @@
   }
 
   function keepOrMask(t, isUiLabel) {
+    if (raw) return t.slice(0, 200);
     // Mask everything except known words in short interface labels.
     return isUiLabel && t.length <= 60 && !t.includes('@') ? maskWords(t) : mask(t.slice(0, 40));
   }
@@ -62,13 +67,22 @@
     return out.length ? ' ' + out.join(' ') : '';
   }
 
-  function build(ctx) {
+  function build(ctx, opts = {}) {
+    raw = Boolean(opts.raw);
+    try {
+      return buildLines(ctx);
+    } finally {
+      raw = false;
+    }
+  }
+
+  function buildLines(ctx) {
     const lines = [];
     const s = ctx.settings;
     lines.push(
-      'TS+ page snapshot (text masked except interface labels)',
+      raw ? 'TS+ page snapshot (real page text)' : 'TS+ page snapshot (text masked except interface labels)',
       `TS+ ${chrome.runtime.getManifest().version}`,
-      `Page: https://${TSSPlusParse.routeKey(location.href)}`,
+      `Page: ${raw ? location.href : 'https://' + TSSPlusParse.routeKey(location.href)}`,
       `Title: ${keepOrMask(document.title.trim(), true)}`,
       `Viewport: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, touch=${ctx.isTouch()}`,
       `Browser: ${navigator.userAgent}`,

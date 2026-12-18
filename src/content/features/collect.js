@@ -1,5 +1,5 @@
 /*
- * Collect mode: while it is on, TS+ saves a masked snapshot (see snapshot.js)
+ * Collect mode: while it is on, TS+ saves a snapshot with the real page text (see snapshot.js)
  * of every TSS page you open, then shares them all as one file. This makes
  * going through the whole site from a phone a single share instead of one
  * per page.
@@ -145,7 +145,7 @@
       this.dirty = false;
       this.lastAt[route] = Date.now();
       try {
-        const text = snap().build(this.ctx);
+        const text = snap().build(this.ctx, { raw: true });
         const lines = text.split('\n').length;
         const title = (/^Title: (.*)$/m.exec(text) || [])[1] || '';
         // Re-read in case another tab saved something meanwhile.
@@ -207,7 +207,7 @@
       const pages = new Set(entries.map((e) => e.route)).size;
       const when = (t) => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
       const out = [
-        'TS+ collected page snapshots (text masked except interface labels)',
+        'TS+ collected page snapshots (real page text)',
         `TS+ ${chrome.runtime.getManifest().version}`,
         `Views: ${entries.length} from ${pages} pages` + (entries.length ? `, saved ${when(entries[0].time)} to ${when(entries[entries.length - 1].time)}` : ''),
         'Index:',
@@ -228,8 +228,8 @@
         title: 'Share collected pages',
         name: `tssplus-collected-${snap().stamp()}.txt`,
         text,
-        intro: `${count} ${count === 1 ? 'view' : 'views'} from ${pages} ${pages === 1 ? 'page' : 'pages'}, in one file. Like a single snapshot, text is blanked out except short labels ` +
-          'like section titles and buttons, so names, ID numbers, grades and form values are not included.',
+        intro: `${count} ${count === 1 ? 'view' : 'views'} from ${pages} ${pages === 1 ? 'page' : 'pages'}, in one file. ` +
+          'It includes the text on those pages, so only share it with someone you trust.',
         extra: h('div', { class: 'row section' },
           h('button', { class: 'btn', onclick: async (e) => { await this.clear(); e.target.textContent = 'Cleared'; e.target.disabled = true; } }, 'Clear saved pages'))
       });
@@ -251,8 +251,8 @@
           body.append(...[
             h('p', {}, on
               ? 'Collect mode is on. Keep opening TSS pages: TS+ saves each one once it finishes loading. Open tabs, search results and pop-ups too, since each state can be saved.'
-              : 'Collect mode saves a masked snapshot of every TSS page you open, so you can share the whole site at once instead of one page at a time. ' +
-                'Names, ID numbers, grades and form values are blanked out, and nothing leaves your phone until you share it.'),
+              : 'Collect mode saves a snapshot, including the page text, of every TSS page you open, so you can share the whole site at once instead of one page at a time. ' +
+                'The file includes what the pages show (names, grades and so on), so only share it with someone you trust. Nothing leaves your phone until you share it.'),
             h('div', { class: 'row section' },
               on ? h('button', { class: 'btn primary', onclick: () => { close(); this.finish(); } }, `Finish and share (${entries.length})`)
                 : h('button', { class: 'btn primary', onclick: () => { close(); this.begin(); } }, entries.length ? 'Keep collecting' : 'Start collecting'),

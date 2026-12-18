@@ -169,7 +169,7 @@ await shadowClick('Download file');
 const all = fs.readFileSync(await (await colDl).path(), 'utf8');
 check('combined file lists every view', /Views: 3 from 2 pages/.test(all) && (all.match(/^===== View \d of 3:/gm) || []).length === 3, all.slice(0, 400));
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
-check('combined file is masked like a snapshot', !all.includes('Intro to Programming') && !all.includes('"B+"') && all.includes('"TSS Apps - Main Campus"'));
+check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
 check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');
 await shadowClick('Clear saved pages');
 await page.waitForTimeout(300);
