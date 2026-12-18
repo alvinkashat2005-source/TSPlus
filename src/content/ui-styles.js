@@ -1,5 +1,5 @@
 /* Styles for everything TS+ draws, scoped to its shadow root. */
-window.TSSPlusStyles = `
+globalThis.TSSPlusStyles = `
 :host {
   all: initial;
   --navy: #182b49;
@@ -183,4 +183,45 @@ table.grid tr.planned td { background: color-mix(in srgb, var(--gold) 12%, trans
 .pal mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 2px; }
 .pal .foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--fg-2); }
 .pal .foot kbd { font: 11px ui-monospace, monospace; background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+/* ---------- Day picker (phones) ---------- */
+.day-picker { display: flex; gap: 4px; margin-bottom: 8px; overflow-x: auto; }
+.day-picker button {
+  flex: 1; min-width: 56px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 6px 4px; cursor: pointer; font-weight: 600;
+}
+.day-picker button small { font-weight: 400; font-size: 10.5px; color: var(--fg-2); }
+.day-picker button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.day-picker button.on small { color: var(--gold); }
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  .panel { width: 100vw !important; }
+  .panel-body { padding: 12px; }
+  .toasts { left: 10px; right: 10px; bottom: 80px; align-items: stretch; }
+  .toast { max-width: none; flex-wrap: wrap; }
+  .toast-msg { flex: 1 1 60%; }
+  .banner { left: 10px; right: 10px; transform: none; border-radius: 14px; }
+  .pal-wrap { padding-top: 8px; }
+  .pal { width: calc(100vw - 16px); }
+  .pal ul { max-height: 60vh; }
+  .gpa-summary { gap: 6px; }
+  .stat { padding: 8px; }
+  .stat .v { font-size: 21px; }
+  .course { flex-wrap: wrap; }
+  .course .grow { flex-basis: calc(100% - 40px); }
+  .blk { font-size: 12px; }
+}
+/* Touchscreens: bigger targets, and 16px inputs so iOS/Android do not zoom on focus. */
+@media (pointer: coarse) {
+  .btn { min-height: 40px; padding: 8px 14px; }
+  .btn.small { min-height: 34px; }
+  .icon-btn { width: 44px; height: 44px; }
+  input[type=text], input[type=number], input[type=date], input:not([type]), select { font-size: 16px; padding: 8px; }
+  .pal input { font-size: 18px; }
+  .pal li { padding: 12px; }
+  .launcher { width: 54px; height: 54px; }
+  .launcher-menu { bottom: 84px; }
+  .launcher-menu button { padding: 13px 14px; }
+}
 `;

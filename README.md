@@ -6,12 +6,34 @@ TSS replaced My TritonLink and WebReg in July 2026. It is built on SAP Student L
 
 > Not affiliated with or endorsed by UC San Diego.
 
-## Install (developer mode)
+## Install
+
+### Chrome, Edge, Brave (desktop)
 
 1. Download or clone this repo.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick this folder (the one with `manifest.json`).
 4. Pin the **TS+** icon, then open TSS.
+
+### Firefox (desktop), for testing
+
+1. Run `npm run build`. This creates `dist/firefox` (Firefox needs its own manifest).
+2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `dist/firefox/manifest.json`.
+3. Temporary add-ons are removed when Firefox closes. For a permanent install, the add-on has to be signed by Mozilla (below).
+
+### Firefox for Android
+
+Firefox for Android only installs add-ons signed by Mozilla, so it has to go through [addons.mozilla.org](https://addons.mozilla.org/developers/) (AMO):
+
+1. Run `npm run build` and `npm run lint:firefox` (should report 0 errors and 0 warnings).
+2. Create a free AMO developer account and upload `dist/tss-plus-firefox-<version>.zip`.
+   - **Listed**: public on AMO; mark it compatible with Android and anyone can install it from Firefox for Android's add-ons page.
+   - **Unlisted**: Mozilla signs it but does not publish it; you get a signed `.xpi` to share yourself. Good for private testing.
+3. Mozilla's review usually takes anywhere from minutes to a few days.
+
+On a phone, open TS+ from the **TS+** button on TSS pages (there is no Ctrl+K). The planner shows one day at a time with a day picker, and buttons and inputs are sized for touch. Booking reminders and the RateMyProfessors right-click are hidden on Android, because Firefox for Android has no notifications or right-click menus for add-ons.
+
+If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an **Allow access** button.
 
 ## Features
 
@@ -42,23 +64,27 @@ Everything can be turned on or off from the toolbar popup. All data (planner, GP
 - `src/shared/parse.js`: pure parsing (course codes, day and time formats, GPA, `.ics`), unit tested in Node.
 - `src/background.js`: reminders (alarms and notifications) and the right-click menu.
 - `src/popup/`: settings UI (toolbar popup and full options page).
+- `scripts/build.mjs`: writes the Chrome and Firefox packages. The root `manifest.json` is the Chrome one; the Firefox build swaps the service worker for an event page and adds Firefox's add-on id and minimum versions.
 
 The scanners for the planner and GPA calculator do not depend on exact TSS markup. They walk table and list rows (standard UI5 classes plus ARIA roles), pull out course codes, day patterns (`MWF`, `TuTh`, `Mon, Wed`, `Mo We Fr`), time ranges (`10:00a-10:50a`, `2:00 PM - 3:20 PM`, `11:00-12:20pm`) and grades, and skip finals and midterms.
 
 ## Testing
 
 ```bash
-npm test          # parser unit tests (Node)
-npm run e2e       # loads the extension in Chromium against tests/e2e/mock-tss.html
-npm run zip       # builds tss-plus.zip for the Chrome Web Store
+npm test              # parser unit tests (Node)
+npm run e2e           # Chromium: loads the extension against tests/e2e/mock-tss.html, plus a touchscreen phone pass
+npm run build         # dist/chrome and dist/firefox, each with a .zip for the stores
+npm run lint:firefox  # Mozilla's add-on linter on dist/firefox
+FIREFOX_BIN=... GECKODRIVER=... npm run e2e:firefox   # real Firefox via geckodriver
 ```
 
-The end-to-end test uses a mock page with UI5 class names because the real TSS needs a UCSD login. It covers course search, the palette, planner scan, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, session recovery, and reminders.
+The end-to-end tests use a mock page with UI5 class names because the real TSS needs a UCSD login. They cover course search, the palette, planner scan, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, session recovery, reminders, and the phone layouts. The Firefox test serves the mock page over HTTPS on port 443 and points `tss.ucsd.edu` at it, so it needs `openssl` and permission to use that port.
 
 ## Known limits
 
 - Built without access to a logged-in TSS session, so selectors follow UI5 conventions and TSS's public help pages. If a scan finds nothing on a page, the planner and GPA calculator still work with manual entry; send the page's HTML structure and the scanner can be tuned.
-- Phones and Safari/Firefox are out of reach for a Chrome extension.
+- Firefox for Android itself has not been run yet (no Android device or emulator here). Phone layouts were tested at phone sizes in desktop Firefox and in Chromium's touchscreen emulation.
+- Safari (iPhone, iPad, Mac) is not supported yet. It needs an Xcode wrapper app and an Apple developer account.
 - GPA is an estimate, not an official record.
 
 ## Research sources

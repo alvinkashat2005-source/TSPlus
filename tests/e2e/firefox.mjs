@@ -1,0 +1,211 @@
+// Runs the built Firefox add-on (dist/firefox) in real Firefox through geckodriver,
+// against the mock TSS page served over HTTPS on this machine.
+//
+//   npm run build
+//   FIREFOX_BIN=/path/to/firefox GECKODRIVER=/path/to/geckodriver node tests/e2e/firefox.mjs [screenshotDir]
+//
+// Needs `openssl` and permission to listen on port 443 (Firefox is told that
+// tss.ucsd.edu resolves to 127.0.0.1).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import https from 'node:https';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
+const addonDir = path.join(root, 'dist/firefox');
+const shots = process.argv[2];
+const FIREFOX = process.env.FIREFOX_BIN || 'firefox';
+const GECKODRIVER = process.env.GECKODRIVER || 'geckodriver';
+const PORT = 4444 + Math.floor(Math.random() * 1000);
+const ADDON_UUID = '7f3c1c2e-5d1a-4b8e-9a52-0c6f2f4b9e11';
+
+if (!fs.existsSync(path.join(addonDir, 'manifest.json'))) {
+  console.error('Run `npm run build` first.');
+  process.exit(2);
+}
+const addonId = JSON.parse(fs.readFileSync(path.join(addonDir, 'manifest.json'), 'utf8')).browser_specific_settings.gecko.id;
+
+// ---------- HTTPS server for the mock page ----------
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-ff-'));
+execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=tss.ucsd.edu',
+  '-addext', 'subjectAltName=DNS:tss.ucsd.edu,DNS:sis.ucsd.edu',
+  '-keyout', path.join(tmp, 'key.pem'), '-out', path.join(tmp, 'cert.pem')], { stdio: 'ignore' });
+const mock = fs.readFileSync(path.join(here, 'mock-tss.html'));
+const server = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')), cert: fs.readFileSync(path.join(tmp, 'cert.pem')) },
+  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(mock); });
+await new Promise((resolve, reject) => server.listen(443, '127.0.0.1', resolve).on('error', reject));
+
+// ---------- geckodriver / WebDriver helpers ----------
+const driver = spawn(GECKODRIVER, ['--port', String(PORT), '--log', 'error'], {
+  stdio: 'ignore',
+  env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } // lets the test open moz-extension:// pages
+});
+const base = `http://127.0.0.1:${PORT}`;
+async function wd(method, url, body) {
+  const res = await fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const json = await res.json();
+  if (json.value && json.value.error) throw new Error(`${url}: ${json.value.error}: ${json.value.message}`);
+  return json.value;
+}
+for (let i = 0; i < 50; i++) {
+  try { await fetch(base + '/status'); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+}
+
+const session = await wd('POST', '/session', {
+  capabilities: {
+    alwaysMatch: {
+      acceptInsecureCerts: true,
+      'moz:firefoxOptions': {
+        binary: FIREFOX,
+        args: ['-headless', '-remote-allow-system-access'],
+        env: { MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
+        prefs: {
+          'network.proxy.type': 0,
+          'network.trr.mode': 5,
+          'network.dns.localDomains': 'tss.ucsd.edu,sis.ucsd.edu',
+          'extensions.webextensions.uuids': JSON.stringify({ [addonId]: ADDON_UUID })
+        }
+      }
+    }
+  }
+});
+const S = `/session/${session.sessionId}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const exec = (script, args = []) => wd('POST', `${S}/execute/sync`, { script, args });
+// WebDriver will not navigate to moz-extension:// pages, so load those from the browser chrome.
+async function go(url) {
+  if (!url.startsWith('moz-extension:')) return wd('POST', `${S}/url`, { url });
+  await wd('POST', `${S}/moz/context`, { context: 'chrome' });
+  try {
+    await wd('POST', `${S}/execute/sync`, {
+      script: `gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });`,
+      args: [url]
+    });
+  } finally {
+    await wd('POST', `${S}/moz/context`, { context: 'content' });
+  }
+  for (let i = 0; i < 50; i++) {
+    await sleep(100);
+    const here = await wd('GET', `${S}/url`).catch(() => '');
+    if (here === url) break;
+  }
+  await sleep(300);
+}
+const shot = async (name) => {
+  if (!shots) return;
+  fs.writeFileSync(path.join(shots, name), Buffer.from(await wd('GET', `${S}/screenshot`), 'base64'));
+};
+const shadow = (js) => exec(`const r = document.getElementById('tssplus-root'); const s = r && r.shadowRoot; ${js}`);
+const shadowClick = (text) => shadow(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(text)})).click();`);
+
+let failures = 0;
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+  if (!ok) failures++;
+};
+
+try {
+  await wd('POST', `${S}/moz/addon/install`, { path: addonDir, temporary: true });
+  check('add-on installed in Firefox', true);
+  const caps = session.capabilities;
+  console.log(`      Firefox ${caps.browserVersion}`);
+
+  // Settings live in extension storage; change them from the add-on's own page.
+  const popupUrl = `moz-extension://${ADDON_UUID}/src/popup/options.html`;
+  const setSettings = async (patch) => {
+    await go(popupUrl);
+    await exec(`return (async () => {
+      const cur = (await chrome.storage.sync.get('settings')).settings || {};
+      await chrome.storage.sync.set({ settings: Object.assign(cur, ${JSON.stringify(patch)}) });
+    })()`);
+  };
+
+  await go(popupUrl);
+  await sleep(500);
+  const access = await exec(`return document.getElementById('access').hidden`);
+  check('host access granted at install (no prompt shown)', access === true);
+  check('options page renders settings', (await exec(`return document.querySelectorAll('.opt').length`)) > 10);
+
+  await go('https://tss.ucsd.edu/fiori#Shell-home');
+  for (let i = 0; i < 30 && !(await exec(`return !!document.getElementById('tssplus-root')`)); i++) await sleep(200);
+  check('content scripts run on tss.ucsd.edu', await exec(`return !!document.getElementById('tssplus-root')`));
+  check('launcher rendered', (await shadow(`return s.querySelectorAll('.launcher').length`)) === 1);
+  check('UCSD colors applied', await exec(`return document.documentElement.classList.contains('tssp-triton')`));
+
+  // Smart course search
+  const input = await wd('POST', `${S}/element`, { using: 'css selector', value: '#sf' });
+  const elId = Object.values(input)[0];
+  await wd('POST', `${S}/element/${elId}/value`, { text: 'cse 12\uE007' });
+  await sleep(200);
+  const sfVal = await exec(`return document.getElementById('sf').value`);
+  check('course code normalized', sfVal === 'CSE-012', JSON.stringify(sfVal));
+
+  // Ctrl+K palette
+  await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'kb', actions: [
+    { type: 'keyDown', value: '\uE009' }, { type: 'keyDown', value: 'k' }, { type: 'keyUp', value: 'k' }, { type: 'keyUp', value: '\uE009' }] }] });
+  await sleep(300);
+  check('palette opens with Ctrl+K', (await shadow(`return s.querySelectorAll('.pal').length`)) === 1);
+  await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'kb', actions: [...'appoint'].flatMap((c) => [{ type: 'keyDown', value: c }, { type: 'keyUp', value: c }]).concat([{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }]) }] });
+  await sleep(300);
+  check('palette opened the tile', (await exec(`return window.__clicked`)) === 'appt');
+
+  // Planner, scanning the page
+  await shadow(`s.querySelector('.launcher').click()`);
+  await shadowClick('Weekly planner');
+  await sleep(300);
+  await shadowClick('Scan this page');
+  await sleep(200);
+  check('planner found 3 courses', /found 3 courses/i.test(await shadow(`return s.querySelector('.card').textContent`)));
+  await shadowClick('Add selected');
+  await sleep(300);
+  check('planner draws 9 blocks', (await shadow(`return s.querySelectorAll('.blk').length`)) === 9);
+  await shot('ff-planner-desktop.png');
+
+  // Phone-width layout: one day at a time.
+  await wd('POST', `${S}/window/rect`, { width: 420, height: 900 });
+  await sleep(500);
+  check('phone width shows day picker', (await shadow(`return s.querySelectorAll('.day-picker button').length`)) === 5);
+  await shadowClick('Mon');
+  await sleep(200);
+  check('phone width shows one day (Mon: 2 blocks)', (await shadow(`return s.querySelectorAll('.blk').length`)) === 2);
+  check('panel fills the screen', await shadow(`return Math.abs(s.querySelector('.panel').getBoundingClientRect().width - window.innerWidth) < 2`));
+  await shot('ff-planner-phone.png');
+  await shadow(`s.querySelector('.panel-scrim').click()`);
+
+  await shadow(`s.querySelector('.launcher').click()`);
+  await shadowClick('GPA calculator');
+  await sleep(300);
+  await shadowClick('Scan Academic History');
+  await sleep(300);
+  check('GPA computed', (await shadow(`return s.querySelector('.stat.hero .v').textContent`)) === '3.667');
+  await shot('ff-gpa-phone.png');
+  await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });
+
+  // Theme through the UI5 bridge in the page's own world.
+  await setSettings({ theme: 'sap_horizon_dark' });
+  await go('https://tss.ucsd.edu/fiori#Shell-home');
+  await sleep(1200);
+  check('dark theme applied through UI5 (main world script)', (await exec(`return window.__theme`)) === 'sap_horizon_dark');
+} catch (e) {
+  console.log('ERROR', e.message);
+  failures++;
+  // Show what Firefox logged, to make failures debuggable.
+  try {
+    await wd('POST', `${S}/moz/context`, { context: 'chrome' });
+    const msgs = await wd('POST', `${S}/execute/sync`, {
+      script: `return Services.console.getMessageArray().map((m) => m.message || String(m)).filter((m) => /TS\\+|tssplus|moz-extension|Error/i.test(m)).slice(-15)`,
+      args: []
+    });
+    console.log('Firefox console:\n  ' + msgs.join('\n  '));
+  } catch (_) {}
+} finally {
+  await wd('DELETE', S).catch(() => {});
+  driver.kill();
+  server.close();
+}
+
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+process.exit(failures ? 1 : 0);

@@ -132,7 +132,7 @@
         h('div', { class: 'pal-scrim', onclick: () => this.close() }),
         h('div', { class: 'pal', role: 'dialog', 'aria-label': 'TS+ command palette' },
           input, list,
-          h('div', { class: 'foot' }, h('span', {}, h('kbd', {}, '↑↓'), ' move'), h('span', {}, h('kbd', {}, 'Enter'), ' open'), h('span', {}, h('kbd', {}, 'Esc'), ' close'))));
+          this.ctx.isTouch() ? null : h('div', { class: 'foot' }, h('span', {}, h('kbd', {}, '↑↓'), ' move'), h('span', {}, h('kbd', {}, 'Enter'), ' open'), h('span', {}, h('kbd', {}, 'Esc'), ' close'))));
 
       const highlight = (label, marks) => {
         const out = [];

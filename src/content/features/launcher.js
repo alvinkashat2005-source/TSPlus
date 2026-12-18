@@ -16,7 +16,7 @@ TSSPlus.register({
     this.items = () => {
       const f = this.ctx.features;
       return [
-        f.palette && { label: '🔎  Search everything', key: mac ? '⌘K' : 'Ctrl+K', run: () => f.palette.open() },
+        f.palette && { label: '🔎  Search everything', key: this.ctx.isTouch() ? null : mac ? '⌘K' : 'Ctrl+K', run: () => f.palette.open() },
         f.planner && { label: '🗓️  Weekly planner', run: () => f.planner.open() },
         f.gpa && { label: '🧮  GPA calculator', run: () => f.gpa.open() },
         { label: '⚙️  Settings', run: () => chrome.runtime.sendMessage({ type: 'openOptions' }) }

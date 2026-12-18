@@ -1,5 +1,5 @@
 /* Settings UI, shared by the toolbar popup and the full options page. */
-const S = window.TSSPlusSettings;
+const S = globalThis.TSSPlusSettings;
 
 const GROUPS = [
   {
@@ -30,7 +30,7 @@ const GROUPS = [
     items: [
       { key: 'planner', label: 'Weekly planner', help: 'Calendar view, conflict check, .ics export.' },
       { key: 'gpa', label: 'GPA calculator', help: 'Reads Academic History; what-if grades.' },
-      { key: 'rmpContextMenu', label: 'RateMyProfessors lookup', help: 'Select a name, right click.' }
+      { key: 'rmpContextMenu', label: 'RateMyProfessors lookup', help: 'Select a name, right click.', needs: 'contextMenus' }
     ]
   },
   {
@@ -42,7 +42,7 @@ const GROUPS = [
       { key: 'loadingWatchdog', label: 'Stuck-loading helper', help: 'Offers a reload when TSS spins too long.' },
       { key: 'watchdogSeconds', label: 'Offer reload after (seconds)', type: 'number', min: 10, max: 120, dependsOn: 'loadingWatchdog' },
       { key: 'maintenanceBanner', label: 'Maintenance warning', help: 'TSS is down nightly 11 p.m. to 7 a.m. PT.' },
-      { key: 'bookingReminders', label: 'Booking window reminders' }
+      { key: 'bookingReminders', label: 'Booking window reminders', needs: 'notifications' }
     ]
   }
 ];
@@ -67,6 +67,7 @@ function renderSettings() {
     const sec = el('section', { class: 'group' }, el('h2', {}, g.title));
     for (const it of g.items) {
       if (it.dependsOn && !settings[it.dependsOn]) continue;
+      if (it.needs && !chrome[it.needs]) continue; // e.g. Firefox for Android
       let control;
       if (it.type === 'select') {
         control = el('select', { 'aria-label': it.label, onchange: (e) => save({ [it.key]: isNaN(e.target.value) ? e.target.value : Number(e.target.value) }) },
@@ -131,6 +132,21 @@ document.getElementById('full').addEventListener('click', (e) => {
 });
 
 if (location.pathname.endsWith('options.html')) document.body.classList.add('full');
+
+// Reminders need desktop notifications, which Firefox for Android lacks.
+if (!chrome.notifications) document.getElementById('reminder-group').hidden = true;
+
+// Firefox can install the extension without access to TSS; without it nothing runs.
+const ORIGINS = { origins: ['https://tss.ucsd.edu/*', 'https://sis.ucsd.edu/*'] };
+async function checkAccess() {
+  const ok = await chrome.permissions.contains(ORIGINS);
+  document.getElementById('access').hidden = ok;
+}
+document.getElementById('grant').addEventListener('click', async () => {
+  await chrome.permissions.request(ORIGINS);
+  checkAccess();
+});
+checkAccess();
 
 S.load().then((s) => {
   settings = s;

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TS+ settings</title>
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -11,11 +12,17 @@
     <a class="open-tss" href="https://sis.ucsd.edu/" target="_blank" rel="noopener">Open TSS ↗</a>
   </header>
 
+  <section id="access" class="access" hidden>
+    <b>TS+ needs access to TSS</b>
+    <span>Allow it to run on tss.ucsd.edu and sis.ucsd.edu.</span>
+    <button id="grant" type="button">Allow access</button>
+  </section>
+
   <section id="next-window" class="next" hidden></section>
 
   <main id="settings"></main>
 
-  <section class="group">
+  <section class="group" id="reminder-group">
     <h2>Booking window reminders</h2>
     <p class="hint">Get a notification 15 minutes and 1 minute before each window opens. Find your times under "My Appointment Times" in TSS.</p>
     <ul id="reminders" class="reminders"></ul>

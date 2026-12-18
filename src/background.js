@@ -4,13 +4,20 @@
  *  - right-click "Look up on RateMyProfessors"
  *  - opening the settings page for content scripts
  */
-importScripts('shared/settings.js');
+// Chrome runs this as a service worker; Firefox loads it as an event page with
+// settings.js listed before it in the manifest.
+if (typeof TSSPlusSettings === 'undefined' && typeof importScripts === 'function') importScripts('shared/settings.js');
+
+// Firefox for Android has no context menus or notifications.
+const HAS_MENUS = Boolean(chrome.contextMenus);
+const HAS_NOTIFICATIONS = Boolean(chrome.notifications);
 
 const TSS_URL = 'https://sis.ucsd.edu/';
 const RMP_MENU = 'tssplus-rmp';
 const RMP_SCHOOL_ID = 1079; // UC San Diego on ratemyprofessors.com
 
 async function syncContextMenu(settings) {
+  if (!HAS_MENUS) return;
   await chrome.contextMenus.removeAll();
   if (!settings.rmpContextMenu) return;
   chrome.contextMenus.create({
@@ -24,7 +31,7 @@ async function syncContextMenu(settings) {
 async function syncAlarms(settings) {
   const alarms = await chrome.alarms.getAll();
   await Promise.all(alarms.filter((a) => a.name.startsWith('rem|')).map((a) => chrome.alarms.clear(a.name)));
-  if (!settings.bookingReminders) return;
+  if (!settings.bookingReminders || !HAS_NOTIFICATIONS) return;
   const now = Date.now();
   for (const r of settings.reminders || []) {
     const at = Date.parse(r.at);
@@ -49,7 +56,7 @@ TSSPlusSettings.onChange(async (next, prev) => {
       JSON.stringify([prev.reminders, prev.bookingReminders, prev.reminderLeadMinutes])) await syncAlarms(next);
 });
 
-chrome.contextMenus.onClicked.addListener((info) => {
+chrome.contextMenus?.onClicked.addListener((info) => {
   if (info.menuItemId !== RMP_MENU || !info.selectionText) return;
   const q = encodeURIComponent(info.selectionText.trim().replace(/\s+/g, ' ').slice(0, 80));
   chrome.tabs.create({ url: `https://www.ratemyprofessors.com/search/professors/${RMP_SCHOOL_ID}?q=${q}` });
@@ -72,7 +79,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   });
 });
 
-chrome.notifications.onClicked.addListener((nid) => {
+chrome.notifications?.onClicked.addListener((nid) => {
   if (nid.startsWith('open|')) {
     chrome.tabs.create({ url: TSS_URL });
     chrome.notifications.clear(nid);

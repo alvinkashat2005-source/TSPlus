@@ -168,5 +168,40 @@ if (shots) {
 }
 
 await ctx.close();
+
+// Phone emulation: touchscreen and a 412px-wide screen (the size of a typical Android phone).
+{
+  const phoneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-phone-'));
+  const phone = await chromium.launchPersistentContext(phoneDir, {
+    channel: 'chromium',
+    headless: true,
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`, '--touch-events=enabled']
+  });
+  await phone.route('https://tss.ucsd.edu/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: mock }));
+  const p = await phone.newPage();
+  // Chromium on Linux reports a fine pointer even with touch on, so force the coarse-pointer media query.
+  const cdp = await phone.newCDPSession(p);
+  await cdp.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await p.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await p.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.launcher'));
+  const sh = (js) => p.evaluate(new Function(`const s = document.getElementById('tssplus-root').shadowRoot; ${js}`));
+  check('phone: touchscreen detected', await p.evaluate(() => matchMedia('(pointer: coarse)').matches));
+  check('phone: launcher is a bigger tap target', (await sh(`return s.querySelector('.launcher').getBoundingClientRect().width`)) >= 54);
+  await sh(`s.querySelector('.launcher').click()`);
+  check('phone: no keyboard shortcut shown in menu', !(await sh(`return s.querySelector('.launcher-menu').textContent`)).includes('Ctrl'));
+  await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
+  await p.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
+  await sh(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes('Scan this page')).click()`);
+  await sh(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes('Add selected')).click()`);
+  await p.waitForTimeout(300);
+  check('phone: planner shows a day picker', (await sh(`return s.querySelectorAll('.day-picker button').length`)) === 5);
+  check('phone: buttons are at least 40px tall', (await sh(`return s.querySelector('.btn.primary').getBoundingClientRect().height`)) >= 40);
+  if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
+  await phone.close();
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

@@ -19,7 +19,7 @@
 
   function guessTitle(text, code) {
     const parts = text.split(' | ').map((s) => s.trim()).filter(Boolean);
-    const P = window.TSSPlusParse;
+    const P = globalThis.TSSPlusParse;
     for (const part of parts) {
       const cleaned = part.replace(/^[A-Z]{2,5}[ -]?\d{1,3}[A-Z]{0,2}\s*[-:–]?\s*/, '').trim();
       if (cleaned.length >= 4 && /[a-z]/.test(cleaned) && !P.findTimeRanges(cleaned).length && P.findCourseCode(cleaned) !== code) {
@@ -31,7 +31,7 @@
 
   /** Reads the visible TSS page(s) and returns [{ code, title, meetings }]. */
   function scan(docs) {
-    const P = window.TSSPlusParse;
+    const P = globalThis.TSSPlusParse;
     const found = new Map();
     const add = (ctxCourse, meetings) => {
       if (!ctxCourse || !meetings.length) return;
@@ -81,7 +81,7 @@
   }
 
   function meetingText(m) {
-    const P = window.TSSPlusParse;
+    const P = globalThis.TSSPlusParse;
     return `${m.type ? m.type + ' ' : ''}${m.days.join('')} ${P.formatMinutes(m.start)}-${P.formatMinutes(m.end)}${m.location ? ' ' + m.location : ''}`;
   }
 
@@ -122,7 +122,19 @@
       await this.load();
       this.view = 'main';
       this.scanResults = null;
-      this.panel = this.ctx.openPanel({ id: 'planner', title: 'Weekly planner', width: 760, render: (body) => this.render(body) });
+      let wasNarrow = this.ctx.isNarrow();
+      const onResize = () => {
+        if (this.ctx.isNarrow() !== wasNarrow) {
+          wasNarrow = !wasNarrow;
+          this.panel && this.panel.rerender();
+        }
+      };
+      window.addEventListener('resize', onResize);
+      this.panel = this.ctx.openPanel({
+        id: 'planner', title: 'Weekly planner', width: 760,
+        render: (body) => this.render(body),
+        onClose: () => window.removeEventListener('resize', onResize)
+      });
     },
 
     render(body) {
@@ -175,8 +187,15 @@
       const visible = this.courses.filter((c) => !c.hidden);
       const all = visible.flatMap((c) => c.meetings.map((m) => ({ c, m })));
       const weekend = all.some(({ m }) => m.days.includes('Sa') || m.days.includes('Su'));
-      const days = weekend ? P.DAY_ORDER : P.DAY_ORDER.slice(0, 5);
+      const week = weekend ? P.DAY_ORDER : P.DAY_ORDER.slice(0, 5);
       const names = { M: 'Mon', Tu: 'Tue', W: 'Wed', Th: 'Thu', F: 'Fri', Sa: 'Sat', Su: 'Sun' };
+      // Phones get one day at a time with a day picker; a 5-column week is unreadable at 400px.
+      const narrow = this.ctx.isNarrow();
+      if (!week.includes(this.day)) {
+        const today = ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa'][new Date().getDay()];
+        this.day = week.includes(today) ? today : week[0];
+      }
+      const days = narrow ? [this.day] : week;
       let startH = 8;
       let endH = 18;
       for (const { m } of all) {
@@ -187,6 +206,13 @@
       const height = (endH - startH) * 60 * pxPerMin;
       const top = (mins) => (mins - startH * 60) * pxPerMin;
 
+      const picker = narrow ? h('div', { class: 'day-picker', role: 'tablist' }, week.map((d) => {
+        const count = all.filter(({ m }) => m.days.includes(d)).length;
+        return h('button', {
+          role: 'tab', 'aria-selected': String(d === this.day), class: d === this.day ? 'on' : '',
+          onclick: () => { this.day = d; this.panel.rerender(); }
+        }, names[d], h('small', {}, count ? `${count} class${count > 1 ? 'es' : ''}` : 'free'));
+      })) : null;
       const cal = h('div', { class: 'cal', style: { gridTemplateColumns: `44px repeat(${days.length}, 1fr)` } });
       cal.append(h('div', { class: 'cal-head' }, h('div', {}, ''), days.map((d) => h('div', {}, names[d]))));
       const times = h('div', { class: 'cal-times', style: { height: `${height}px` } });
@@ -237,7 +263,7 @@
         }
         cal.append(col);
       }
-      return cal;
+      return h('div', {}, picker, cal);
     },
 
     renderCourse(c, conflict) {
@@ -345,5 +371,5 @@
   });
 
   // Exposed for tests.
-  window.TSSPlusPlannerScan = scan;
+  globalThis.TSSPlusPlannerScan = scan;
 })();

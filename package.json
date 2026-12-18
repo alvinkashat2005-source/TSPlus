@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test tests/parse.test.js",
     "e2e": "node tests/e2e/run.mjs",
-    "zip": "rm -f tss-plus.zip && zip -r tss-plus.zip manifest.json icons src -x '*.DS_Store'"
+    "e2e:firefox": "node tests/e2e/firefox.mjs",
+    "build": "node scripts/build.mjs",
+    "lint:firefox": "npx web-ext lint --source-dir dist/firefox"
   },
   "license": "MIT"
 }

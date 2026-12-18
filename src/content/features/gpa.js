@@ -18,7 +18,7 @@
 
   /** Reads grade rows from the page: [{ code, title, units, grade, term }]. */
   function scan(docs) {
-    const P = window.TSSPlusParse;
+    const P = globalThis.TSSPlusParse;
     const out = new Map();
     for (const doc of docs) {
       let term = '';
@@ -166,5 +166,5 @@
     }
   });
 
-  window.TSSPlusGpaScan = scan;
+  globalThis.TSSPlusGpaScan = scan;
 })();

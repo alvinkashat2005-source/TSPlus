@@ -4,7 +4,7 @@
  * SAP UI5 styles and ours never collide.
  */
 (function () {
-  if (window.TSSPlus) return; // injected twice (e.g. extension reload)
+  if (globalThis.TSSPlus) return; // injected twice (e.g. extension reload)
 
   const isTop = window === window.top;
   const features = [];
@@ -19,7 +19,6 @@
       if (k === 'class') el.className = v;
       else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
-      else if (k === 'html') el.innerHTML = v;
       else if (v === true) el.setAttribute(k, '');
       else el.setAttribute(k, v);
     }
@@ -115,7 +114,7 @@
     // Keep the host out of layout and above UI5 popups (z-index ~ 100+).
     host.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483000;';
     shadow = host.attachShadow({ mode: 'open' });
-    shadow.append(h('style', {}, window.TSSPlusStyles || ''));
+    shadow.append(h('style', {}, globalThis.TSSPlusStyles || ''));
     shadow.append(h('div', { class: 'toasts' }));
     (document.body || document.documentElement).append(host);
     return shadow;
@@ -153,7 +152,7 @@
    * Opens a side drawer. render(body, panel) fills it; panel.rerender() redraws.
    * Only one panel is open at a time.
    */
-  function openPanel({ id, title, render, width = 560 }) {
+  function openPanel({ id, title, render, width = 560, onClose }) {
     const root = ui();
     applyThemeClass();
     if (openPanelState) {
@@ -167,6 +166,7 @@
       body,
       close() {
         wrap.remove();
+        onClose && onClose();
         document.removeEventListener('keydown', onKey, true);
         if (openPanelState === panel) openPanelState = null;
       },
@@ -257,6 +257,10 @@
       return settings;
     },
     isTop,
+    /** Phone-sized viewport. */
+    isNarrow: () => window.innerWidth < 640,
+    /** Touchscreen without a mouse (phones, tablets). */
+    isTouch: () => matchMedia('(pointer: coarse)').matches,
     h,
     onReady,
     isVisible,
@@ -269,9 +273,9 @@
     toast,
     openPanel,
     saveSettings: (patch) => TSSPlusSettings.save(patch),
-    parse: window.TSSPlusParse,
+    parse: globalThis.TSSPlusParse,
     features: {} // features publish entry points here, e.g. ctx.features.planner.open()
   };
 
-  window.TSSPlus = { register, boot, ctx };
+  globalThis.TSSPlus = { register, boot, ctx };
 })();
