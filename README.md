@@ -44,7 +44,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Command palette** (`Ctrl+K` / `⌘K`) | Type to jump to any tile, link, tab or button on the page, plus quick links (Schedule of Classes, Degree Audit, Canvas, status page, known issues). | "29 buttons" of navigation; hard to find things. |
 | **Smart course search** | Type `cse 12` or `math20c`; TS+ searches `CSE-012` / `MATH-020C`, the only format TSS accepts. | Search fails unless you use hyphens and leading zeros. |
 | **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack), plus a filter-based dark fallback. UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
-| **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines, high contrast themes. | TSS team said accessibility is "not where we want it to be". |
+| **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines (on computers), high contrast themes. | TSS team said accessibility is "not where we want it to be". |
 | **Compact layout** | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
 | **Main campus mode** | Hides the "Extended Studies (DES)" and "UCSD Alumni" home cards on phones. Turn off if you take DES courses. | Home page full of sections that do not apply. |
 | **App grid on phones** | Long link lists ("TSS Apps", "More Links") become a grid of icons, like a phone home screen. | Endless scrolling through full-width rows on mobile. |

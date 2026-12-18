@@ -106,11 +106,13 @@
       const img = new Image();
       img.src = res.data;
       await img.decode();
+      // Firefox for Android includes the strip behind its toolbar; keep only the page.
+      const srcH = Math.min(img.naturalHeight, Math.round(img.naturalWidth * innerHeight / innerWidth));
       const scale = Math.min(1, SHOT_WIDTH / img.naturalWidth);
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.naturalWidth * scale);
-      canvas.height = Math.round(img.naturalHeight * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.height = Math.round(srcH * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, img.naturalWidth, srcH, 0, 0, canvas.width, canvas.height);
       return { data: canvas.toDataURL('image/jpeg', SHOT_QUALITY), w: canvas.width, h: canvas.height };
     },
 

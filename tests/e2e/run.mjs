@@ -61,6 +61,8 @@ const shadowCount = (sel) => page.evaluate((s) => document.getElementById('tsspl
 check('launcher button rendered', (await shadowCount('.launcher')) === 1);
 check('triton colors class on <html>', await page.evaluate(() => document.documentElement.classList.contains('tssp-triton')));
 check('focus ring class on <html>', await page.evaluate(() => document.documentElement.classList.contains('tssp-focus')));
+await page.keyboard.press('Tab');
+check('computer: keyboard focus gets the gold ring', (await page.evaluate(() => getComputedStyle(document.activeElement).outlineColor)) === 'rgb(255, 205, 0)', await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
 
 // Smart course search
 await page.fill('#sf', 'cse 12');
@@ -498,6 +500,14 @@ await ctx.close();
   const white = 'rgb(255, 255, 255)';
   check('phone: back, menu and "more" buttons show white on the navy bar', hd.back === white && hd.more === white && hd.menu === white, JSON.stringify(hd));
   check('phone: the avatar keeps its own colors', hd.avatar === 'rgb(0, 87, 210)', hd.avatar);
+  await sp.evaluate(() => { document.getElementById('tssplus-root').style.visibility = 'hidden'; }); // the maintenance banner can cover the bar
+  await sp.locator('#backBtn').hover();
+  await sp.evaluate(() => document.getElementById('title-focus').focus());
+  const hv = await sp.evaluate(() => ({ icon: getComputedStyle(document.querySelector('#backBtn .sapUshellShellHeadItmCntnt')).backgroundColor,
+    ring: getComputedStyle(document.getElementById('title-focus')).outlineColor }));
+  check('phone: a tapped (hovered) header button does not turn into a white square', hv.icon === 'rgba(0, 0, 0, 0)', JSON.stringify(hv));
+  check('phone: no gold focus ring on TSS\'s invisible title focus spot', hv.ring !== 'rgb(255, 205, 0)', JSON.stringify(hv));
+  await sp.evaluate(() => { document.getElementById('tssplus-root').style.visibility = ''; });
   check('phone: no empty band above the first home card (was 36px)', hd.gap === 8, JSON.stringify(hd));
   const head = () => sp.evaluate(() => ({
     bottom: Math.round(document.getElementById('header-shellArea').getBoundingClientRect().bottom),
@@ -590,7 +600,7 @@ await ctx.close();
     await pg.waitForTimeout(300);
     entry = await ssw.evaluate(async () => ((await chrome.storage.local.get('collect')).collect || { entries: [] }).entries[0] || null);
   }
-  check('screenshots: a saved view has a picture', !!(entry && entry.shot && entry.shot.w > 0 && entry.shot.w <= 540), JSON.stringify(entry && entry.shot));
+  check('screenshots: a saved view has a picture the shape of the page', !!(entry && entry.shot && entry.shot.w > 0 && entry.shot.w <= 540 && Math.abs(entry.shot.h / entry.shot.w - 860 / 412) < 0.02), JSON.stringify(entry && entry.shot));
   const data = entry && await ssw.evaluate(async (id) => (await chrome.storage.local.get('collect-shot:' + id))['collect-shot:' + id], entry.id);
   check('screenshots: stored as a small JPEG', /^data:image\/jpeg;base64,/.test(data || '') && data.length < 200000, String(data && data.length));
   // The picture is of the page, without TS+'s own buttons (the launcher is navy and gold).

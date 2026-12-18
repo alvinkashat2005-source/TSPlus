@@ -25,6 +25,8 @@
     .sapUshellShellHeadItm { display: inline-flex; width: 44px; height: 41px; align-items: center; justify-content: center; }
     .sapUshellShellHeadItmCntnt, .sapUshellAppTitleMenuIcon { color: rgb(19, 30, 41); font-size: 20px; }
     .sapUshellShellHeadItmCntnt::before, .sapUshellAppTitleMenuIcon::before { content: attr(data-icon); color: rgb(19, 30, 41); }
+    .sapUshellShellHeadItm:hover .sapUshellShellHeadItmCntnt { background: #fff; } /* TSS: white on hover */
+    .sapFDynamicPageTitleFocusSpan { display: block; height: 0; }
     #shell-header-icon { width: 85px; height: 32px; background: #fff; }
     .sapFAvatar { width: 32px; height: 32px; border-radius: 50%; background: rgb(209, 239, 255); color: rgb(0, 87, 210); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
     #canvas, .fill { height: 100%; }
@@ -84,6 +86,7 @@
             <div id="canvas" class="sapUshellShell">
               <main id="viewPortContainer" class="fill" style="height: 100%">
                 <article class="sapFDynamicPage ovpApplication sapFDynamicPageWithScroll">
+                  <span id="title-focus" class="sapFDynamicPageTitleFocusSpan" role="button" tabindex="0"></span>
                   <div class="sapFDynamicPageContentWrapper sapUiScrollDelegate" id="ovp-scroll">
                     <div class="sapFDynamicPageContent">
                       <div class="sapUshellEasyScanLayout sapOvpDashboard" role="region">
