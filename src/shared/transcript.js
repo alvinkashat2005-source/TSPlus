@@ -105,7 +105,7 @@
     heading('General Information');
 
     const st = data.student || {};
-    const info = [['Student', st.name], ['PID', st.id], ['Program', st.program || career], ['College', st.college], ['Major', st.major], ['Minor', st.minor]]
+    const info = [['Student', st.name], ['TSN', st.id], ['Program', st.program || career], ['College', st.college], ['Major', st.major], ['Minor', st.minor]]
       .filter(([, v]) => v && String(v).trim());
     for (const [label, value] of info) {
       y += 14;

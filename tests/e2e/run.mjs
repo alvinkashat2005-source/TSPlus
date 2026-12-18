@@ -500,7 +500,7 @@ await ctx.close();
   check('phone: "Transcript PDF" saves a PDF', pdfBytes.slice(0, 5).toString() === '%PDF-', pdfBytes.slice(0, 8).toString());
   let pdfText = '';
   try { pdfText = execFileSync('pdftotext', ['-layout', pdfFile, '-']).toString(); } catch (e) { pdfText = 'pdftotext failed: ' + e.message; }
-  check('phone: the transcript has the student, terms, courses and totals', ['Academic History', 'Not an Official Transcript', 'Student: Jordan Quill', 'PID: A12345678', 'College: Sixth College',
+  check('phone: the transcript has the student, terms, courses and totals', ['Academic History', 'Not an Official Transcript', 'Student: Jordan Quill', 'TSN: A12345678', 'College: Sixth College',
     'Term: Fall Quarter 2024', 'Term: Winter Quarter 2025', 'Intro to Programming', 'Culture, Art, and Technology 1', '3.667', 'Advanced Placement Credit', 'UC ENTRY LEVEL WRITING SATISFIED']
     .every((t) => pdfText.includes(t)), pdfText.slice(0, 600));
   if (shots) fs.copyFileSync(pdfFile, path.join(shots, 'transcript.pdf'));
