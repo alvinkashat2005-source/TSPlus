@@ -19,6 +19,7 @@ const GROUPS = [
       { key: 'compactTables', label: 'Compact tables on phones', help: 'The extra details under each table row (like in Academic History) sit side by side instead of one per line.' },
       { key: 'compactFilters', label: 'Fewer filters on phones', help: 'Search, required and filled-in filters stay; the rest fold behind "More filters".' },
       { key: 'phoneFit', label: 'Fit pages to phone screens', help: 'Smaller profile photos in page headers and a full-width timetable.' },
+      { key: 'autoHideHeader', label: 'Hide the top bar while scrolling', help: 'On phones, the TSS header slides away as you scroll down and comes back when you scroll up.' },
       { key: 'textScale', label: 'Text size', type: 'select', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
       { key: 'focusRings', label: 'Clear keyboard focus', help: 'Bright outline on the focused element.' }
     ]

@@ -26,6 +26,7 @@
   const ROW_SEL = 'li, [role=listitem], .sapMLIB';
   const ICON_SEL = 'img, svg, .sapUiIcon, .sapMImg, .sapMAvatar, .sapFAvatar';
   const OVP_CARD = '.easyScanLayoutItemWrapper';
+  const TOP_GAP = 8; // px between the top bar and the first home card on phones
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
   const VOLATILE = /^(sapMFocus|sapMLIBFocus|sapUiFocus|sapMPressed|sapMActive|sapMHover|tssp-)/;
   const MARKS = ['data-tssp-section', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
@@ -156,6 +157,7 @@
     clear() {
       const html = document.documentElement;
       html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow');
+      html.style.removeProperty('--tssp-ovp-pull');
       document.querySelectorAll(OVP_CARD).forEach((c) => c.style.removeProperty('order'));
       for (const m of MARKS) document.querySelectorAll(`[${m}]`).forEach((el) => el.removeAttribute(m));
       this.ctx.unhideAll('campus');
@@ -202,6 +204,20 @@
       sorted.forEach((c, i) => {
         if (c.style.getPropertyValue('order') !== String(i)) c.style.setProperty('order', String(i), 'important');
       });
+      this.trimTop(sorted);
+    },
+
+    /** Removes the empty band between the top bar and the first card, leaving TOP_GAP. */
+    trimTop(sorted) {
+      const html = document.documentElement;
+      const first = sorted.find((c) => !c.hasAttribute('data-tssp-hide') && c.getBoundingClientRect().height);
+      const scroller = first && first.closest('.sapFDynamicPageContentWrapper');
+      const box = first && (first.querySelector('.sapOvpBaseCard') || first);
+      if (!scroller || !box) return;
+      const pull = parseFloat(html.style.getPropertyValue('--tssp-ovp-pull')) || 0;
+      const gap = box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop + pull;
+      const next = Math.max(0, Math.round(gap - TOP_GAP));
+      if (next !== pull) html.style.setProperty('--tssp-ovp-pull', next + 'px');
     },
 
     applyOverview(s) {
@@ -211,6 +227,7 @@
       else if (document.documentElement.classList.contains('tssp-ovpflow')) {
         document.documentElement.classList.remove('tssp-ovpflow');
         cards.forEach((c) => c.style.removeProperty('order'));
+        document.documentElement.style.removeProperty('--tssp-ovp-pull');
       }
       for (const card of cards) {
         const title = ovpTitle(card);

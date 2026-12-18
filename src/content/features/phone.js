@@ -11,11 +11,18 @@
  *    and the one you are typing in stay; the rest fold behind "More filters".
  *  - Fit to phone: page header photos shrink and the timetable uses the full
  *    screen width (CSS only, in page.css).
+ *  - Top bar: TSS's header (#header-shellArea, 52px) slides away while you
+ *    scroll down a page and comes back when you scroll up, reach the top or
+ *    open another page. TSS pages scroll inside a panel, not the document,
+ *    so scrolling is watched on any tall element.
  */
 (function () {
   const PHONE = '(max-width: 640px)';
   const WIDE_TEXT = 22; // pop-in values longer than this get a row of their own
   const REASON = 'filters';
+  const HEAD_MOVE = 30; // px of scrolling in one direction before the top bar moves
+  const HEAD_TOP = 60; // the bar always shows above this scroll position
+  const HEAD_SETTLE = 400; // ms to ignore scrolling after the bar moves (the page resizes)
 
   function filled(item) {
     if ([...item.querySelectorAll('input')].some((i) => i.type !== 'hidden' && i.value.trim())) return true;
@@ -38,6 +45,13 @@
       // Re-check when a filter loses focus: it may have been cleared.
       this.onFocusOut = () => setTimeout(this.run, 50);
       document.addEventListener('focusout', this.onFocusOut, true);
+      this.scrolls = new WeakMap();
+      this.onScroll = (e) => this.scrolled(e.target);
+      document.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
+      this.onRoute = () => this.showHead();
+      addEventListener('hashchange', this.onRoute);
+      this.onHeadFocus = (e) => e.target.closest && e.target.closest('#header-shellArea') && this.showHead();
+      document.addEventListener('focusin', this.onHeadFocus, true);
       ctx.onReady(this.run);
     },
     update() {
@@ -46,9 +60,12 @@
     stop() {
       this.phone.removeEventListener('change', this.run);
       document.removeEventListener('focusout', this.onFocusOut, true);
+      document.removeEventListener('scroll', this.onScroll, { capture: true });
+      removeEventListener('hashchange', this.onRoute);
+      document.removeEventListener('focusin', this.onHeadFocus, true);
       this.unsub && this.unsub();
       this.removeFilters();
-      document.documentElement.classList.remove('tssp-tables', 'tssp-phonefit');
+      document.documentElement.classList.remove('tssp-tables', 'tssp-phonefit', 'tssp-autohead', 'tssp-headhidden');
       document.querySelectorAll('[data-tssp-pop]').forEach((el) => {
         el.removeAttribute('data-tssp-pop');
         el.removeAttribute('data-tssp-wide');
@@ -64,6 +81,42 @@
       if (s.compactTables) this.markWideValues();
       if (s.compactFilters && this.phone.matches) this.foldFilters();
       else this.removeFilters();
+      const head = document.getElementById('header-shellArea');
+      const auto = Boolean(s.autoHideHeader && this.phone.matches && head);
+      html.classList.toggle('tssp-autohead', auto);
+      if (!auto) html.classList.remove('tssp-headhidden');
+      else if (head.offsetHeight) html.style.setProperty('--tssp-head-h', head.offsetHeight + 'px');
+    },
+
+    /** Moves the top bar after enough scrolling in one direction. */
+    scrolled(target) {
+      const html = document.documentElement;
+      if (!html.classList.contains('tssp-autohead')) return;
+      const el = target === document ? document.scrollingElement : target;
+      // Only the page itself: ignore dropdown lists, wide tables and other small scrollers.
+      if (!el || !el.clientHeight || el.clientHeight < innerHeight * 0.5 || el.closest('#header-shellArea, #tssplus-root')) return;
+      const top = el.scrollTop;
+      const st = this.scrolls.get(el) || { last: top, run: 0 };
+      const delta = top - st.last;
+      st.last = top;
+      this.scrolls.set(el, st);
+      if (Date.now() < (this.headUntil || 0)) return;
+      if (top < HEAD_TOP) return this.showHead();
+      st.run = Math.sign(delta) === Math.sign(st.run) ? st.run + delta : delta;
+      if (st.run > HEAD_MOVE) this.setHead(true);
+      else if (st.run < -HEAD_MOVE) this.setHead(false);
+    },
+
+    showHead() {
+      this.setHead(false);
+    },
+
+    setHead(hidden) {
+      const html = document.documentElement;
+      if (html.classList.contains('tssp-headhidden') === hidden) return;
+      html.classList.toggle('tssp-headhidden', hidden);
+      this.headUntil = Date.now() + HEAD_SETTLE;
+      this.scrolls = new WeakMap();
     },
 
     markWideValues() {

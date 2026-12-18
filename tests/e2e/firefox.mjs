@@ -35,8 +35,9 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days
   '-keyout', path.join(tmp, 'key.pem'), '-out', path.join(tmp, 'cert.pem')], { stdio: 'ignore' });
 const mock = fs.readFileSync(path.join(here, 'mock-tss.html'));
 const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'));
+const mockShell = fs.readFileSync(path.join(here, 'mock-shell.html'));
 const server = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')), cert: fs.readFileSync(path.join(tmp, 'cert.pem')) },
-  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url.startsWith('/pages') ? mockPages : mock); });
+  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url.startsWith('/pages') ? mockPages : req.url.startsWith('/shell') ? mockShell : mock); });
 await new Promise((resolve, reject) => server.listen(443, '127.0.0.1', resolve).on('error', reject));
 
 // ---------- geckodriver / WebDriver helpers ----------
@@ -224,6 +225,20 @@ try {
   check('table details sit 3 to a line', pages.lines === 2 && pages.pop < 100, JSON.stringify(pages));
   check('unused filters fold behind "More filters"', pages.btn === 'More filters (10)', JSON.stringify(pages));
   check('header photo shrinks and the timetable fills the width', pages.photo === 64 && pages.cal === pages.vw, JSON.stringify(pages));
+  // The launchpad frame (see mock-shell.html)
+  await go('https://tss.ucsd.edu/shell#YStudent-Overview');
+  for (let i = 0; i < 25 && !(await exec(`return document.documentElement.classList.contains('tssp-autohead')`)); i++) await sleep(200);
+  await sleep(500);
+  const sh1 = await exec(`return { back: getComputedStyle(document.querySelector('#backBtn .sapUshellShellHeadItmCntnt'), '::before').color,
+    gap: Math.round(document.querySelector('#card0 .sapOvpBaseCard').getBoundingClientRect().top - document.getElementById('ovp-scroll').getBoundingClientRect().top) }`);
+  check('back button shows on the navy bar, no empty band above the cards', sh1.back === 'rgb(255, 255, 255)' && sh1.gap === 8, JSON.stringify(sh1));
+  for (const y of [40, 120, 200, 300]) { await exec(`document.getElementById('ovp-scroll').scrollTop = ${y}`); await sleep(150); }
+  await sleep(500);
+  const hidden = await exec(`return Math.round(document.getElementById('header-shellArea').getBoundingClientRect().bottom)`);
+  for (const y of [270, 230, 190]) { await exec(`document.getElementById('ovp-scroll').scrollTop = ${y}`); await sleep(150); }
+  await sleep(500);
+  const back = await exec(`return Math.round(document.getElementById('header-shellArea').getBoundingClientRect().bottom)`);
+  check('top bar slides away scrolling down and back scrolling up', hidden <= 0 && back === 52, JSON.stringify({ hidden, back }));
   await go('https://tss.ucsd.edu/fiori#Shell-home');
   await sleep(800);
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });

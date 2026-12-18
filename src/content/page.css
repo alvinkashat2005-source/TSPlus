@@ -39,6 +39,16 @@ html.tssp-triton .sapFShellBar .sapMBtnContent,
 html.tssp-triton .sapFShellBar .sapFShellBarSecondTitle {
   color: #ffffff !important;
 }
+/* TSS's header (#shell-header.sapUshellShellHeader) draws its icons in dark text
+   color, made for a light bar. On the navy bar they vanished (snapshot: back
+   button fg rgb(19, 30, 41) on rgb(24, 43, 73)). The avatar keeps its colors. */
+html.tssp-triton #shell-header :is(.sapUshellShellHeadItmCntnt, .sapUshellShellHeadAction, .sapUshellAppTitle, .sapUiIcon, .sapMBtnIcon),
+html.tssp-triton #shell-header :is(.sapUshellShellHeadItmCntnt, .sapUshellShellHeadAction, .sapUiIcon, .sapMBtnIcon)::before {
+  color: #ffffff !important;
+}
+html.tssp-triton #shell-header .sapUshellShellHeadItm:is(:hover, :focus-visible) {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
 html.tssp-triton:not(.tssp-dark) .sapMBtnEmphasized > .sapMBtnInner {
   background: #00629b !important;
   border-color: #00629b !important;
@@ -74,6 +84,10 @@ html.tssp-picking * {
    card so they stack in normal flow: hidden cards leave no hole and cards
    shrink to fit their new content. */
 @media (max-width: 640px) {
+  /* home.js measures the empty space above the first card and pulls the cards up. */
+  html.tssp-ovpflow .sapUshellEasyScanLayout {
+    margin-top: calc(-1 * var(--tssp-ovp-pull, 0px)) !important;
+  }
   html.tssp-ovpflow .sapUshellEasyScanLayout,
   html.tssp-ovpflow .sapUshellEasyScanLayoutInner {
     height: auto !important;
@@ -247,4 +261,15 @@ html.tssp-dark [data-tssp-section] img,
 html.tssp-dark .sapOvpBaseCard img.sapMSLIImg,
 html.tssp-dark [data-tssp-tile-icon] {
   filter: brightness(0.8) saturate(0.9);
+}
+
+/* Phones: the top bar slides away while scrolling down and comes back when
+   scrolling up (phone.js). The content below grows into the space. */
+@media (max-width: 640px) {
+  html.tssp-autohead #header-shellArea {
+    transition: margin-top 0.2s ease;
+  }
+  html.tssp-autohead.tssp-headhidden #header-shellArea {
+    margin-top: calc(-1 * var(--tssp-head-h, 52px)) !important;
+  }
 }

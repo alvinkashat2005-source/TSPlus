@@ -11,7 +11,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const extPath = path.resolve(here, '../..');
 const mock = fs.readFileSync(path.join(here, 'mock-tss.html'), 'utf8');
 const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'), 'utf8');
-const serve = (route) => route.fulfill({ status: 200, contentType: 'text/html', body: route.request().url().includes('/pages') ? mockPages : mock });
+const mockShell = fs.readFileSync(path.join(here, 'mock-shell.html'), 'utf8');
+const serve = (route) => {
+  const url = route.request().url();
+  return route.fulfill({ status: 200, contentType: 'text/html', body: url.includes('/pages') ? mockPages : url.includes('/shell') ? mockShell : mock });
+};
 const shots = process.argv[2];
 const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-'));
 
@@ -476,6 +480,45 @@ await ctx.close();
   const off = await pg.evaluate(() => ({ pop: Math.round(document.querySelectorAll('.sapMListTblSubRow')[1].getBoundingClientRect().height), btn: !!document.querySelector('.tssp-filter-toggle'), hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length }));
   check('phone: turning the settings off restores TSS\'s layout', off.pop > 200 && !off.btn && off.hidden === 0, JSON.stringify(off));
   await pg.close();
+
+  // The launchpad frame, shaped like the real one (see mock-shell.html)
+  const sp = await phone.newPage();
+  await sp.goto('https://tss.ucsd.edu/shell#YStudent-Overview');
+  await sp.waitForFunction(() => document.documentElement.classList.contains('tssp-ovpflow') && document.documentElement.classList.contains('tssp-autohead'), null, { timeout: 8000 }).catch(() => {});
+  await sp.waitForTimeout(500);
+  const hd = await sp.evaluate(() => ({
+    back: getComputedStyle(document.querySelector('#backBtn .sapUshellShellHeadItmCntnt'), '::before').color,
+    more: getComputedStyle(document.querySelector('#endItemsOverflowBtn .sapUshellShellHeadItmCntnt'), '::before').color,
+    menu: getComputedStyle(document.querySelector('.sapUshellAppTitleMenuIcon'), '::before').color,
+    avatar: getComputedStyle(document.querySelector('.sapFAvatarInitialsHolder')).color,
+    gap: Math.round(document.querySelector('#card0 .sapOvpBaseCard').getBoundingClientRect().top - document.getElementById('ovp-scroll').getBoundingClientRect().top)
+  }));
+  const white = 'rgb(255, 255, 255)';
+  check('phone: back, menu and "more" buttons show white on the navy bar', hd.back === white && hd.more === white && hd.menu === white, JSON.stringify(hd));
+  check('phone: the avatar keeps its own colors', hd.avatar === 'rgb(0, 87, 210)', hd.avatar);
+  check('phone: no empty band above the first home card (was 36px)', hd.gap === 8, JSON.stringify(hd));
+  const head = () => sp.evaluate(() => ({
+    bottom: Math.round(document.getElementById('header-shellArea').getBoundingClientRect().bottom),
+    page: Math.round(document.getElementById('ovp-scroll').getBoundingClientRect().height),
+    vh: innerHeight
+  }));
+  const scrollTo = async (y) => { await sp.evaluate((v) => { document.getElementById('ovp-scroll').scrollTop = v; }, y); await sp.waitForTimeout(120); };
+  const h0 = await head();
+  for (const y of [40, 120, 200, 300]) await scrollTo(y);
+  await sp.waitForTimeout(500);
+  const h1 = await head();
+  check('phone: the top bar slides away while scrolling down', h1.bottom <= 0 && h1.page === h1.vh, JSON.stringify({ h0, h1 }));
+  for (const y of [280, 250, 220]) await scrollTo(y);
+  await sp.waitForTimeout(500);
+  const h2 = await head();
+  check('phone: scrolling up brings it back', h2.bottom === h0.bottom && h2.page === h0.page, JSON.stringify({ h0, h2 }));
+  for (const y of [300, 400, 500, 600]) await scrollTo(y);
+  await sp.waitForTimeout(500);
+  await sp.evaluate(() => { location.hash = '#YStudent-myHolds'; });
+  await sp.waitForTimeout(500);
+  check('phone: opening another page brings the top bar back', (await head()).bottom === h0.bottom);
+  if (shots) await sp.screenshot({ path: path.join(shots, 'phone-shell.png') });
+  await sp.close();
 
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);

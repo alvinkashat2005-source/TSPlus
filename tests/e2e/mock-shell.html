@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!--
+  The TSS launchpad frame on a phone, shaped like a TS+ snapshot of the real
+  home page: a fixed-size shell (#shellLayout) whose header (#header-shellArea,
+  52px) sits above a flex column, and an Overview Page that scrolls inside
+  .sapFDynamicPageContentWrapper. The header icons use the dark text color the
+  real ones have (rgb(19, 30, 41)), drawn by ::before like UI5 icon fonts.
+  The paddings leave an empty band above the first card, as on the real page.
+  Card names are stand-ins.
+-->
+<html>
+<head>
+  <title>Home</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; font-family: Arial, sans-serif; }
+    #shellLayout { position: absolute; inset: 0; display: flex; }
+    .sapUshellFlexRow { display: flex; flex-direction: row; }
+    .sapUshellFlexColumn { display: flex; flex-direction: column; }
+    .sapUshellFlexGrowShrink { flex: 1 1 auto; min-width: 0; min-height: 0; }
+    #header-shellArea { height: 52px; flex: none; }
+    #shell-header { height: 52px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; background: #fff; padding: 0 8px; }
+    .sapUshellShellHeadBegin, .sapUshellShellHeadEnd { display: flex; align-items: center; gap: 4px; }
+    .sapUshellShellHeadItm { display: inline-flex; width: 44px; height: 41px; align-items: center; justify-content: center; }
+    .sapUshellShellHeadItmCntnt, .sapUshellAppTitleMenuIcon { color: rgb(19, 30, 41); font-size: 20px; }
+    .sapUshellShellHeadItmCntnt::before, .sapUshellAppTitleMenuIcon::before { content: attr(data-icon); color: rgb(19, 30, 41); }
+    #shell-header-icon { width: 85px; height: 32px; background: #fff; }
+    .sapFAvatar { width: 32px; height: 32px; border-radius: 50%; background: rgb(209, 239, 255); color: rgb(0, 87, 210); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+    #canvas, .fill { height: 100%; }
+    .sapFDynamicPage { height: 100%; display: flex; flex-direction: column; }
+    .sapFDynamicPageContentWrapper { flex: 1; overflow: auto; background: #f5f6f7; }
+    .sapFDynamicPageContent { padding: 16px 0; }
+    .sapUshellEasyScanLayout { padding-top: 12px; }
+    .easyScanLayoutItemWrapper { box-sizing: border-box; padding: 8px; }
+    .sapOvpBaseCard { background: #fff; border-radius: 12px; box-shadow: 0 0 2px rgba(0,0,0,.2); }
+    .sapOvpCardTitle { display: block; font-size: 16px; padding: 16px; }
+    .row { height: 60px; border-top: 1px solid #eee; padding: 0 16px; line-height: 60px; }
+  </style>
+</head>
+<body class="sapUiBody sapUShellFullHeight sapUiSizeCompact">
+  <div id="shellLayout" class="sapUshellFlexRow">
+    <div id="sapUshellPopupWithinArea" class="sapUshellFlexGrowShrink sapUshellFlexRow">
+      <div class="sapUshellFlexGrowShrink sapUshellFlexColumn" id="shell-column">
+        <div id="header-shellArea">
+          <header id="shell-header" class="sapUshellShellHeader sapContrastPlus">
+            <div id="shell-header-hdr-begin" class="sapUshellShellHeadBegin">
+              <a id="backBtn" class="sapUshellShellHeadItm" role="button" tabindex="0" onclick="window.__back = true"><span class="sapUshellShellHeadItmCntnt" data-icon="‹"></span></a>
+              <a id="shell-header-logo" class="sapUshellShellIco" role="button"><img id="shell-header-icon" alt="UC San Diego" src="https://tss.ucsd.edu/ucsd-logo.png"></a>
+              <div id="shellAppTitle" class="sapUshellHeadTitle"><div class="sapUshellAppTitle" role="button"><span class="sapUshellShellHeadAction"><span class="sapUiIcon sapUshellAppTitleMenuIcon" data-icon="⌄"></span></span></div></div>
+            </div>
+            <div id="shell-header-hdr-end" class="sapUshellShellHeadEnd">
+              <a id="endItemsOverflowBtn" class="sapUshellShellHeadItm" role="button"><span class="sapUshellShellHeadItmCntnt" data-icon="⋯"></span></a>
+              <span id="userActionsMenuHeaderButton" class="sapFAvatar sapFAvatarInitials" role="button"><span class="sapFAvatarInitialsHolder">AB</span></span>
+            </div>
+          </header>
+        </div>
+        <div class="sapUshellFlexGrowShrink sapUshellFlexRow">
+          <div class="sapUshellFlexGrowShrink sapUshellFlexColumn">
+            <div id="canvas" class="sapUshellShell">
+              <main id="viewPortContainer" class="fill" style="height: 100%">
+                <article class="sapFDynamicPage ovpApplication sapFDynamicPageWithScroll">
+                  <div class="sapFDynamicPageContentWrapper sapUiScrollDelegate" id="ovp-scroll">
+                    <div class="sapFDynamicPageContent">
+                      <div class="sapUshellEasyScanLayout sapOvpDashboard" role="region">
+                        <div class="sapUshellEasyScanLayoutInner" role="list" id="inner"></div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </main>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const inner = document.getElementById('inner');
+    ['Campus Apps', 'More Places', 'Course List', 'Contact Card', 'Coming Up'].forEach((name, i) => {
+      inner.insertAdjacentHTML('beforeend',
+        '<div class="easyScanLayoutItemWrapper" role="listitem" id="card' + i + '"><div class="sapOvpBaseCard">' +
+        '<div class="ovpHeaderContainer"><span class="sapOvpCardTitle">' + name + '</span></div>' +
+        '<div class="row">Row one</div><div class="row">Row two</div><div class="row">Row three</div><div class="row">Row four</div></div></div>');
+    });
+  </script>
+</body>
+</html>
