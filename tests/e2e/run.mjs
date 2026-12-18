@@ -517,6 +517,38 @@ await ctx.close();
   await sp.evaluate(() => { location.hash = '#YStudent-myHolds'; });
   await sp.waitForTimeout(500);
   check('phone: opening another page brings the top bar back', (await head()).bottom === h0.bottom);
+  // Upcoming Classes card: 12-hour times and the calendar
+  await sp.evaluate(() => { location.hash = '#YStudent-Overview'; document.getElementById('ovp-scroll').scrollTop = 0; });
+  await sp.waitForTimeout(400);
+  const tm = await sp.evaluate(() => ({ t1: document.getElementById('time1').textContent, t2: document.getElementById('time2').textContent,
+    d2: document.getElementById('dur2').textContent, input: document.getElementById('time-input').value, score: document.getElementById('score').textContent }));
+  check('phone: class times show in 12-hour time', tm.t1 === '11:00 AM - 12:20 PM (1h 20m)' && tm.t2 === '7:00 PM - 7:50 PM' && tm.d2 === '(50m)', JSON.stringify(tm));
+  check('phone: form fields and lone numbers are left alone', tm.input === '08:00 - 09:00' && tm.score === '10:30', JSON.stringify(tm));
+  await sp.evaluate(() => { document.getElementById('time1').textContent = '14:00 - 15:00 (01:00hr)'; });
+  await sp.waitForTimeout(500);
+  check('phone: a time TSS redraws is converted again', (await sp.evaluate(() => document.getElementById('time1').textContent)) === '2:00 PM - 3:00 PM (1h)');
+  const cl = await sp.evaluate(() => {
+    const card = document.querySelector('#cardcal .sapOvpBaseCard').getBoundingClientRect();
+    const cal = document.getElementById('cal').getBoundingClientRect();
+    const day = document.getElementById('cal-d7');
+    const wk = document.querySelector('#cal .sapUiCalItemWeekEnd');
+    const dot = document.querySelector('#cal-d7 .sapUiCalSpecialDate').getBoundingClientRect();
+    const rowTops = new Set([...document.querySelectorAll('#cal [role=row]:nth-child(2) .sapUiCalItem')].map((d) => Math.round(d.getBoundingClientRect().top)));
+    const legendTops = new Set([...document.querySelectorAll('#legend .sapUiUnifiedLegendItem')].map((d) => Math.round(d.getBoundingClientRect().top)));
+    return { card: Math.round(card.width), cal: Math.round(cal.width), weekend: getComputedStyle(wk).backgroundColor, dotW: Math.round(dot.width), dotH: Math.round(dot.height),
+      sel: getComputedStyle(document.querySelector('#cal-d5 .sapUiCalItemText')).backgroundColor, rows: rowTops.size, legendLines: legendTops.size, day: Math.round(day.getBoundingClientRect().width) };
+  });
+  check('phone: the calendar fills its card', cl.cal >= cl.card - 40 && cl.rows === 1, JSON.stringify(cl));
+  check('phone: class days are dots, weekends have no grey box', cl.dotW === 6 && cl.dotH === 6 && cl.weekend === 'rgba(0, 0, 0, 0)', JSON.stringify(cl));
+  check('phone: the selected day is a navy circle and the legend is compact', cl.sel === 'rgb(24, 43, 73)' && cl.legendLines <= 2, JSON.stringify(cl));
+  if (shots) await sp.locator('#cardcal').screenshot({ path: path.join(shots, 'phone-calendar.png') });
+  await phone.serviceWorkers()[0].evaluate(async () => {
+    const cur = (await chrome.storage.sync.get('settings')).settings || {};
+    await chrome.storage.sync.set({ settings: Object.assign(cur, { clock12: false, cleanCalendar: false }) });
+  });
+  await sp.waitForTimeout(500);
+  const offc = await sp.evaluate(() => ({ t: document.getElementById('time1').textContent, cal: Math.round(document.getElementById('cal').getBoundingClientRect().width) }));
+  check('phone: turning them off brings back TSS\'s times and calendar', offc.t === '14:00 - 15:00 (01:00hr)' && offc.cal === 272, JSON.stringify(offc));
   if (shots) await sp.screenshot({ path: path.join(shots, 'phone-shell.png') });
   await sp.close();
 

@@ -239,6 +239,10 @@ try {
   await sleep(500);
   const back = await exec(`return Math.round(document.getElementById('header-shellArea').getBoundingClientRect().bottom)`);
   check('top bar slides away scrolling down and back scrolling up', hidden <= 0 && back === 52, JSON.stringify({ hidden, back }));
+  const cal = await exec(`return { t1: document.getElementById('time1').textContent, input: document.getElementById('time-input').value,
+    cal: Math.round(document.getElementById('cal').getBoundingClientRect().width), card: Math.round(document.querySelector('#cardcal .sapOvpBaseCard').getBoundingClientRect().width),
+    dot: Math.round(document.querySelector('#cal-d7 .sapUiCalSpecialDate').getBoundingClientRect().width), weekend: getComputedStyle(document.querySelector('#cal .sapUiCalItemWeekEnd')).backgroundColor }`);
+  check('12-hour class times and a calendar that fills the card', cal.t1 === '11:00 AM - 12:20 PM (1h 20m)' && cal.input === '08:00 - 09:00' && cal.cal >= Math.min(cal.card - 40, 420) && cal.dot === 6 && cal.weekend === 'rgba(0, 0, 0, 0)', JSON.stringify(cal));
   await go('https://tss.ucsd.edu/fiori#Shell-home');
   await sleep(800);
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });

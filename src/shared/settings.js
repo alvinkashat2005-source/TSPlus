@@ -14,6 +14,8 @@
     compactTables: true, // phones: the stacked extra columns under table rows become a tight grid
     compactFilters: true, // phones: unused filter fields fold away behind "More filters"
     phoneFit: true, // phones: smaller header photos, full-width timetable
+    clock12: true, // 12-hour times instead of TSS's 24-hour class times
+    cleanCalendar: true, // home page calendar: fills the card, dots for class days
     autoHideHeader: true, // phones: the top bar slides away while scrolling down
     tidyEmpty: true, // drop big illustrations from empty widgets
     textScale: 100, // percent

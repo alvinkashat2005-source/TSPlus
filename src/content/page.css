@@ -273,3 +273,160 @@ html.tssp-dark [data-tssp-tile-icon] {
     margin-top: calc(-1 * var(--tssp-head-h, 52px)) !important;
   }
 }
+
+/* ---------- Cleaner calendar in home page cards (calendar.js) ----------
+   Structure from a snapshot of the real "Upcoming Classes" card: a
+   sap.ui.unified Calendar (.sapUiCal, 272px wide) in the left column of
+   .columns, day cells .sapUiCalItem (37x32) floated in [role=row] rows, class
+   days marked by .sapUiCalSpecialDate (a 5px bar), weekends filled grey, and
+   a two-column .sapUiUnifiedLegend below. */
+html.tssp-cal .sapOvpBaseCard .columns:has(.sapUiCal) {
+  flex-wrap: wrap !important;
+}
+html.tssp-cal .sapOvpBaseCard .columns:has(.sapUiCal) > .sapMFlexItem:has(.sapUiCal) {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapMFlexItem:has(> .sapUiCal),
+html.tssp-cal .sapOvpBaseCard .sapMFlexItem:has(> .sapUiUnifiedLegend) {
+  width: auto !important;
+  max-width: none !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCal {
+  width: 100% !important;
+  max-width: 420px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  background: transparent !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCal :is(.sapUiCalHead, .sapUiCalContent, .sapUiCalMonthView) {
+  width: auto !important;
+  background: transparent !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalNoWeekNum [role=row] {
+  display: flex !important;
+  width: 100% !important;
+  height: auto !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalNoWeekNum :is(.sapUiCalItem, .sapUiCalWH) {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  float: none !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalWH {
+  font-size: 0.75rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem {
+  position: relative !important;
+  height: 40px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem::before,
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem::after {
+  display: none !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItemText {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  height: 32px !important;
+  margin: 1px auto 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 0.875rem !important;
+  line-height: 1 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItemWeekEnd:not(.sapUiCalItemSel) .sapUiCalItemText {
+  color: #6a7d90 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItemOtherMonth .sapUiCalItemText {
+  opacity: 0.4;
+}
+/* Class days, holidays and other marked days: a dot under the date. */
+html.tssp-cal .sapOvpBaseCard .sapUiCalSpecialDate {
+  position: absolute !important;
+  top: auto !important;
+  bottom: 2px !important;
+  left: 50% !important;
+  right: auto !important;
+  width: 6px !important;
+  height: 6px !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  transform: translateX(-50%) !important;
+}
+/* Today: gold ring. Selected day: navy circle. */
+html.tssp-cal .sapOvpBaseCard .sapUiCalItemNow .sapUiCalItemText {
+  box-shadow: inset 0 0 0 2px #ffcd00 !important;
+  font-weight: 700 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItemSel .sapUiCalItemText {
+  background: #182b49 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem:focus-visible .sapUiCalItemText {
+  outline: 2px solid #00629b !important;
+  outline-offset: 1px;
+}
+html.tssp-cal.tssp-dark .sapOvpBaseCard .sapUiCalItemSel .sapUiCalItemText {
+  background: #8fc5ff !important;
+  color: #0b1a2e !important;
+}
+html.tssp-cal.tssp-dark .sapOvpBaseCard .sapUiCalItemWeekEnd:not(.sapUiCalItemSel) .sapUiCalItemText {
+  color: #9aa9b8 !important;
+}
+/* Legend: one wrapping line of small dots instead of two columns of squares. */
+html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegend {
+  width: auto !important;
+  background: transparent !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendItems {
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  width: auto !important;
+  columns: auto !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendItem {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  width: auto !important;
+  float: none !important;
+  margin: 0 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendSquare {
+  width: 8px !important;
+  height: 8px !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  overflow: hidden;
+  background: transparent !important;
+  margin: 0 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendSquareColor {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
+  width: auto !important;
+  font-size: 0.75rem !important;
+  line-height: 1.2 !important;
+  overflow: visible !important;
+  margin: 0 !important;
+}

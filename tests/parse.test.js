@@ -146,3 +146,17 @@ test('planCapture', () => {
   assert.deepEqual(P.planCapture(full, '#C', 100, { maxTotal: 2 }), { action: 'full' });
   assert.deepEqual(P.planCapture(full, '#B', 105, { maxTotal: 2 }), { action: 'replace', id: '2' });
 });
+
+test('to12h', () => {
+  assert.equal(P.to12h('11:00 - 12:20 (01:20hr)'), '11:00 AM - 12:20 PM (1h 20m)');
+  assert.equal(P.to12h('19:00 - 19:50 (00:50hr)'), '7:00 PM - 7:50 PM (50m)');
+  assert.equal(P.to12h('17:00 - 19:50 (02:50hr)'), '5:00 PM - 7:50 PM (2h 50m)');
+  assert.equal(P.to12h('00:30 - 02:00'), '12:30 AM - 2:00 AM');
+  assert.equal(P.to12h(' 08:00 - 09:00 '), ' 8:00 AM - 9:00 AM ');
+  assert.equal(P.to12h('(03:00hr)'), '(3h)');
+  assert.equal(P.to12h('12:00 - 13:00(01:00hr)'), '12:00 PM - 1:00 PM (1h)');
+  assert.equal(P.to12h('10:30'), null);
+  assert.equal(P.to12h('11:00 AM - 12:20 PM'), null);
+  assert.equal(P.to12h('Room 11:00'), null);
+  assert.equal(P.to12h('25:00 - 26:00'), null);
+});

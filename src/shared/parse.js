@@ -405,7 +405,40 @@
     return { action: 'add' };
   }
 
+  /*
+   * 12-hour clock for TSS's 24-hour times. Only whole texts that are a time,
+   * a time range or a range with a duration are changed, e.g. the home page's
+   * "11:00 - 12:20 (01:20hr)" becomes "11:00 AM - 12:20 PM (1h 20m)".
+   * Returns null when the text is not one of those.
+   */
+  const CLOCK = String.raw`([01]?\d|2[0-3]):([0-5]\d)`;
+  const CLOCK_RE = new RegExp(String.raw`^(\s*)${CLOCK}(?:\s*-\s*${CLOCK})?(?:(\s*)\((\d{1,2}):([0-5]\d)\s*hrs?\))?(\s*)$`, 'i');
+  const DURATION_RE = /^(\s*)\((\d{1,2}):([0-5]\d)\s*hrs?\)(\s*)$/i;
+  function clock12(h, m) {
+    const hour = Number(h);
+    return `${hour % 12 || 12}:${m} ${hour < 12 ? 'AM' : 'PM'}`;
+  }
+  function shortDuration(h, m) {
+    const hours = Number(h);
+    const mins = Number(m);
+    return [hours ? hours + 'h' : '', mins || !hours ? mins + 'm' : ''].filter(Boolean).join(' ');
+  }
+  function to12h(text) {
+    const d = DURATION_RE.exec(text);
+    if (d) return `${d[1]}(${shortDuration(d[2], d[3])})${d[4]}`;
+    const c = CLOCK_RE.exec(text);
+    if (!c) return null;
+    const [, lead, h1, m1, h2, m2, gap, dh, dm, tail] = c;
+    // A lone "10:30" could be a score or a count; only convert it with a duration.
+    if (h2 === undefined && dh === undefined) return null;
+    let out = lead + clock12(h1, m1);
+    if (h2 !== undefined) out += ' - ' + clock12(h2, m2);
+    if (dh !== undefined) out += (gap || ' ') + `(${shortDuration(dh, dm)})`;
+    return out + tail;
+  }
+
   const api = {
+    to12h,
     routeKey, planCapture,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
     formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,

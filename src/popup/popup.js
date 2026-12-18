@@ -20,6 +20,8 @@ const GROUPS = [
       { key: 'compactFilters', label: 'Fewer filters on phones', help: 'Search, required and filled-in filters stay; the rest fold behind "More filters".' },
       { key: 'phoneFit', label: 'Fit pages to phone screens', help: 'Smaller profile photos in page headers and a full-width timetable.' },
       { key: 'autoHideHeader', label: 'Hide the top bar while scrolling', help: 'On phones, the TSS header slides away as you scroll down and comes back when you scroll up.' },
+      { key: 'clock12', label: '12-hour times', help: 'Shows class times like 7:00 PM instead of 19:00.' },
+      { key: 'cleanCalendar', label: 'Cleaner calendar', help: 'The home page calendar fills its card, with dots for class days and no grey weekend boxes.' },
       { key: 'textScale', label: 'Text size', type: 'select', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
       { key: 'focusRings', label: 'Clear keyboard focus', help: 'Bright outline on the focused element.' }
     ]

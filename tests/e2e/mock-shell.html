@@ -35,6 +35,30 @@
     .sapOvpBaseCard { background: #fff; border-radius: 12px; box-shadow: 0 0 2px rgba(0,0,0,.2); }
     .sapOvpCardTitle { display: block; font-size: 16px; padding: 16px; }
     .row { height: 60px; border-top: 1px solid #eee; padding: 0 16px; line-height: 60px; }
+    /* sap.ui.unified Calendar as the real card draws it (sizes from the snapshot) */
+    .columns { display: flex; flex-wrap: wrap; }
+    .colL { width: 304px; padding: 8px; box-sizing: border-box; } .colL > .sapMFlexItem { width: 288px; padding: 8px; box-sizing: border-box; }
+    .colR { width: 155px; padding: 8px; }
+    .sapUiCal { width: 272px; background: #fff; }
+    .sapUiCalHead { position: relative; height: 36px; text-align: center; }
+    .sapUiCalHeadPrev { position: absolute; left: 0; } .sapUiCalHeadNext { position: absolute; right: 0; }
+    .sapUiCalMonthView { padding: 4px; }
+    .sapUiCalMonthView [role=row] { height: 0; }
+    .sapUiCalWH, .sapUiCalItem { float: left; width: 14.285%; height: 32px; box-sizing: border-box; text-align: center; }
+    .sapUiCalItem { position: relative; background: #fff; border: 1px solid transparent; }
+    .sapUiCalItemWeekEnd { background: rgb(235, 235, 235); }
+    .sapUiCalItemNow { border-color: #0064d9; }
+    .sapUiCalItemSel { background: #d1efff; }
+    .sapUiCalItemText { display: inline-block; width: 35px; height: 30px; line-height: 30px; }
+    .sapUiCalSpecialDate { position: absolute; bottom: 0; left: 1px; width: 35px; height: 5px; }
+    .sapUiCalItemType01 .sapUiCalSpecialDate { background: rgb(213, 130, 21); }
+    .sapUiCalItemType03 .sapUiCalSpecialDate { background: rgb(17, 147, 162); }
+    .sapUiCalContent::after { content: ""; display: block; clear: both; }
+    .sapUiUnifiedLegendItems { width: 256px; }
+    .sapUiUnifiedLegendItem { float: left; width: 124px; height: 20px; display: flex; align-items: center; }
+    .sapUiUnifiedLegendSquare { width: 16px; height: 16px; border: 1px solid #ccc; box-sizing: border-box; }
+    .sapUiUnifiedLegendSquareColor { width: 14px; height: 14px; }
+    .sapUiUnifiedLegendItems::after { content: ""; display: block; clear: both; }
   </style>
 </head>
 <body class="sapUiBody sapUShellFullHeight sapUiSizeCompact">
@@ -82,6 +106,40 @@
         '<div class="ovpHeaderContainer"><span class="sapOvpCardTitle">' + name + '</span></div>' +
         '<div class="row">Row one</div><div class="row">Row two</div><div class="row">Row three</div><div class="row">Row four</div></div></div>');
     });
+    // The "Upcoming Classes" card: calendar, legend, and the day's classes.
+    let cells = '';
+    for (let w = 0; w < 5; w++) {
+      cells += '<div role="row">';
+      for (let d = 1; d <= 7; d++) {
+        const day = w * 7 + d - 3;
+        const other = day < 1 || day > 31;
+        const cls = ['sapUiCalItem', 'sapUiCalWDay' + (d % 7)];
+        if (d >= 6) cls.push('sapUiCalItemWeekEnd');
+        if (other) cls.push('sapUiCalItemOtherMonth');
+        const type = !other && d <= 5 && day % 3 !== 0 ? (day === 18 ? 'Type03' : 'Type01') : '';
+        if (type) cls.push('sapUiCalItem' + type);
+        if (day === 5) cls.push('sapUiCalItemNow', 'sapUiCalItemSel');
+        cells += '<div class="' + cls.join(' ') + '" role="gridcell" id="cal-d' + (other ? 'x' + w + d : day) + '">' +
+          (type ? '<div class="sapUiCalSpecialDate"></div>' : '') + '<span class="sapUiCalItemText">' + ((day + 30) % 31 + 1) + '</span></div>';
+      }
+      cells += '</div>';
+    }
+    const legend = [['Class', 'rgb(213, 130, 21)'], ['Holiday', 'rgb(17, 147, 162)'], ['University Closed', 'rgb(139, 150, 104)'], ['Multiple Events', 'rgb(238, 130, 238)'], ['Canceled', 'rgb(189, 0, 0)']]
+      .map(([n, c]) => '<div class="sapUiUnifiedLegendItem" role="listitem"><div class="sapUiUnifiedLegendSquare"><div class="sapUiUnifiedLegendSquareColor" style="background:' + c + '"></div></div><div class="sapUiUnifiedLegendDescription">' + n + '</div></div>').join('');
+    inner.insertAdjacentHTML('beforeend',
+      '<div class="easyScanLayoutItemWrapper" role="listitem" id="cardcal"><div class="sapOvpBaseCard">' +
+      '<div class="ovpHeaderContainer"><span class="sapOvpCardTitle">Upcoming Classes</span></div>' +
+      '<div class="sapOvpCardContentContainer"><div class="sapUiVlt"><div class="sapUiVltCell"><div class="sapMFlexBox sapMHBox columns" id="cal-columns">' +
+      '<div class="sapMFlexBox sapMVBox sapMFlexItem colL"><div class="sapMFlexItem"><div class="sapUiCal" id="cal">' +
+      '<div class="sapUiCalHead"><button class="sapUiCalHeadPrev">&lsaquo;</button><button class="sapUiCalHeadB">January</button> <button class="sapUiCalHeadB">2027</button><button class="sapUiCalHeadNext">&rsaquo;</button></div>' +
+      '<div class="sapUiCalContent"><div class="sapUiCalMonthView sapUiCalNoWeekNum" role="grid"><div role="row">' +
+      ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => '<div class="sapUiCalWH" role="columnheader">' + d + '</div>').join('') + '</div>' + cells +
+      '</div></div></div></div><div class="sapMFlexItem"><div class="sapUiUnifiedLegend" role="list" id="legend"><div class="sapUiUnifiedLegendItems">' + legend + '</div></div></div></div>' +
+      '<div class="sapMFlexBox sapMVBox sapMFlexItem colR"><ul class="sapMListUl">' +
+      '<li class="sapMLIB"><div class="sapMText" id="time1">11:00 - 12:20 (01:20hr)</div><div class="sapMText">Seminar - ABC-123-SE (002-000)</div></li>' +
+      '<li class="sapMLIB"><span class="sapMLabel" id="time2">19:00 - 19:50</span> <span class="sapMLabel" id="dur2">(00:50hr)</span><div class="sapMText">Lecture - XYZ-080-LE (001-000)</div></li>' +
+      '<li class="sapMLIB"><input id="time-input" value="08:00 - 09:00"><span id="score">10:30</span></li>' +
+      '</ul></div></div></div></div></div></div></div>');
   </script>
 </body>
 </html>
