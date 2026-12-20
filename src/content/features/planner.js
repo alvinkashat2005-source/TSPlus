@@ -185,7 +185,9 @@
       }
       const mine = readMyCourses(document);
       if (mine.length && JSON.stringify((data.enrolled || {}).list) !== JSON.stringify(mine)) data.enrolled = { list: mine, at: Date.now() };
-      if (JSON.stringify(data) === before) return;
+      // A reading that found the same classes changes only the time stamp: nothing to save or redraw.
+      const same = (d) => JSON.stringify({ ...d, synced: d.synced && { ...d.synced, at: 0 } });
+      if (same(data) === same(JSON.parse(before))) return;
       await this.ctx.store.set(KEY, data);
       this.use(data);
       if (this.panel) this.panel.rerender();
@@ -299,20 +301,55 @@
       return [...document.querySelectorAll('.sapMSinglePC')].find((el) => !el.closest('#tssplus-root, #tssp-planner')) || null;
     },
 
-    /** Keeps the planner just above TSS's calendar on My Timetable (UI5 may redraw the page). */
+    /**
+     * Where the planner goes on My Timetable: in front of everything TSS has in the
+     * page's content. TSS keeps its calendar in a screen-tall box with its own scroll
+     * bar; inside it the planner scrolled in a box within the scrolling page, and the
+     * two fought (the page would jump back up). Out here the page has one scroll.
+     */
+    spot(spc) {
+      const content = spc.closest('.sapFDynamicPageContent');
+      if (!content) return spc;
+      let el = spc;
+      while (el.parentElement !== content) el = el.parentElement;
+      return el;
+    },
+
+    /** Keeps the planner at the top of My Timetable (UI5 may redraw the page). */
     mount() {
       const spc = this.timetable();
       if (!spc) return this.unmount();
       if (!this.host) this.build();
-      if (this.host.nextElementSibling !== spc) spc.parentNode.insertBefore(this.host, spc);
+      const spot = this.spot(spc);
+      if (this.host.nextElementSibling !== spot) {
+        const keep = this.scrollState();
+        spot.parentNode.insertBefore(this.host, spot);
+        this.restoreScroll(keep);
+      }
       this.host.classList.toggle('dark', this.ctx.isDark());
       for (const b of this.tabsEl.children) {
         const on = b.dataset.tab === this.tab;
         b.classList.toggle('on', on);
         b.setAttribute('aria-selected', String(on));
       }
-      if (this.tab === 'planner') this.ctx.hideEl(spc, HIDE);
-      else if (spc.getAttribute('data-tssp-hide') === HIDE) this.ctx.unhideEl(spc);
+      for (const el of document.querySelectorAll(`[data-tssp-hide="${HIDE}"]`)) if (el !== spot) this.ctx.unhideEl(el);
+      if (this.tab === 'planner') this.ctx.hideEl(spot, HIDE);
+      else if (spot.getAttribute('data-tssp-hide') === HIDE) this.ctx.unhideEl(spot);
+    },
+
+    /** The box the planner scrolls in, and how far down it is. */
+    scrollState() {
+      let el = this.host && this.host.parentElement;
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (el.scrollTop > 0 || /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return { el, top: el.scrollTop };
+        el = el.parentElement;
+      }
+      const page = document.scrollingElement;
+      return page ? { el: page, top: page.scrollTop } : null;
+    },
+
+    restoreScroll(keep) {
+      if (keep && keep.top && keep.el.isConnected && Math.abs(keep.el.scrollTop - keep.top) > 1) keep.el.scrollTop = keep.top;
     },
 
     build() {
@@ -341,8 +378,15 @@
       if (!this.panel || !this.courses) return;
       const body = this.panel.body;
       this.wasNarrow = this.ctx.isNarrow();
+      // Redrawing empties the planner for a moment; hold its height so the page does not scroll back up.
+      const keep = this.host && this.host.isConnected ? this.scrollState() : null;
+      if (keep) body.style.minHeight = body.offsetHeight + 'px';
       body.replaceChildren();
       if (this.tab === 'planner') this.render(body);
+      if (keep) {
+        body.style.minHeight = '';
+        this.restoreScroll(keep);
+      }
     },
 
     setTab(tab) {

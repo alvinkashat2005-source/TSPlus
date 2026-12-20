@@ -296,6 +296,43 @@ check('"Timetable" shows TSS\'s calendar and puts the planner away', tt.tssShown
 check('the choice is remembered', (await sw.evaluate(async () => (await chrome.storage.local.get('plannerTab')).plannerTab)) === 'timetable');
 await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Class planner').click()`);
 await page.waitForTimeout(200);
+
+// Real TSS keeps the calendar in a screen-tall box with its own scroll bar, inside the scrolling page.
+// The planner goes in front of that box, so the page has one scroll and does not jump back up.
+const nested = await page.evaluate(async () => {
+  const tt = document.getElementById('timetable');
+  const mark = document.createComment('timetable');
+  tt.before(mark);
+  const art = document.createElement('article');
+  art.className = 'sapFDynamicPage';
+  art.innerHTML = '<div class="sapFDynamicPageContentWrapper" style="height:400px;overflow:auto"><div class="sapFDynamicPageContent"><div id="dsc" style="height:380px;overflow:auto"><div class="dsc-main"></div></div></div></div>';
+  mark.before(art);
+  art.querySelector('.dsc-main').append(tt);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(900);
+  const host = document.getElementById('tssp-planner');
+  const scroller = art.firstElementChild;
+  const out = {
+    inPage: host.parentElement === scroller.firstElementChild && host.nextElementSibling?.id === 'dsc',
+    boxHidden: getComputedStyle(document.getElementById('dsc')).display === 'none',
+    calendarShown: getComputedStyle(tt).display !== 'none',
+    scrolls: scroller.scrollHeight > scroller.clientHeight + 200
+  };
+  scroller.scrollTop = 250;
+  tt.append(document.createElement('i')); // UI5 touching the page sets TS+ looking again
+  await wait(1600);
+  out.stayed = scroller.scrollTop;
+  mark.replaceWith(tt);
+  art.remove();
+  tt.querySelector('i').remove();
+  await wait(900);
+  out.back = document.getElementById('tssp-planner')?.nextElementSibling === tt && getComputedStyle(tt).display === 'none';
+  return out;
+});
+check('planner sits in the page itself, in front of TSS\'s scrolling calendar box', nested.inPage && nested.boxHidden && nested.calendarShown && nested.scrolls, JSON.stringify(nested));
+check('scrolling down the planner stays put when TSS changes the page', nested.stayed === 250, JSON.stringify(nested));
+check('planner follows the calendar when TSS moves it', nested.back, JSON.stringify(nested));
+
 await page.evaluate(() => { location.hash = '#Shell-home'; });
 await page.waitForTimeout(400);
 check('leaving My Timetable takes the planner out and gives TSS its calendar back', await page.evaluate(() => !document.getElementById('tssp-planner') && getComputedStyle(document.getElementById('timetable')).display !== 'none'));
