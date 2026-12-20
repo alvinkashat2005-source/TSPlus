@@ -95,11 +95,11 @@
       ''
     );
 
-    // What the weekly planner can read from UI5 calendars (My Timetable). Masked: only the field names.
+    // What the class planner can read from UI5 calendars (My Timetable). Masked: only the field names.
     const planner = ctx.features.planner;
     const entries = planner && planner.readEntries ? planner.readEntries() : null;
     if (entries && entries.length) {
-      lines.push(`UI5 calendar entries (${entries.length}), as the weekly planner reads them:`);
+      lines.push(`UI5 calendar entries (${entries.length}), as the class planner reads them:`);
       for (const e of entries.slice(0, raw ? 1500 : 80)) {
         if (raw) {
           // One short line each, with only the fields that have something in them.
@@ -115,6 +115,9 @@
         (raw ? `: ${found.courses.map((c) => `${c.code || c.title} (${c.meetings.map((m) => `${m.type} ${m.days.join('')} ${TSSPlusParse.formatMinutes(m.start)}-${TSSPlusParse.formatMinutes(m.end)} ${m.location}`.trim()).join('; ')})`).join(', ')}` : ''), '');
     } else if (entries) {
       lines.push('UI5 calendar entries: none on this page', '');
+    }
+    if (planner && planner.host && planner.host.isConnected && planner.debugLines) {
+      lines.push(`Class planner on this page, showing: ${planner.tab}`, ...planner.debugLines(raw).map((l) => '  ' + l), '');
     }
 
     const walk = (el, depth) => {
@@ -160,7 +163,7 @@
       }
       for (const child of el.children) walk(child, depth + 1);
     };
-    // An open TS+ panel (weekly planner and so on) lives in TS+'s shadow root, which the page walk skips.
+    // An open TS+ panel (collect mode and so on) lives in TS+'s shadow root, which the page walk skips.
     const panel = ctx.currentPanel && ctx.currentPanel();
     if (panel && panel.id !== 'snapshot' && panel.id !== 'collect') {
       lines.push(`TS+ panel open: "${panel.title}" (${panel.id}), narrow=${ctx.isNarrow()}`);

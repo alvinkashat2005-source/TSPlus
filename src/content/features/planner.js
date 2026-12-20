@@ -1,5 +1,8 @@
 /*
- * Weekly planner: the WebReg-style calendar TSS launched without.
+ * Class planner: the WebReg-style calendar TSS launched without. It lives in
+ * My Timetable, as a "Class planner | Timetable" switch above TSS's own
+ * calendar, and the home page's Upcoming Classes card gets a "Class planner"
+ * button that goes there. No floating panel.
  *  - fills itself in: whenever My Timetable is open, TS+ reads its entries
  *    through UI5 (main-world.js) and keeps your classes up to date; My Courses
  *    adds titles and lists enrolled courses whose times it has not seen yet
@@ -18,6 +21,18 @@
   const MERGE_DAYS = 14;
   const KEEP_DAYS = 7;
   const DATA_VERSION = 2; // 2: one quarter at a time, finals left out
+  const TAB_KEY = 'plannerTab';
+  const HIDE = 'planner'; // reason TSS's calendar is hidden while the planner shows
+  // Extra styles for the planner inside the page (it shares the panel styles).
+  const INPAGE_CSS = `
+:host { display: block; }
+.inpage { padding: 12px 16px 16px; background: var(--sapGroup_ContentBackground, var(--bg)); color: var(--fg); }
+.seg { display: flex; gap: 0; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: var(--bg); color: var(--fg); padding: 10px 8px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--navy); color: #fff; box-shadow: inset 0 -3px 0 var(--gold); }
+.inpage-body > .section:first-child { margin-top: 0; }
+`;
 
   const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
 
@@ -96,12 +111,26 @@
     start(ctx) {
       this.ctx = ctx;
       ctx.features.planner = this;
+      this.tab = 'planner';
       this.unsub = ctx.onMutations(() => this.watch());
-      ctx.onReady(() => this.watch());
+      this.onHash = () => this.watch();
+      window.addEventListener('hashchange', this.onHash);
+      this.onResize = () => {
+        if (this.host && this.ctx.isNarrow() !== this.wasNarrow) this.paint();
+      };
+      window.addEventListener('resize', this.onResize);
+      ctx.store.get(TAB_KEY, 'planner').then((t) => {
+        this.tab = t === 'timetable' ? 'timetable' : 'planner';
+        ctx.onReady(() => this.watch());
+      });
     },
     stop() {
       this.unsub && this.unsub();
       clearTimeout(this.syncTimer);
+      window.removeEventListener('hashchange', this.onHash);
+      window.removeEventListener('resize', this.onResize);
+      this.unmount();
+      document.querySelectorAll('.tssp-plan-btn').forEach((b) => b.remove());
       delete this.ctx.features.planner;
     },
     update() {
@@ -132,8 +161,10 @@
       return out;
     },
 
-    /** On My Timetable or My Courses, reads them shortly after they settle. */
+    /** Puts the planner in My Timetable and its button on the home page; on My Timetable or My Courses, reads them shortly after they settle. */
     watch() {
+      this.mount();
+      this.homeButton();
       if (this.ctx.settings.plannerSync === false) return;
       if (!document.querySelector(CALENDAR) && !document.querySelector('li.sapMObjLItem .sapMObjLTitle')) return;
       clearTimeout(this.syncTimer);
@@ -157,7 +188,7 @@
       if (JSON.stringify(data) === before) return;
       await this.ctx.store.set(KEY, data);
       this.use(data);
-      if (this.panel && this.panel.body.isConnected) this.panel.rerender();
+      if (this.panel) this.panel.rerender();
     },
 
     /**
@@ -258,29 +289,116 @@
       return list.length ? { term: termOrder(newest).label, list } : null;
     },
 
+    onTimetable() {
+      return location.hash.startsWith(TIMETABLE_HASH);
+    },
+
+    /** TSS's calendar on My Timetable, or null on any other page. */
+    timetable() {
+      if (!this.onTimetable()) return null;
+      return [...document.querySelectorAll('.sapMSinglePC')].find((el) => !el.closest('#tssplus-root, #tssp-planner')) || null;
+    },
+
+    /** Keeps the planner just above TSS's calendar on My Timetable (UI5 may redraw the page). */
+    mount() {
+      const spc = this.timetable();
+      if (!spc) return this.unmount();
+      if (!this.host) this.build();
+      if (this.host.nextElementSibling !== spc) spc.parentNode.insertBefore(this.host, spc);
+      this.host.classList.toggle('dark', this.ctx.isDark());
+      for (const b of this.tabsEl.children) {
+        const on = b.dataset.tab === this.tab;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+      }
+      if (this.tab === 'planner') this.ctx.hideEl(spc, HIDE);
+      else if (spc.getAttribute('data-tssp-hide') === HIDE) this.ctx.unhideEl(spc);
+    },
+
+    build() {
+      const { h } = this.ctx;
+      this.host = h('div', { id: 'tssp-planner' });
+      const root = this.host.attachShadow({ mode: 'open' });
+      this.tabsEl = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'My Timetable' },
+        h('button', { type: 'button', role: 'tab', 'data-tab': 'planner', onclick: () => this.setTab('planner') }, 'Class planner'),
+        h('button', { type: 'button', role: 'tab', 'data-tab': 'timetable', onclick: () => this.setTab('timetable') }, 'Timetable'));
+      const body = h('div', { class: 'inpage-body' });
+      root.append(h('style', {}, (globalThis.TSSPlusStyles || '') + INPAGE_CSS), h('div', { class: 'inpage' }, this.tabsEl, body));
+      this.panel = { body, rerender: () => this.paint(), close() {} };
+      this.view = 'main';
+      this.load().then(() => this.paint());
+    },
+
+    unmount() {
+      if (!this.host) return;
+      this.host.remove();
+      this.host = null;
+      this.panel = null;
+      this.ctx.unhideAll(HIDE);
+    },
+
+    paint() {
+      if (!this.panel || !this.courses) return;
+      const body = this.panel.body;
+      this.wasNarrow = this.ctx.isNarrow();
+      body.replaceChildren();
+      if (this.tab === 'planner') this.render(body);
+    },
+
+    setTab(tab) {
+      this.tab = tab;
+      this.ctx.store.set(TAB_KEY, tab);
+      this.view = 'main';
+      this.mount();
+      this.paint();
+    },
+
+    /** A "Class planner" button in the home page's Upcoming Classes card, between its title and the count. */
+    homeButton() {
+      const { h } = this.ctx;
+      for (const title of document.querySelectorAll('.sapOvpCardTitle')) {
+        if (text(title) !== 'Upcoming Classes') continue;
+        const head = title.closest('.ovpHeaderContainer');
+        if (!head || head.querySelector('.tssp-plan-btn')) continue;
+        const item = title.closest('.sapMFlexItem');
+        const btn = h('button', { type: 'button', class: 'tssp-plan-btn' }, 'Class planner');
+        // The card header itself is a link in TSS; the button handles its own taps.
+        for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup']) {
+          btn.addEventListener(type, (e) => e.stopPropagation());
+        }
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.open();
+        });
+        if (item && item !== head && item.parentNode === head) item.after(btn);
+        else head.append(btn);
+      }
+    },
+
+    /** Shows the planner: on My Timetable, switched to "Class planner". */
+    open() {
+      this.go('planner');
+    },
+
+    /** Shows TSS's own timetable, e.g. to open a week the planner has no times for. */
     openTimetable() {
-      this.panel && this.panel.close && this.panel.close();
+      this.go('timetable');
+    },
+
+    go(tab) {
+      this.tab = tab;
+      this.ctx.store.set(TAB_KEY, tab);
+      if (this.onTimetable()) {
+        this.view = 'main';
+        this.mount();
+        this.paint();
+        this.host && this.host.scrollIntoView({ block: 'start' });
+        return;
+      }
       const top = window.top;
       if (/\/fiori/.test(top.location.pathname)) top.location.hash = TIMETABLE_HASH;
       else top.location.href = `https://tss.ucsd.edu/fiori${TIMETABLE_HASH}`;
-    },
-
-    async open() {
-      await this.load();
-      this.view = 'main';
-      let wasNarrow = this.ctx.isNarrow();
-      const onResize = () => {
-        if (this.ctx.isNarrow() !== wasNarrow) {
-          wasNarrow = !wasNarrow;
-          this.panel && this.panel.rerender();
-        }
-      };
-      window.addEventListener('resize', onResize);
-      this.panel = this.ctx.openPanel({
-        id: 'planner', title: 'Weekly planner', width: 760,
-        render: (body) => this.render(body),
-        onClose: () => window.removeEventListener('resize', onResize)
-      });
     },
 
     render(body) {
@@ -326,14 +444,14 @@
       if (!viaTss) {
         return h('div', { class: 'section card sync-note' },
           h('b', {}, 'Your classes fill in by themselves.'),
-          h('p', { class: 'muted' }, 'Open My Timetable in TSS once, on a week that has classes, and TS+ keeps this planner up to date from then on.'),
+          h('p', { class: 'muted' }, 'TS+ reads them from your timetable. If none show up, switch to Timetable and open a week that has classes.'),
           missing ? h('p', { class: 'muted' }, `Enrolled for ${missing.term}: ${missing.list.map((e) => e.code).join(', ')}.`) : null,
-          link('Open My Timetable'));
+          link(this.onTimetable() ? 'Show timetable' : 'Open My Timetable'));
       }
       const s = this.synced;
       return h('div', { class: 'section sync-note muted' },
-        s ? `From My Timetable, ${s.first === s.last ? shortDate(s.first) : `${shortDate(s.first)} to ${shortDate(s.last)}`}. Updates whenever you open it.` : 'From My Timetable.',
-        missing ? h('div', {}, `No times yet for ${missing.list.map((e) => e.code).join(', ')} (${missing.term}). Open that week in My Timetable to add them. `, link('Open My Timetable')) : null);
+        s ? `From your timetable, ${s.first === s.last ? shortDate(s.first) : `${shortDate(s.first)} to ${shortDate(s.last)}`}.` : 'From your timetable.',
+        missing ? h('div', {}, `No times yet for ${missing.list.map((e) => e.code).join(', ')} (${missing.term}). Open that week under Timetable to add them. `, link(this.onTimetable() ? 'Show timetable' : 'Open My Timetable')) : null);
     },
 
     renderCalendar(conflictIds) {

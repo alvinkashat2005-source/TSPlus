@@ -179,11 +179,13 @@
     return shadow;
   }
 
+  function isDark() {
+    return settings.theme === 'sap_horizon_dark' || settings.theme === 'sap_horizon_hcb' || settings.theme === 'invert' ||
+      (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
   function applyThemeClass() {
     if (!shadow) return;
-    const dark = settings.theme === 'sap_horizon_dark' || settings.theme === 'sap_horizon_hcb' || settings.theme === 'invert' ||
-      (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    shadow.host.classList.toggle('dark', dark);
+    shadow.host.classList.toggle('dark', isDark());
   }
 
   /**
@@ -363,6 +365,7 @@
     openPanel,
     onPanel,
     currentPanel,
+    isDark,
     saveSettings: (patch) => TSSPlusSettings.save(patch),
     parse: globalThis.TSSPlusParse,
     features: {} // features publish entry points here, e.g. ctx.features.planner.open()

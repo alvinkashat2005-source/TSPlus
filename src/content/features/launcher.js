@@ -116,7 +116,7 @@
       const hidden = f.declutter ? f.declutter.count() : 0;
       return [
         f.palette && { label: '🔎  Search everything', key: this.ctx.isTouch() ? null : mac ? '⌘K' : 'Ctrl+K', run: () => f.palette.open() },
-        f.planner && { label: '🗓️  Weekly planner', run: () => f.planner.open() },
+        f.planner && { label: '🗓️  Class planner', run: () => f.planner.open() },
         f.history && f.history.available && { label: '🎓  Transcript PDF', run: () => f.history.downloadPdf() },
         f.declutter && { label: '🧹  Hide things on this page', run: () => f.declutter.startPicking() },
         f.declutter && hidden && { label: `👁️  Hidden items (${hidden})`, run: () => f.declutter.openHiddenList() },

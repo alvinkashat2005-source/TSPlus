@@ -760,3 +760,16 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
 @media (pointer: coarse) {
   .tssp-rmp { min-height: 28px; padding: 2px 10px; font-size: 13px; }
 }
+
+/* Class planner: button in the home page's Upcoming Classes card, between the title and the count. */
+.tssp-plan-btn {
+  align-self: center; flex: none; margin: 0 8px; padding: 6px 14px; min-height: 36px;
+  border: 1px solid currentColor; border-radius: 999px; background: transparent;
+  color: var(--sapLinkColor, #0064d9); font: 600 14px/1.2 var(--sapFontFamily, system-ui, sans-serif);
+  white-space: nowrap; cursor: pointer;
+}
+.tssp-plan-btn:hover { background: var(--sapButton_Lite_Hover_Background, rgba(0, 100, 217, .08)); }
+.tssp-plan-btn:focus-visible { outline: 2px solid #ffcd00; outline-offset: 2px; }
+@media (pointer: coarse) { .tssp-plan-btn { min-height: 40px; } }
+/* My Timetable: the planner sits above TSS's calendar, which TS+ hides while the planner shows. */
+#tssp-planner { display: block; }

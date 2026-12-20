@@ -57,6 +57,8 @@ const shadowClick = (text) => page.evaluate((t) => {
   const b = [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('button')].find((x) => x.textContent.includes(t));
   b.click();
 }, text);
+// The class planner lives in My Timetable, in its own shadow root on the page.
+const plan = (js) => page.evaluate(new Function(`const s = document.getElementById('tssp-planner')?.shadowRoot; ${js}`));
 const shadowCount = (sel) => page.evaluate((s) => document.getElementById('tssplus-root').shadowRoot.querySelectorAll(s).length, sel);
 
 check('launcher button rendered', (await shadowCount('.launcher')) === 1);
@@ -173,14 +175,11 @@ check('without the screenshot permission, collect mode offers "Allow screenshots
 check('and saves text only', (await collected()).entries.every((e) => !e.shot));
 await shadowClick('Save this view now');
 check('"Save this view now" adds a view', await waitCollected(3, 5000));
-// TS+'s own panels are saved too: automatically when one opens, and with its camera button.
-await openTool('Weekly planner');
-await page.waitForTimeout(200);
-check('while collecting, an open panel has a camera button', await page.evaluate(() => !!document.getElementById('tssplus-root').shadowRoot.querySelector('.panel[data-panel="planner"] .collect-save')));
-check('opening the planner saves it as a view of its own', await waitCollected(4, 8000) && (await collected()).entries.some((e) => /\[TS\+ planner\]$/.test(e.route) && e.title === 'TS+ Weekly planner'), JSON.stringify((await collected()).entries.map((e) => e.route)));
-await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-save').click());
-check('the camera button saves another view', await waitCollected(5, 5000));
-await page.keyboard.press('Escape');
+// The class planner is part of My Timetable, so it is saved with that page.
+await page.evaluate(() => { location.hash = '#ZTimetable-display'; });
+check('collect mode saves My Timetable, class planner included', await waitCollected(4, 12000));
+await page.evaluate(() => { location.hash = '#YSchedule-view'; });
+await page.waitForTimeout(300);
 await openTool('Collect mode');
 await page.waitForTimeout(200);
 await shadowClick('Finish and share');
@@ -188,9 +187,8 @@ await page.waitForTimeout(500);
 const colDl = page.waitForEvent('download');
 await shadowClick('Download file');
 const all = fs.readFileSync(await (await colDl).path(), 'utf8');
-check('combined file lists every view', /Views: 5 from 3 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
-check('a saved planner view has its contents and state', /TS\+ panel open: "Weekly planner" \(planner\)/.test(all) && /Planner settings: plannerSync=true/.test(all) && /panel-body[^\n]*\n[\s\S]*Add a course/.test(all) && /Page under the panel:/.test(all), all.slice(all.indexOf('TS+ panel open'), all.indexOf('TS+ panel open') + 600));
-check('the camera button is gone once collect mode is off', !(await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-save'))));
+check('combined file lists every view', /Views: 4 from 3 pages/.test(all) && (all.match(/^===== View \d of 4:/gm) || []).length === 4, all.slice(0, 400));
+check('the saved My Timetable view has the planner\'s contents and state', /Class planner on this page, showing: planner/.test(all) && /Planner settings: plannerSync=true/.test(all) && /#tssp-planner[^\n]*\n\s*#shadow-root[\s\S]*Add a course/.test(all), all.slice(all.indexOf('Class planner on this page'), all.indexOf('Class planner on this page') + 400));
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
 check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
 check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');
@@ -256,31 +254,56 @@ await page.waitForTimeout(2000);
 const migrated = await sw.evaluate(async () => (await chrome.storage.local.get('planner')).planner);
 check('planner starts over from data an older TS+ saved', migrated.v === 2 && !migrated.courses.some((c) => c.code === 'OLD 1') && migrated.synced.first === '2027-01-11', JSON.stringify({ v: migrated.v, codes: migrated.courses.map((c) => c.code), synced: migrated.synced }));
 
-// Planner: fills itself from the timetable (UI5 calendar entries) and My Courses
+// Class planner: a button in the home page's Upcoming Classes card, between the title and the count.
 await page.waitForTimeout(1200);
-await openTool('Weekly planner');
-await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
-const plan = await page.evaluate(() => {
-  const s = document.getElementById('tssplus-root').shadowRoot;
-  return { note: s.querySelector('.sync-note')?.textContent || '', courses: [...s.querySelectorAll('.course')].map((c) => c.textContent), scan: [...s.querySelectorAll('button')].some((b) => /scan/i.test(b.textContent)) };
+const homeBtn = await page.evaluate(() => {
+  const head = document.querySelector('#card12 .ovpHeaderContainer');
+  const kids = head ? [...head.children].map((k) => k.classList.contains('tssp-plan-btn') ? 'button' : k.textContent.trim()) : [];
+  return { kids, panels: document.getElementById('tssplus-root').shadowRoot.querySelectorAll('.panel').length };
 });
-check('planner filled itself in from My Timetable, with no scan button', plan.courses.length === 3 && !plan.scan && /From My Timetable, Jan 11 to Jan 15/.test(plan.note), JSON.stringify(plan));
-check('planner left out the final exam', !plan.courses.some((c) => /8:00a/.test(c)), JSON.stringify(plan.courses));
-check('planner names the course it has no times for, from My Courses', /No times yet for CAT 124 \(Winter Quarter 2027\)/.test(plan.note), plan.note);
-check('planner titles and rooms come through', plan.courses.some((c) => /COGS 108 · Data Science in Practice/.test(c) && /CSB 001/.test(c)) && plan.courses.some((c) => /MATH 20C · Calculus III/.test(c) && /PCYNH 106/.test(c)), JSON.stringify(plan.courses));
-check('planner draws calendar blocks', (await shadowCount('.blk')) === 3 + 1 + 3 + 2, String(await shadowCount('.blk')));
-check('planner flags CSE 12 / MATH 20C conflict', (await shadowCount('.blk.conflict')) === 6, String(await shadowCount('.blk.conflict')));
+check('home: "Class planner" sits between Upcoming Classes and the count', JSON.stringify(homeBtn.kids) === JSON.stringify(['Upcoming Classes', 'button', '0 classes']), JSON.stringify(homeBtn));
+await page.evaluate(() => document.querySelector('.tssp-plan-btn').click());
+await page.waitForFunction(() => document.getElementById('tssp-planner')?.shadowRoot.querySelectorAll('.course').length === 3, null, { timeout: 5000 }).catch(() => {});
+const planned = await plan(`return {
+  hash: location.hash, panels: document.getElementById('tssplus-root').shadowRoot.querySelectorAll('.panel').length,
+  above: document.getElementById('tssp-planner').nextElementSibling === document.getElementById('timetable'),
+  tssHidden: getComputedStyle(document.getElementById('timetable')).display === 'none',
+  tabs: [...s.querySelectorAll('.seg button')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')),
+  note: s.querySelector('.sync-note')?.textContent || '', courses: [...s.querySelectorAll('.course')].map((c) => c.textContent), scan: [...s.querySelectorAll('button')].some((b) => /scan/i.test(b.textContent)) }`);
+check('the button opens My Timetable showing the class planner, not a panel', planned.hash === '#ZTimetable-display' && planned.panels === 0 && planned.above && planned.tssHidden && JSON.stringify(planned.tabs) === '["Class planner*","Timetable"]', JSON.stringify(planned));
+check('planner filled itself in from My Timetable, with no scan button', planned.courses.length === 3 && !planned.scan && /From your timetable, Jan 11 to Jan 15/.test(planned.note), JSON.stringify(planned));
+check('planner left out the final exam', !planned.courses.some((c) => /8:00a/.test(c)), JSON.stringify(planned.courses));
+check('planner names the course it has no times for, from My Courses', /No times yet for CAT 124 \(Winter Quarter 2027\)/.test(planned.note), planned.note);
+check('planner titles and rooms come through', planned.courses.some((c) => /COGS 108 · Data Science in Practice/.test(c) && /CSB 001/.test(c)) && planned.courses.some((c) => /MATH 20C · Calculus III/.test(c) && /PCYNH 106/.test(c)), JSON.stringify(planned.courses));
+check('planner draws calendar blocks', (await plan(`return s.querySelectorAll('.blk').length`)) === 3 + 1 + 3 + 2, String(await plan(`return s.querySelectorAll('.blk').length`)));
+check('planner flags CSE 12 / MATH 20C conflict', (await plan(`return s.querySelectorAll('.blk.conflict').length`)) === 6);
 if (shots) await page.screenshot({ path: path.join(shots, 'planner.png') });
 
 // .ics export needs quarter dates
 await setSettings({ quarterStart: '2027-01-04', quarterEnd: '2027-03-12' });
-await page.waitForTimeout(200);
+await page.waitForTimeout(300);
 const dl = page.waitForEvent('download');
-await shadowClick('Export .ics');
+await plan(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes('Export .ics')).click()`);
 const file = await dl;
 const ics = fs.readFileSync(await file.path(), 'utf8');
 check('ics export has 4 weekly events', (ics.match(/BEGIN:VEVENT/g) || []).length === 4);
-await page.keyboard.press('Escape');
+
+// "Timetable" brings back TSS's own calendar, and the choice is remembered.
+await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Timetable').click()`);
+await page.waitForTimeout(300);
+const tt = await plan(`return { tssShown: getComputedStyle(document.getElementById('timetable')).display !== 'none', courses: s.querySelectorAll('.course').length }`);
+check('"Timetable" shows TSS\'s calendar and puts the planner away', tt.tssShown && tt.courses === 0, JSON.stringify(tt));
+check('the choice is remembered', (await sw.evaluate(async () => (await chrome.storage.local.get('plannerTab')).plannerTab)) === 'timetable');
+await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Class planner').click()`);
+await page.waitForTimeout(200);
+await page.evaluate(() => { location.hash = '#Shell-home'; });
+await page.waitForTimeout(400);
+check('leaving My Timetable takes the planner out and gives TSS its calendar back', await page.evaluate(() => !document.getElementById('tssp-planner') && getComputedStyle(document.getElementById('timetable')).display !== 'none'));
+await setSettings({ planner: false });
+await page.waitForTimeout(400);
+check('turning the planner off removes its button', await page.evaluate(() => !document.querySelector('.tssp-plan-btn')));
+await setSettings({ planner: true });
+await page.waitForTimeout(400);
 
 // Theme via UI5
 await setSettings({ theme: 'sap_horizon_dark', compact: true });
@@ -368,13 +391,15 @@ await ctx.close();
   check('phone: launcher is a comfortable tap target (>= 44px)', (await sh(`return s.querySelector('.launcher').getBoundingClientRect().width`)) >= 44);
   await sh(`s.querySelector('.launcher').click()`);
   check('phone: no keyboard shortcut shown in menu', !(await sh(`return s.querySelector('.launcher-menu').textContent`)).includes('Ctrl'));
-  await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
-  await p.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
-  await p.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelectorAll('.course').length === 3, null, { timeout: 5000 }).catch(() => {});
-  check('phone: planner fills in by itself (also when opened before it read the timetable)', (await sh(`return s.querySelectorAll('.course').length`)) === 3);
-  check('phone: planner shows a day picker', (await sh(`return s.querySelectorAll('.day-picker button').length`)) === 5);
-  await sh(`s.querySelector('.panel-scrim').click()`);
-  await p.waitForTimeout(200);
+  await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Class planner')).click()`);
+  const pl = (js) => p.evaluate(new Function(`const s = document.getElementById('tssp-planner')?.shadowRoot; ${js}`));
+  await p.waitForFunction(() => document.getElementById('tssp-planner')?.shadowRoot.querySelectorAll('.course').length === 3, null, { timeout: 5000 }).catch(() => {});
+  check('phone: planner fills in by itself (also when opened before it read the timetable)', (await pl(`return s ? s.querySelectorAll('.course').length : -1`)) === 3);
+  check('phone: planner shows a day picker', (await pl(`return s.querySelectorAll('.day-picker button').length`)) === 5);
+  check('phone: planner tabs and buttons are at least 40px tall', (await pl(`return Math.min(...[...s.querySelectorAll('.seg button, .inpage-body .btn:not(.small)')].map((b) => b.getBoundingClientRect().height))`)) >= 40);
+  if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
+  await p.evaluate(() => { location.hash = '#Shell-home'; });
+  await p.waitForTimeout(300);
   // The real home page on a phone: script-placed cards, as in the snapshot.
   await p.waitForFunction(() => window.__ovpReady && document.documentElement.classList.contains('tssp-ovpflow') && document.querySelector('#card01 [data-tssp-grid]'), null, { timeout: 12000 }).catch(() => {});
   const home = await p.evaluate(() => {
@@ -682,11 +707,7 @@ await ctx.close();
   if (shots) await sp.screenshot({ path: path.join(shots, 'phone-shell.png') });
   await sp.close();
 
-  await sh(`s.querySelector('.launcher').click()`);
-  await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
-  await p.waitForTimeout(300);
-  check('phone: buttons are at least 40px tall', (await sh(`return s.querySelector('.panel-body .btn').getBoundingClientRect().height`)) >= 40);
-  if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
+  check('phone: the home "Class planner" button is a comfortable tap target', (await p.evaluate(() => document.querySelector('.tssp-plan-btn')?.getBoundingClientRect().height || 0)) >= 40);
   await phone.close();
 }
 

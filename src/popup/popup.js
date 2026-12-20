@@ -38,7 +38,7 @@ const GROUPS = [
   {
     title: 'Tools',
     items: [
-      { key: 'planner', label: 'Weekly planner', help: 'Calendar view, conflict check, .ics export.' },
+      { key: 'planner', label: 'Class planner', help: 'In My Timetable: your week at a glance, conflict check, .ics export.' },
       { key: 'plannerSync', label: 'Fill the planner from TSS', help: 'Reads your classes from My Timetable and My Courses whenever you open them. Stays on this device.' },
       { key: 'gpa', label: 'GPA and transcript on Academic History', help: 'Fills in term summaries, cumulative GPA and what-if grades, lists courses newest term first, and saves an unofficial transcript PDF.' },
       { key: 'tidyClasses', label: 'Simpler Schedule of Classes', help: 'One line per course, course facts on one line, readable meeting times, and a big enrollment button.' },

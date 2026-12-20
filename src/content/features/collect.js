@@ -10,7 +10,7 @@
  * - With screenshots allowed (options page, #screenshots), each view also
  *   keeps a picture of the visible screen, shrunk to SHOT_WIDTH. TS+'s own
  *   buttons are hidden for the moment the picture is taken.
- * - TS+'s own panels (the weekly planner and so on) are saved too: while
+ * - TS+'s own panels (ratings details and so on) are saved too: while
  *   one is open its contents go into the view, it stays in the picture, and
  *   its header gets a camera button to save it on demand.
  * - Everything stays in this browser until you share it. A pill at the top

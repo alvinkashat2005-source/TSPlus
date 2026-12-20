@@ -159,25 +159,30 @@ try {
   await sleep(300);
   check('palette opened the tile', (await exec(`return window.__clicked`)) === 'appt');
 
-  // Planner, filled in from the timetable by itself (UI5 calendar entries through main-world.js)
-  await shadow(`s.querySelector('.launcher').click()`);
-  await shadowClick('Weekly planner');
-  await sleep(1200);
-  const planNote = await shadow(`return s.querySelector('.sync-note')?.textContent || ''`);
-  check('planner filled itself in from My Timetable', (await shadow(`return s.querySelectorAll('.course').length`)) === 3 && /From My Timetable/.test(planNote), planNote);
-  check('planner draws 9 blocks', (await shadow(`return s.querySelectorAll('.blk').length`)) === 9);
+  // Class planner: a button on the home card opens My Timetable with the planner built into the page.
+  const plan = (js) => exec(`const s = document.getElementById('tssp-planner')?.shadowRoot; ${js}`);
+  await exec(`document.querySelector('.tssp-plan-btn').click()`);
+  await sleep(1500);
+  const planNote = await plan(`return s ? s.querySelector('.sync-note')?.textContent || '' : 'no planner'`);
+  check('planner is in My Timetable and filled itself in', (await exec(`return location.hash`)) === '#ZTimetable-display' && (await plan(`return s.querySelectorAll('.course').length`)) === 3 && /From your timetable/.test(planNote), planNote);
+  check('planner draws 9 blocks', (await plan(`return s.querySelectorAll('.blk').length`)) === 9);
+  check('TSS\'s calendar steps aside while the planner shows', await exec(`return getComputedStyle(document.getElementById('timetable')).display === 'none'`));
   await shot('ff-planner-desktop.png');
 
   // Phone-width layout: one day at a time.
   await wd('POST', `${S}/window/rect`, { width: 420, height: 900 });
   await sleep(500);
-  check('phone width shows day picker', (await shadow(`return s.querySelectorAll('.day-picker button').length`)) === 5);
-  await shadowClick('Mon');
+  check('phone width shows day picker', (await plan(`return s.querySelectorAll('.day-picker button').length`)) === 5);
+  await plan(`[...s.querySelectorAll('.day-picker button')].find((b) => b.textContent.startsWith('Mon')).click()`);
   await sleep(200);
-  check('phone width shows one day (Mon: 2 blocks)', (await shadow(`return s.querySelectorAll('.blk').length`)) === 2);
-  check('panel fills the screen', await shadow(`return Math.abs(s.querySelector('.panel').getBoundingClientRect().width - window.innerWidth) < 2`));
+  check('phone width shows one day (Mon: 2 blocks)', (await plan(`return s.querySelectorAll('.blk').length`)) === 2);
   await shot('ff-planner-phone.png');
-  await shadow(`s.querySelector('.panel-scrim').click()`);
+  await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Timetable').click()`);
+  await sleep(200);
+  check('"Timetable" brings TSS\'s calendar back', await exec(`return getComputedStyle(document.getElementById('timetable')).display !== 'none'`));
+  await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Class planner').click()`);
+  await exec(`location.hash = '#Shell-home'`);
+  await sleep(300);
 
   // Home page tidy-up at phone width (cards shaped like the real Overview Page)
   for (let i = 0; i < 30 && !(await exec(`return !!document.querySelector('#card01 [data-tssp-grid]')`)); i++) await sleep(200);
