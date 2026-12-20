@@ -26,7 +26,7 @@
     .sapMListTblSubCntVal { height: 16px; }
     .sapMListTblSubCntValBlock { display: block; }
     /* Filter bar: AlignedFlowLayout with the Go button pinned to the end */
-    .sapUiAFLayout { position: relative; display: flex; flex-wrap: wrap; padding-bottom: 50px; }
+    .sapUiAFLayout { position: relative; display: flex; flex-wrap: wrap; padding-bottom: 25px; /* as measured on the real page: less than the buttons need */ }
     .sapUiAFLayoutItem { width: 100%; height: 51px; box-sizing: border-box; padding: 0 4px; }
     .sapUiAFLayoutEnd { position: absolute; right: 0; bottom: 0; height: 50px; }
     .sapMInputBaseContentWrapper { display: flex; height: 26px; border: 1px solid #889; background: #fff; }
@@ -94,6 +94,11 @@
     <section class="sapUxAPObjectPageSection" id="ah-sec-cum">
       <div class="sapUxAPObjectPageSectionTitle">Cumulative Summary</div>
       <div class="sapMMsgStrip sapMMsgStripInformation" role="note" id="ah-cum-note"><div class="sapMMsgStripMessage"><div class="sapMFT">This functionality will be available in a future release</div></div></div>
+    </section>
+    <section class="sapUxAPObjectPageSection" id="ah-sec-degrees">
+      <div class="sapUxAPObjectPageSectionTitle">Degrees Awarded</div>
+      <div class="sapMMsgStrip sapMMsgStripInformation" role="note" id="ah-deg-note1"><span class="sapUiPseudoInvisibleText">Message Strip Information</span><div class="sapMMsgStripMessage"><div class="sapMFT">Degrees awarded at UC San Diego will be available in a future release.</div></div></div>
+      <div class="sapMMsgStrip sapMMsgStripInformation" role="note" id="ah-deg-note2"><span class="sapUiPseudoInvisibleText">Message Strip Information</span><div class="sapMMsgStripMessage"><div class="sapMFT">Degrees awarded at UC San Diego will be available in a future release.</div></div></div>
     </section>
     <section class="sapUxAPObjectPageSection">
       <div class="sapUxAPObjectPageSectionTitle">External Work</div>

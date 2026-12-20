@@ -156,6 +156,7 @@
       this.restoreRows();
       document.querySelectorAll('[data-tssp-ah]').forEach((el) => el.remove());
       this.ctx.unhideAll(REASON);
+      document.querySelectorAll('[data-tssp-dup]').forEach((el) => el.removeAttribute('data-tssp-dup'));
       this.sig = {};
     },
 
@@ -182,10 +183,36 @@
       const termAnchor = termNote || this.found.table.closest('.sapMPanel') || this.found.table.closest('.sapMList') || this.found.table;
       this.place('terms', termAnchor, Boolean(termNote), () => this.renderTerms());
 
+      this.dedupeNotes(this.found.table.closest('.sapUxAPObjectPageLayout') || document.body);
+
       // Cumulative Summary: only where TSS still shows its placeholder.
       const cumNote = placeholder(sectionByTitle(/^cumulative summary$/i), /future release/i);
       if (cumNote) this.place('cumulative', cumNote, true, () => this.renderCumulative());
       else document.querySelector('[data-tssp-ah="cumulative"]')?.remove();
+    },
+
+    /**
+     * TSS shows some notes twice in a row ("Degrees awarded at UC San Diego will be
+     * available in a future release." in Degrees Awarded): the repeat is put away.
+     */
+    dedupeNotes(root) {
+      const seen = new Set();
+      for (const strip of root.querySelectorAll('.sapMMsgStrip')) {
+        const hiddenBy = strip.getAttribute('data-tssp-hide');
+        const mine = strip.hasAttribute('data-tssp-dup');
+        if (hiddenBy && !mine) continue; // put away for another reason
+        const sec = strip.closest('.sapUxAPObjectPageSection');
+        const key = `${sec ? sec.id : ''}|${text(strip)}`;
+        const dup = seen.has(key);
+        seen.add(key);
+        if (dup && !mine) {
+          this.ctx.hideEl(strip, REASON);
+          strip.setAttribute('data-tssp-dup', '');
+        } else if (!dup && mine) {
+          strip.removeAttribute('data-tssp-dup');
+          this.ctx.unhideEl(strip);
+        }
+      }
     },
 
     /**

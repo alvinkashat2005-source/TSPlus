@@ -151,6 +151,10 @@
 
     toggleButton(bar, layout, key, open, extra) {
       let btn = bar.querySelector(':scope .tssp-filter-toggle');
+      // TSS floats Go and Adapt Filters over the last filter row, at a spot it works out
+      // from every filter; with some folded away they landed on top of the Term field.
+      // The mark puts them on a row of their own (page.css).
+      layout.toggleAttribute('data-tssp-folded', Boolean(extra));
       if (!extra) {
         btn && btn.remove();
         return;
@@ -175,6 +179,7 @@
     removeFilters() {
       this.ctx.unhideAll(REASON);
       document.querySelectorAll('.tssp-filter-toggle').forEach((b) => b.remove());
+      document.querySelectorAll('[data-tssp-folded]').forEach((el) => el.removeAttribute('data-tssp-folded'));
     }
   });
 })();

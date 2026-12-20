@@ -763,14 +763,18 @@
 
   /*
    * RateMyProfessors: picks the teacher that matches a name from TSS among
-   * search results. The last name has to match; a matching first name (or
-   * first initial) wins, then the one with more ratings.
+   * search results. The last name has to match, and so does the first name:
+   * the same name, one a short form of the other ("Rob", "Robert"), the TSS
+   * middle name, or an initial on RateMyProfessors ("A. Edwards"). Two different
+   * first names that only share a letter ("Arthur", "Anthony") do not match.
+   * Ties go to the one with more ratings.
    */
-  function nameTokens(name) {
+  function nameTokens(name, keepInitials) {
     let n = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     const comma = n.match(/^([^,]+),\s*(.+)$/);
     if (comma) n = `${comma[2]} ${comma[1]}`; // "Last, First" -> "First Last"
-    return n.toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/).filter((t) => t && !/^[a-z]$/.test(t) && !/^(dr|prof|professor|jr|sr|ii|iii|phd)$/.test(t));
+    return n.toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/)
+      .filter((t) => t && (keepInitials || !/^[a-z]$/.test(t)) && !/^(dr|prof|professor|jr|sr|ii|iii|phd)$/.test(t));
   }
 
   /** "Debora L. Villalvazo" -> "Debora Villalvazo"; "" for Staff or TBA. */
@@ -781,21 +785,25 @@
   }
 
   function pickProfessor(name, candidates) {
-    const t = nameTokens(name);
-    if (t.length < 2) return null;
-    const first = t[0];
-    const lasts = new Set([t[t.length - 1], t.slice(1).join(' '), t.slice(1).join('-')]);
+    const all = nameTokens(name, true);
+    if (all.length < 2) return null;
+    const first = all[0];
+    if (first.length === 1) return null; // a lone initial on the TSS side is not enough
+    const last = all[all.length - 1];
+    const middles = all.slice(1, -1).filter((m) => m.length > 1);
+    const lasts = new Set([last, all.slice(1).join(' '), all.slice(1).join('-'), nameTokens(all.slice(1).join(' ')).join(' ')]);
     let best = null;
     let bestScore = -1;
     for (const c of candidates || []) {
       const cl = nameTokens(c.lastName).join(' ');
-      const cf = nameTokens(c.firstName)[0] || '';
-      const lastOk = lasts.has(cl) || cl.split(/[\s-]/).includes(t[t.length - 1]);
-      if (!lastOk) continue;
-      let score = 0;
-      if (cf === first) score = 3;
-      else if (cf && (cf.startsWith(first) || first.startsWith(cf))) score = 2;
-      else if (cf && cf[0] === first[0]) score = 1;
+      const cf = nameTokens(c.firstName, true)[0] || '';
+      const lastOk = lasts.has(cl) || cl.split(/[\s-]/).includes(last);
+      if (!lastOk || !cf) continue;
+      let score;
+      if (cf === first) score = 4;
+      else if (cf.length > 1 && first.length > 1 && (cf.startsWith(first) || first.startsWith(cf)) ) score = 3;
+      else if (middles.includes(cf)) score = 2;
+      else if (cf.length === 1 && cf === first[0]) score = 1; // "J. Quill" on RateMyProfessors
       else continue;
       const tie = (c.numRatings || 0) / 1e6;
       if (score + tie > bestScore) {

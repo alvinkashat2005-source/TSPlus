@@ -20,7 +20,9 @@
  *    you can change (Grading Option, Viewing) as full-width boxes you tap to
  *    pick, which press TSS's own arrow button;
  *  - puts away the loading section once it has stayed empty for a few seconds
- *    (it comes back by itself if TSS ever fills it).
+ *    (it comes back by itself if TSS ever fills it);
+ *  - in the class details, leaves out the labels with nothing under them
+ *    (Modality, Credit Options and Event Text were empty in the snapshot).
  * Nothing is removed from TSS; turning the setting off puts everything back.
  */
 (function () {
@@ -101,9 +103,29 @@
       if (page) this.tidy(page);
     },
 
+    /**
+     * The class details (Modality, Meeting Times, Credit Options, Event Text...) are
+     * label/value pairs in TSS forms; several are always empty. Pairs with nothing in
+     * them are put away on phones, and come back when TSS fills them.
+     */
+    hideEmptyPairs(page) {
+      const narrow = this.ctx.isNarrow();
+      for (const cell of page.querySelectorAll('.sapUiFormResGridCont > .sapUiRespGridBreak')) {
+        const value = cell.nextElementSibling;
+        if (!cell.querySelector('.sapMLabel') || !value || value.classList.contains('sapUiRespGridBreak')) continue;
+        const empty = narrow && !text(value) && !value.querySelector('input, textarea, button, a, img, .sapUiIcon, .sapMObjStatusIcon');
+        for (const el of [cell, value]) {
+          const mine = el.getAttribute('data-tssp-hide') === HIDE;
+          if (empty && !mine) this.ctx.hideEl(el, HIDE);
+          else if (!empty && mine) this.ctx.unhideEl(el);
+        }
+      }
+    },
+
     /** Two columns of fields; the ones you can change become boxes you tap to pick. */
     tidy(page) {
       if (!page.hasAttribute('data-tssp-enroll-page')) page.setAttribute('data-tssp-enroll-page', '');
+      this.hideEmptyPairs(page);
       const head = page.querySelector('.sapUxAPObjectPageHeaderContent') || page.querySelector('.sapUxAPObjectPageHeaderDetails');
       if (!head) return;
       const fields = [];

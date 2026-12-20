@@ -222,6 +222,16 @@ html.tssp-picking * {
   html.tssp-tables .sapMListTblSubCntRow[data-tssp-wide] {
     grid-column: 1 / -1 !important;
   }
+  /* An instructor with a RateMyProfessors chip: the whole row, name and chip side by side. */
+  html.tssp-tables .sapMListTblSubCntRow:has(.tssp-rmp) {
+    grid-column: 1 / -1 !important;
+  }
+  html.tssp-tables .sapMListTblSubCntRow:has(.tssp-rmp) > .sapMListTblSubCntVal {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 2px 8px !important;
+  }
   html.tssp-tables .sapMListTblSubCntHdr,
   html.tssp-tables .sapMListTblSubCntHdr .sapMText {
     margin: 0 !important;
@@ -255,6 +265,27 @@ html.tssp-picking * {
     padding-left: 0 !important;
     padding-right: 0 !important;
   }
+  /* A list's title next to a search box (My Courses: "Modules (7)" squeezed to
+     "Modul..."): the title gets its own line, the search box the one below. */
+  html.tssp-phonefit .sapMListHdrTBar:has(> .sapMTitle):has(> .sapMSF) {
+    flex-wrap: wrap !important;
+    height: auto !important;
+    row-gap: 4px !important;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+  }
+  html.tssp-phonefit .sapMListHdrTBar:has(> .sapMSF) > .sapMTitle {
+    flex: 1 0 100% !important;
+    max-width: none !important;
+    width: auto !important;
+  }
+  html.tssp-phonefit .sapMListHdrTBar:has(> .sapMTitle) > .sapMSF {
+    flex: 1 1 0 !important;
+    width: auto !important;
+  }
+  html.tssp-phonefit .sapMListHdrTBar:has(> .sapMTitle):has(> .sapMSF) > .sapMTBSpacer {
+    display: none !important;
+  }
 }
 
 /* "More filters" button added under folded filter bars (phone.js). */
@@ -275,6 +306,32 @@ html.tssp-picking * {
 }
 html.tssp-dark .tssp-filter-toggle {
   color: #8fc5ff;
+}
+/* With filters folded, Go and Adapt Filters get a row of their own instead of
+   floating over the last field. */
+.sapUiAFLayout[data-tssp-folded] {
+  height: auto !important;
+  padding-bottom: 0 !important;
+}
+.sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutItem {
+  margin-bottom: 0 !important;
+}
+.sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd {
+  position: static !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+  width: 100% !important;
+  height: auto !important;
+  margin: 6px 0 0 !important;
+  padding: 0 4px !important;
+  box-sizing: border-box !important;
+}
+.sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd > .sapUiVlt {
+  width: auto !important;
+  float: none !important;
+}
+.sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd > .sapUiVlt > .sapUiVltCell:first-child:not(:has(:is(.sapMText, .sapMLabel):not(:empty))) {
+  display: none !important;
 }
 
 /* ---------- Dark mode polish ---------- */

@@ -300,6 +300,13 @@ test('professorQuery and pickProfessor match TSS names to RateMyProfessors', () 
   assert.equal(P.pickProfessor('José Núñez', [{ firstName: 'Jose', lastName: 'Nunez', numRatings: 2 }]).lastName, 'Nunez');
   assert.equal(P.pickProfessor('Mary Smith-Jones', [{ firstName: 'Mary', lastName: 'Smith-Jones', numRatings: 1 }]).lastName, 'Smith-Jones');
   assert.equal(P.pickProfessor('Riley Stone', c), null);
+  // Different first names that share a letter are different people.
+  assert.equal(P.pickProfessor('Avery B. Edwards', [{ firstName: 'Alexis', lastName: 'Edwards', numRatings: 9 }]), null);
+  assert.equal(P.pickProfessor('Avery Edwards Jr.', [{ firstName: 'Alexis', lastName: 'Edwards', numRatings: 9 }, { firstName: 'Avery', lastName: 'Edwards', numRatings: 1 }]).firstName, 'Avery');
+  // A middle name someone goes by, and an initial on RateMyProfessors.
+  assert.equal(P.pickProfessor('Jordan Blake Quill', [{ firstName: 'Blake', lastName: 'Quill', numRatings: 2 }]).firstName, 'Blake');
+  assert.equal(P.pickProfessor('Jordan Quill', [{ firstName: 'J.', lastName: 'Quill', numRatings: 2 }]).firstName, 'J.');
+  assert.equal(P.pickProfessor('Jordan Quill', [{ firstName: 'K.', lastName: 'Quill', numRatings: 2 }]), null);
 });
 
 test('timetableWeek lays out one week of My Timetable for a phone list', () => {

@@ -634,6 +634,9 @@ await ctx.close();
       field('Event Package Name', 'ABC-125 (P-001-001)') + field('Open Seats', '58') + '</div></div>' +
       '<section class="sapUxAPObjectPageSection sapUiLocalBusy" id="enroll-loadingSection" style="display:block;height:120px"><div class="sapUxAPBlockContainer"><div class="sapMVBox"></div></div>' +
       '<div class="sapMBusyIndicator">...</div><div style="display:none">Show More</div></section>' +
+      '<div class="sapUiFormResGridCont">' +
+      '<div class="sapUiRespGridBreak" id="pair-room-l"><span class="sapMLabel"><bdi>Location / Room</bdi></span></div><div id="pair-room-v"><span class="sapMText">Center Hall Room 119</span></div>' +
+      '<div class="sapUiRespGridBreak" id="pair-mod-l"><span class="sapMLabel"><bdi>Modality</bdi></span></div><div id="pair-mod-v"><span class="sapMText" id="pair-mod-t"></span></div></div>' +
       '<section class="sapUxAPObjectPageFooter sapMFooter-CTX" id="enroll-foot" style="position:fixed;left:8px;right:8px;bottom:8px;height:40px;overflow:hidden">' +
       '<div class="sapMTB sapMOTB sapUxAPObjectPageFloatingFooter" style="display:flex;height:40px;align-items:center">' +
       '<button class="sapMBtnBase sapMBtn" id="enroll-btn" onclick="window.__enrolled++"><span class="sapMBtnInner sapMBtnEmphasized"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button>' +
@@ -661,6 +664,12 @@ await ctx.close();
   check('phone: the TS+ circle stays clear of the Enroll bar', en.clear, JSON.stringify(en));
   check('phone: enrollment fields in two columns, what you can change on its own row, no big icon',
     en.twoCols && en.gradingWide && en.avatar === 'none' && en.picks.join() === 'Grading Option,Viewing', JSON.stringify(en));
+  const shown = (id) => p.evaluate((id) => getComputedStyle(document.getElementById(id)).display !== 'none', id);
+  check('phone: class details with nothing in them are left out, filled ones stay',
+    !(await shown('pair-mod-l')) && !(await shown('pair-mod-v')) && (await shown('pair-room-l')) && (await shown('pair-room-v')));
+  await p.evaluate(() => { document.getElementById('pair-mod-t').textContent = 'In Person'; });
+  await p.waitForTimeout(700);
+  check('phone: an empty detail comes back when TSS fills it', (await shown('pair-mod-l')) && (await shown('pair-mod-v')));
   await p.locator('[data-tssp-field="Grading Option"] [data-tssp-pick]').tap({ position: { x: 30, y: 20 } });
   await p.locator('#edit-Viewing').tap();
   check('phone: tapping a field box presses TSS\'s own button, and the arrow still works', (await p.evaluate(() => window.__picked.join())) === 'Grading Option,Viewing', await p.evaluate(() => window.__picked.join()));
@@ -672,6 +681,21 @@ await ctx.close();
   await p.waitForTimeout(1300);
   check('phone: the loading section comes back when TSS fills it', await p.evaluate(() => getComputedStyle(document.getElementById('enroll-loadingSection')).display !== 'none'));
   await p.evaluate(() => document.getElementById('enroll-page').remove());
+
+  // My Courses: a list title beside a search box gets its own line instead of "Modul...".
+  await p.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div class="sapMList" id="mods" style="position:fixed;left:0;right:0;top:0;z-index:5;background:#fff">' +
+    '<div class="sapMIBar sapMTB sapMListHdr sapMListHdrTBar" style="display:flex;align-items:center;height:44px;padding:0 16px">' +
+    '<h1 class="sapMTitle sapMTitleNoWrap sapMTitleMaxWidth sapMTBShrinkItem" id="mods-title" style="flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span>Modules (7)</span></h1>' +
+    '<div class="sapMTBSpacer" style="flex:1"></div><div class="sapMSF sapMTBShrinkItem" id="mods-search" style="width:268px;flex:0 1 auto"><form><input style="width:100%"></form></div>' +
+    '<button class="sapMBtn" style="width:32px">F</button></div></div>'));
+  await p.waitForTimeout(100);
+  const mods = await p.evaluate(() => {
+    const t = document.getElementById('mods-title');
+    const sf = document.getElementById('mods-search').getBoundingClientRect();
+    return { cut: t.scrollWidth > t.clientWidth + 1, titleBottom: Math.round(t.getBoundingClientRect().bottom), searchTop: Math.round(sf.top), searchW: Math.round(sf.width) };
+  });
+  check('phone: a list title beside a search box is not cut off, the search box goes below', !mods.cut && mods.searchTop >= mods.titleBottom && mods.searchW > 200, JSON.stringify(mods));
+  await p.evaluate(() => document.getElementById('mods').remove());
 
   // The profile card is a slim bar with name and TSN; tapping it shows the photo, email and address.
   const me = () => p.evaluate(() => {
@@ -795,6 +819,14 @@ await ctx.close();
   }));
   check('phone: filters keep search, required and filled-in ones', JSON.stringify(f.shown) === JSON.stringify(['search', 'Academic Year', 'Term', 'Instructor']), JSON.stringify(f));
   check('phone: the rest fold behind "More filters"', f.btn === 'More filters (10)' && f.header < 360, JSON.stringify(f));
+  const goRow = await pg.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const fields = [...document.querySelectorAll('#soc-layout > .sapUiAFLayoutItem[data-filter]')].filter((x) => getComputedStyle(x).display !== 'none');
+    const go = box(document.getElementById('soc-go'));
+    const toggle = box(document.querySelector('.tssp-filter-toggle'));
+    return { goTop: Math.round(go.top), fieldsBottom: Math.round(Math.max(...fields.map((x) => box(x).bottom))), goBottom: Math.round(go.bottom), toggleTop: Math.round(toggle.top), right: Math.round(innerWidth - go.right) };
+  });
+  check('phone: with filters folded, Go and Adapt Filters sit on their own row, not over a field', goRow.goTop >= goRow.fieldsBottom && goRow.goBottom <= goRow.toggleTop + 1, JSON.stringify(goRow));
   await pg.locator('.tssp-filter-toggle').tap();
   await pg.waitForTimeout(200);
   const f2 = await pg.evaluate(() => ({
@@ -833,6 +865,8 @@ await ctx.close();
   check('phone: one line per term, newest first, in-progress courses noted', ah.terms.length === 3 && /^Fall Quarter 2025\s*4 units · GPA 4\.000 · 1 in progress/.test(ah.terms[0]) && /^Winter Quarter 2025\s*12 units · GPA 3\.567/.test(ah.terms[1]) && /^Fall Quarter 2024\s*12 units · GPA 3\.650/.test(ah.terms[2]), JSON.stringify(ah.terms));
   check('phone: Cumulative Summary gets the Letter, P/NP and total table', ah.cumHidden && /Total\s*28\.00\s*28\.00\s*24\.00/.test(ah.total.replace(/(\d)(?=\d+\.\d\d)/g, '$1 ')) || /Total28\.0028\.0024\.00/.test(ah.total), JSON.stringify([ah.total, ah.upper]));
   check('phone: upper division units passed', /4\.00$/.test(ah.upper), ah.upper);
+  const deg = await pg.evaluate(() => ['ah-deg-note1', 'ah-deg-note2'].map((id) => getComputedStyle(document.getElementById(id)).display !== 'none'));
+  check('phone: a note TSS shows twice in a row shows once', deg.join() === 'true,false', JSON.stringify(deg));
   await pg.locator('.tssp-ah-whatif summary').tap();
   await pg.locator('.tssp-ah-whatif button', { hasText: 'Add a course' }).tap();
   await pg.waitForTimeout(400);
@@ -897,6 +931,14 @@ await ctx.close();
     return { text: c && c.textContent, state: c && c.getAttribute('data-state'), staff: !!document.querySelector('#soc-events-body .sapMListTblSubCntVal .sapMText + .tssp-rmp') };
   });
   check('phone: instructor gets a ratings chip (none for "Staff")', chip.state === 'noperm' && /Ratings/.test(chip.text) && !chip.staff, JSON.stringify(chip));
+  const chipFit = await pg.evaluate(() => {
+    const c = document.querySelector('#soc-prof + .tssp-rmp');
+    const row = c.closest('.sapMListTblSubCntRow').getBoundingClientRect();
+    const name = document.getElementById('soc-prof');
+    const box = c.getBoundingClientRect();
+    return { chipRight: Math.round(box.right), rowRight: Math.round(row.right), rowW: Math.round(row.width), nameCut: name.scrollWidth > name.clientWidth + 1, sameLine: Math.abs(box.top + box.height / 2 - (name.getBoundingClientRect().top + name.getBoundingClientRect().height / 2)) < 8 };
+  });
+  check('phone: the instructor and the chip get a whole row, nothing cut off', chipFit.chipRight <= chipFit.rowRight && chipFit.rowW > 250 && !chipFit.nameCut && chipFit.sameLine, JSON.stringify(chipFit));
   await pg.locator('#soc-prof + .tssp-rmp').tap();
   await pg.waitForTimeout(300);
   const rmpPanel = await pg.evaluate(() => ({ panel: document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '', rowTap: window.__rowTap || 0 }));
