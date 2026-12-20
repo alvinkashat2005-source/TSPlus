@@ -53,6 +53,7 @@ const GROUPS = [
       { key: 'keepAlive', label: 'Keep me signed in', help: 'Stops idle timeouts while TSS is open.' },
       { key: 'keepAliveMinutes', label: 'Keep-alive every (minutes)', type: 'number', min: 2, max: 30, dependsOn: 'keepAlive' },
       { key: 'sessionRecovery', label: 'Session recovery', help: 'After a timeout, sign back in and return to the same page.' },
+      { key: 'fixStuckPages', label: 'Fix the wrong-page glitch', help: 'Reloads by itself when TSS shows My Home in place of the page it was opening.' },
       { key: 'loadingWatchdog', label: 'Stuck-loading helper', help: 'Offers a reload when TSS spins too long.' },
       { key: 'watchdogSeconds', label: 'Offer reload after (seconds)', type: 'number', min: 10, max: 120, dependsOn: 'loadingWatchdog' },
       { key: 'maintenanceBanner', label: 'Maintenance warning', help: 'TSS is down nightly 11 p.m. to 7 a.m. PT.' },

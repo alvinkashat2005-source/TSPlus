@@ -350,6 +350,41 @@ if (shots) {
   await page.screenshot({ path: path.join(shots, 'palette.png') });
 }
 
+// Wrong-page glitch: the address names the Student page, but TSS shows My Home. TS+ reloads by itself, at most twice.
+{
+  const gp = await ctx.newPage();
+  await gp.goto('https://tss.ucsd.edu/fiori#Launchpad-openFLPPage?pageId=YUCSD_P_STU&spaceId=YUCSD_SP_STUDENT');
+  await gp.waitForFunction(() => document.getElementById('tssplus-root'));
+  const glitch = () => gp.evaluate(() => {
+    window.__notReloaded = true;
+    const d = document.createElement('div');
+    d.id = '__renderer0---homeApp-component---myhome';
+    d.textContent = 'Pages Apps Favorites';
+    d.style.height = '300px';
+    document.body.prepend(d);
+  });
+  await glitch();
+  await gp.waitForFunction(() => !window.__notReloaded, null, { timeout: 8000 }).catch(() => {});
+  check('wrong-page glitch: TS+ reloads by itself', await gp.evaluate(() => !window.__notReloaded && JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length === 1));
+  await gp.waitForFunction(() => document.getElementById('tssplus-root'));
+  await gp.evaluate(() => sessionStorage.setItem('tssp-stuck-reloads', JSON.stringify([Date.now(), Date.now()])));
+  await glitch();
+  await gp.waitForTimeout(4000);
+  const guard = await gp.evaluate(() => ({ stayed: !!window.__notReloaded, toast: document.getElementById('tssplus-root').shadowRoot.querySelector('.toast[data-id=stuck]')?.textContent || '' }));
+  check('wrong-page glitch: never loops, offers Reload after two', guard.stayed && /Reload/.test(guard.toast), JSON.stringify(guard));
+  await gp.evaluate(() => { document.getElementById('__renderer0---homeApp-component---myhome').remove(); window.__notReloaded = true; location.hash = '#Shell-home'; });
+  await gp.evaluate(() => {
+    const d = document.createElement('div');
+    d.id = '__renderer0---homeApp-component---myhome';
+    d.style.height = '300px';
+    document.body.prepend(d);
+    sessionStorage.removeItem('tssp-stuck-reloads');
+  });
+  await gp.waitForTimeout(3500);
+  check('wrong-page glitch: My Home opened on purpose is left alone', await gp.evaluate(() => !!window.__notReloaded));
+  await gp.close();
+}
+
 // Popup renders
 const extId = sw.url().split('/')[2];
 const popup = await ctx.newPage();

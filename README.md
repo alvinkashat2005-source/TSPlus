@@ -61,6 +61,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Collect pages** | Turn it on from the TS+ menu, browse TSS, and TS+ saves a snapshot of each page, including its text, (and each state, such as search results or a pop-up) once it finishes loading. Share them all as one file when you're done. Snapshots stay on your device until you share them. Unlike a report, page text is not masked: this is a debugging tool for the developer and will be removed before release. It can also save a screenshot of each view: browsers only allow that with access to all websites, so TS+ asks for it separately ("Allow screenshots" in the Collect pages panel) and only takes screenshots of TSS while collect mode is on. A pill at the top shows it's on, and it turns itself off after 3 hours. | Reviewing the whole site from a phone without sharing one file per page. |
 | **Keep me signed in** | Quietly touches TSS every few minutes so it does not time out while open. | Timeout errors after inactivity. |
 | **Session recovery** | Detects "session expired" dialogs, offers one-click sign-in, and returns you to the page you were on. | Having to start over after a timeout. |
+| **Wrong-page fix** | When TSS opens its "My Home" screen (Pages, Apps, Favorites) in place of the page in the address, TS+ reloads by itself. At most twice in two minutes; after that it only offers a Reload button, so it can never loop. | A frequent TSS glitch on the home page that only a reload fixes. |
 | **Stuck-loading helper** | If TSS spins longer than a set time, offers a reload. | Endless "loading courses" during booking. |
 | **Maintenance warning** | Banner before and during the nightly 11 p.m. to 7 a.m. PT downtime. | Pages silently failing late at night. |
 | **Booking window reminders** | Desktop notifications 15 minutes and 1 minute before each enrollment window. Click to open TSS and sign in early. | Missing or being late to a booking window. |
@@ -93,7 +94,7 @@ npm run lint:firefox  # Mozilla's add-on linter on dist/firefox
 FIREFOX_BIN=... GECKODRIVER=... npm run e2e:firefox   # real Firefox via geckodriver
 ```
 
-The end-to-end tests use a mock page with UI5 class names because the real TSS needs a UCSD login. They cover course search, the palette, the planner filling itself from a timetable, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, session recovery, reminders, and the phone layouts. The Firefox test serves the mock page over HTTPS on port 443 and points `tss.ucsd.edu` at it, so it needs `openssl` and permission to use that port.
+The end-to-end tests use a mock page with UI5 class names because the real TSS needs a UCSD login. They cover course search, the palette, the planner filling itself from a timetable, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, the wrong-page fix, session recovery, reminders, and the phone layouts. The Firefox test serves the mock page over HTTPS on port 443 and points `tss.ucsd.edu` at it, so it needs `openssl` and permission to use that port.
 
 ## Known limits
 

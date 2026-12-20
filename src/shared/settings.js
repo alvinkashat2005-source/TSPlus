@@ -40,6 +40,7 @@
     keepAliveMinutes: 8,
     sessionRecovery: true, // offer to return to the last page after a timeout
     loadingWatchdog: true, // offer a reload when TSS hangs on a spinner
+    fixStuckPages: true, // reload by itself when TSS opens My Home in place of the page in the address
     watchdogSeconds: 25,
     maintenanceBanner: true, // nightly 11pm to 7am PT downtime notice
 
