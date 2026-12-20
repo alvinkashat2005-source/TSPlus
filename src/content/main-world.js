@@ -2,7 +2,9 @@
  * Runs in the page's own JavaScript world (not the extension's isolated one)
  * so it can talk to SAP UI5. It only answers TS+ events: the theme, the logo,
  * and, when asked, the entries of TSS calendars (My Timetable) for the weekly
- * planner. Nothing is sent anywhere; the answers stay in this tab.
+ * planner. It can also press one of TSS's own buttons when TS+ asks (the
+ * enrollment page's tap-to-pick boxes). Nothing is sent anywhere; the answers
+ * stay in this tab.
  */
 (function () {
   let originalTheme = null;
@@ -131,6 +133,25 @@
       entries = null;
     }
     document.dispatchEvent(new CustomEvent('tssplus:classes', { detail: JSON.stringify(entries) }));
+  });
+
+  // Presses one of TSS's own buttons by id, as a tap would (enrollment page field boxes).
+  // On touch phones UI5 ignores clicks sent from script, so this goes through UI5 itself.
+  document.addEventListener('tssplus:press', (e) => {
+    try {
+      const id = String(e.detail || '');
+      if (!id || !ui5Ready()) return;
+      const Element = sap.ui.require && sap.ui.require('sap/ui/core/Element');
+      const ctl = (Element && Element.getElementById ? Element.getElementById(id) : null) || sap.ui.getCore().byId(id);
+      if (!ctl || !ctl.isA || !ctl.isA('sap.m.Button')) return;
+      if (ctl.getEnabled && !ctl.getEnabled()) return;
+      if (ctl.getVisible && !ctl.getVisible()) return;
+      ctl.firePress();
+      const dom = ctl.getDomRef && ctl.getDomRef();
+      if (dom) dom.dispatchEvent(new Event('tssplus-pressed')); // tells TS+ it went through
+    } catch (_) {
+      /* not a UI5 button: nothing to do */
+    }
   });
 
   document.addEventListener('tssplus:theme', (e) => {

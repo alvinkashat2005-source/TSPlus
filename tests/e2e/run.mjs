@@ -613,26 +613,63 @@ await ctx.close();
   const picSharp = await pic('sharp');
   const picPlain = await pic('plain');
   check('phone: a moved link\'s picture follows TSS\'s, and falls back when the sharper file is missing', picSharp === 'https://tss.ucsd.edu/pics/aid.png' && picPlain === 'https://tss.ucsd.edu/pics/aid.png', JSON.stringify({ picSharp, picPlain }));
-  // The enrollment page: "Enroll / Save" in TSS's bottom bar becomes a big full-width button, clear of the TS+ circle.
+  // The enrollment page (an ObjectPage, shaped like a collected snapshot): a big "Enroll / Save" in TSS's
+  // fixed 40px bottom strip, fields in two columns, tap-to-pick boxes, and the endless loading section put away.
   await p.evaluate(() => {
     window.__enrolled = 0;
-    document.body.insertAdjacentHTML('beforeend', '<div class="sapFDynamicPageFooter" id="enroll-foot" style="position:fixed;left:8px;right:8px;bottom:8px;z-index:5;background:#1d232a">' +
-      '<div class="sapMTB sapMOTB" style="display:flex;height:44px;align-items:center"><div class="sapMTBSpacer" style="flex:1"></div>' +
+    window.__picked = [];
+    const field = (label, value, edit) => '<div class="sapMVBox sapMFlexBox sapUiSmallMargin" style="margin:16px">' +
+      '<div class="sapMFlexItem"><label class="sapMLabel">' + label + '</label></div>' +
+      '<div class="sapMFlexItem"><div class="sapMHBox sapMFlexBox" style="display:flex"><div class="sapMObjStatus"><span class="sapMObjStatusText">' + value + '</span></div>' +
+      (edit ? '<button class="sapMBtnBase sapMBtn customEditBtn' + (edit === 'off' ? ' sapMBtnDisabled' : '') + '" id="edit-' + label.split(' ')[0] + '" onclick="window.__picked.push(\'' + label + '\')"><span class="sapMBtnInner">v</span></button>' : '') +
+      '</div></div></div>';
+    document.body.insertAdjacentHTML('beforeend', '<div class="sapUxAPObjectPageLayout" id="enroll-page" style="position:fixed;inset:0;z-index:5;overflow:auto;background:#1d232a;color:#f5f6f7">' +
+      '<header class="sapUxAPObjectPageHeaderDetails"><span class="sapMLabel">sticky</span><span class="sapMText">ABC-125</span></header>' +
+      '<div class="sapUxAPObjectPageHeaderContent"><span class="sapUxAPObjectPageHeaderContentImageContainer" id="enroll-avatar" style="display:block;width:80px;height:80px"></span>' +
+      '<h2>Introduction to Example Studies</h2><div class="sapMFlexBox sapMFlexBoxWrapWrap" id="enroll-fields" style="display:flex;flex-wrap:wrap">' +
+      field('Course', 'ABC-125') + field('Credits', '4 CRH', 'off') + field('Viewing', 'Main Campus All Courses (UN)', 'on') +
+      field('Grading Option', 'Select', 'on') + field('Academic Year &amp; Session', '2026/2027 - Winter Quarter') +
+      field('Event Package Name', 'ABC-125 (P-001-001)') + field('Open Seats', '58') + '</div></div>' +
+      '<section class="sapUxAPObjectPageSection sapUiLocalBusy" id="enroll-loadingSection" style="display:block;height:120px"><div class="sapUxAPBlockContainer"><div class="sapMVBox"></div></div>' +
+      '<div class="sapMBusyIndicator">...</div><div style="display:none">Show More</div></section>' +
+      '<section class="sapUxAPObjectPageFooter sapMFooter-CTX" id="enroll-foot" style="position:fixed;left:8px;right:8px;bottom:8px;height:40px;overflow:hidden">' +
+      '<div class="sapMTB sapMOTB sapUxAPObjectPageFloatingFooter" style="display:flex;height:40px;align-items:center">' +
       '<button class="sapMBtnBase sapMBtn" id="enroll-btn" onclick="window.__enrolled++"><span class="sapMBtnInner sapMBtnEmphasized"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button>' +
-      '<button class="sapMBtnBase sapMBtn" id="star-btn"><span class="sapMBtnInner">*</span></button></div></div>');
+      '<button class="sapMBtnBase sapMBtn" id="star-btn"><span class="sapMBtnInner">*</span></button></div></section></div>');
   });
-  await p.waitForTimeout(700);
+  await p.waitForTimeout(900);
   const en = await p.evaluate(() => {
-    const b = document.getElementById('enroll-btn').getBoundingClientRect();
-    const bar = document.querySelector('#enroll-foot .sapMTB').getBoundingClientRect();
+    const box = (id) => document.getElementById(id).getBoundingClientRect();
+    const b = box('enroll-btn');
+    const foot = box('enroll-foot');
     const l = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect();
-    return { w: Math.round(b.width), h: Math.round(b.height), vw: innerWidth, star: getComputedStyle(document.getElementById('star-btn')).display !== 'none', clear: l.bottom <= bar.top };
+    const f = (name) => document.querySelector(`[data-tssp-field="${name}"]`)?.getBoundingClientRect();
+    const course = f('Course'), credits = f('Credits'), grading = f('Grading Option');
+    return {
+      w: Math.round(b.width), h: Math.round(b.height), vw: innerWidth, uncut: b.bottom <= foot.bottom + 0.5 && b.top >= foot.top - 0.5,
+      star: getComputedStyle(document.getElementById('star-btn')).display !== 'none', clear: l.bottom <= foot.top,
+      twoCols: !!course && !!credits && Math.abs(course.top - credits.top) < 2 && credits.left > course.right,
+      gradingWide: !!grading && grading.width > innerWidth * 0.7,
+      avatar: getComputedStyle(document.getElementById('enroll-avatar')).display,
+      picks: [...document.querySelectorAll('[data-tssp-pick]')].map((r) => r.closest('[data-tssp-field]').getAttribute('data-tssp-field')).sort()
+    };
   });
-  check('phone: "Enroll / Save" is a big full-width button, star kept', en.w > en.vw * 0.6 && en.h >= 48 && en.star, JSON.stringify(en));
+  check('phone: "Enroll / Save" is a big full-width button, star kept', en.w > en.vw * 0.6 && en.h >= 44 && en.star, JSON.stringify(en));
+  check('phone: TSS\'s 40px bottom strip grows so the Enroll button is not cut off', en.uncut, JSON.stringify(en));
   check('phone: the TS+ circle stays clear of the Enroll bar', en.clear, JSON.stringify(en));
+  check('phone: enrollment fields in two columns, what you can change on its own row, no big icon',
+    en.twoCols && en.gradingWide && en.avatar === 'none' && en.picks.join() === 'Grading Option,Viewing', JSON.stringify(en));
+  await p.locator('[data-tssp-field="Grading Option"] [data-tssp-pick]').tap({ position: { x: 30, y: 20 } });
+  await p.locator('#edit-Viewing').tap();
+  check('phone: tapping a field box presses TSS\'s own button, and the arrow still works', (await p.evaluate(() => window.__picked.join())) === 'Grading Option,Viewing', await p.evaluate(() => window.__picked.join()));
   await p.locator('#enroll-btn').tap();
   check('phone: the big Enroll button is still TSS\'s own button', (await p.evaluate(() => window.__enrolled)) === 1);
-  await p.evaluate(() => document.getElementById('enroll-foot').remove());
+  await p.waitForTimeout(4600);
+  check('phone: TSS\'s empty loading section is put away after a few seconds', await p.evaluate(() => getComputedStyle(document.getElementById('enroll-loadingSection')).display === 'none'));
+  await p.evaluate(() => document.querySelector('#enroll-loadingSection .sapMVBox').append('Prerequisites'));
+  await p.waitForTimeout(1300);
+  check('phone: the loading section comes back when TSS fills it', await p.evaluate(() => getComputedStyle(document.getElementById('enroll-loadingSection')).display !== 'none'));
+  await p.evaluate(() => document.getElementById('enroll-page').remove());
 
   // The profile card is a slim bar with name and TSN; tapping it shows the photo, email and address.
   const me = () => p.evaluate(() => {

@@ -1,13 +1,14 @@
 /* TS+ colors for what it draws into TSS pages. TSS does not expose its theme
    as CSS variables, so these copy Horizon's light and dark values (dark ones
-   read from snapshots of the real pages) and follow TS+'s dark class. */
+   read from snapshots of the real pages) and follow TS+'s dark class, or
+   TSS's own dark theme when TS+ leaves the theme alone. */
 html {
   --tssp-text: #1d2d3e; --tssp-label: #556b82; --tssp-link: #0064d9; --tssp-line: #e5e5e5;
   --tssp-pos: #256f3a; --tssp-crit: #b44f00; --tssp-neg: #aa0808; --tssp-card: #ffffff;
   --tssp-hover: rgba(0, 100, 217, .08);
   --tssp-font: "72", "72full", Arial, Helvetica, sans-serif;
 }
-html.tssp-dark {
+html.tssp-dark, html.sapUiTheme-sap_horizon_dark, html.sapUiTheme-sap_horizon_hcb {
   --tssp-text: #f5f6f7; --tssp-label: #8396a8; --tssp-link: #4db1ff; --tssp-line: #354a5f;
   --tssp-pos: #5dc122; --tssp-crit: #ffb23b; --tssp-neg: #ff8888; --tssp-card: #1d232a;
   --tssp-hover: rgba(77, 177, 255, .12);
@@ -815,14 +816,20 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
   html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMQuickViewPage) { height: auto !important; }
 }
 
-/* Enrollment page: "Enroll / Save" is a big full-width button in TSS's bottom bar (phones). */
+/* Enrollment page, phones: a big "Enroll / Save", fields in two columns, tap-to-pick boxes (features/enroll.js). */
 @media (max-width: 640px) {
+  /* TSS's bottom strip is a fixed 40px: let it grow upward with the bar. */
+  [data-tssp-enroll-foot] {
+    height: auto !important;
+    min-height: 0 !important;
+  }
   [data-tssp-enroll-bar] {
     height: auto !important;
-    min-height: 64px !important;
-    padding: 8px 10px !important;
+    min-height: 56px !important;
+    padding: 6px 8px !important;
     gap: 8px !important;
     align-items: center !important;
+    box-sizing: border-box !important;
   }
   [data-tssp-enroll-bar] > .sapMTBSpacer {
     display: none !important;
@@ -831,14 +838,14 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
     flex: 1 1 auto !important;
     width: auto !important;
     max-width: none !important;
-    height: 48px !important;
+    height: 44px !important;
     margin: 0 !important;
     padding: 0 !important;
   }
   button[data-tssp-enroll] > .sapMBtnInner {
     width: 100% !important;
-    height: 48px !important;
-    min-height: 48px !important;
+    height: 44px !important;
+    min-height: 44px !important;
     border-radius: 12px !important;
     display: flex !important;
     align-items: center !important;
@@ -846,17 +853,82 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
     font-family: var(--tssp-font) !important;
     font-size: 17px !important;
     font-weight: 700 !important;
-    letter-spacing: .01em;
   }
   button[data-tssp-enroll] .sapMBtnContent {
-    line-height: 48px !important;
+    line-height: 44px !important;
   }
-  /* The other buttons in the bar (the star) get a matching height. */
+  [data-tssp-enroll-bar] > button:not([data-tssp-enroll]) {
+    height: 44px !important;
+    margin: 0 !important;
+  }
   [data-tssp-enroll-bar] > button:not([data-tssp-enroll]) > .sapMBtnInner {
-    height: 48px !important;
-    min-width: 48px !important;
+    height: 44px !important;
+    min-width: 44px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+  }
+
+  /* The decorative round icon above the title. */
+  [data-tssp-enroll-page] :is(.sapUxAPObjectPageHeaderContentImageContainer, .sapUxAPObjectPageHeaderObjectImageContainer) {
+    display: none !important;
+  }
+  [data-tssp-enroll-page] .sapUxAPObjectPageHeaderContentItem {
+    width: 100% !important;
+  }
+  [data-tssp-fields] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 14px 12px !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 8px 0 4px !important;
+  }
+  /* Two classes beat TSS's own margin class, which comes after this file. */
+  [data-tssp-fields] > [data-tssp-field] {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+  [data-tssp-field][data-tssp-wide] {
+    grid-column: 1 / -1 !important;
+  }
+  [data-tssp-field] .sapMLabel {
+    font-size: 12px !important;
+    height: auto !important;
+    line-height: 1.4 !important;
+  }
+  [data-tssp-field] .sapMFlexItem {
+    height: auto !important;
+  }
+  [data-tssp-field] .sapMObjStatusText {
+    font-size: 15px !important;
+    line-height: 1.35 !important;
+    white-space: normal !important;
+  }
+  /* What you can change: a box you tap to pick, with TSS's own arrow at its end. */
+  [data-tssp-pick] {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    min-height: 44px !important;
+    margin-top: 4px !important;
+    padding: 2px 4px 2px 12px !important;
+    box-sizing: border-box !important;
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent) !important;
+    border-radius: 10px !important;
+    background: color-mix(in srgb, currentColor 6%, transparent) !important;
+    cursor: pointer;
+  }
+  [data-tssp-pick] * {
+    text-shadow: none !important;
+  }
+  [data-tssp-pick]:active {
+    background: color-mix(in srgb, currentColor 14%, transparent) !important;
+  }
+  [data-tssp-field] button.sapMBtnDisabled {
+    display: none !important;
   }
 }
