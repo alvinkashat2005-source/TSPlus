@@ -136,7 +136,27 @@ try {
   const shotsPage = await exec(`return { hidden: document.getElementById('shots').hidden, button: !document.getElementById('allow-shots').hidden, hash: location.hash }`);
   check('collect mode can open the "Allow screenshots" page', !shotsPage.hidden && shotsPage.button, JSON.stringify(shotsPage));
 
+  // TSS's enrollment page formats dates in the time zone "PST": Chrome accepts it, Firefox throws.
+  const PST_PROBE = `const out = {};
+    try { out.str = new Date(Date.UTC(2027, 0, 11, 20)).toLocaleString('en-US', { timeZone: 'PST' }); } catch (e) { out.str = 'throws: ' + e.message; }
+    try { out.dtf = new Intl.DateTimeFormat('en-US', { timeZone: 'pst' }).resolvedOptions().timeZone; } catch (e) { out.dtf = 'throws'; }
+    try { out.call = Intl.DateTimeFormat('en-US', { timeZone: 'PST', hour: 'numeric' }).format(Date.UTC(2027, 0, 11, 20)); } catch (e) { out.call = 'throws'; }
+    try { new Intl.DateTimeFormat('en-US', { timeZone: 'Not/AZone' }); out.bad = 'accepted'; } catch (e) { out.bad = e instanceof RangeError ? 'RangeError' : 'other'; }
+    out.time = new Date(0).toLocaleTimeString('en-US', { timeZone: 'UTC' });
+    return out;`;
+  await go('about:blank');
+  const pstPlain = await exec(PST_PROBE);
+  check('plain Firefox rejects the time zone "PST" (the TSS bug)', /^throws/.test(pstPlain.str), JSON.stringify(pstPlain));
+
   await go('https://tss.ucsd.edu/fiori#Shell-home');
+  // Run in the page itself, like TSS's code (WebDriver scripts get a sandbox with its own Date and Intl).
+  const pst = await exec(`const el = document.createElement('script');
+    el.textContent = 'document.documentElement.dataset.pst = JSON.stringify((function () {' + arguments[0] + '})())';
+    document.documentElement.append(el); el.remove();
+    const out = JSON.parse(document.documentElement.dataset.pst); delete document.documentElement.dataset.pst; return out;`, [PST_PROBE]);
+  check('on TSS, "PST" works as Los Angeles time, as in Chrome',
+    pst.str === '1/11/2027, 12:00:00 PM' && pst.dtf === 'America/Los_Angeles' && pst.call === '12 PM', JSON.stringify(pst));
+  check('real time zone errors and ordinary dates are unchanged', pst.bad === 'RangeError' && pst.time === '12:00:00 AM', JSON.stringify(pst));
   for (let i = 0; i < 30 && !(await exec(`return !!document.getElementById('tssplus-root')`)); i++) await sleep(200);
   check('content scripts run on tss.ucsd.edu', await exec(`return !!document.getElementById('tssplus-root')`));
   check('launcher rendered', (await shadow(`return s.querySelectorAll('.launcher').length`)) === 1);

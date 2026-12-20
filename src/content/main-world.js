@@ -3,10 +3,69 @@
  * so it can talk to SAP UI5. It only answers TS+ events: the theme, the logo,
  * and, when asked, the entries of TSS calendars (My Timetable) for the weekly
  * planner. It can also press one of TSS's own buttons when TS+ asks (the
- * enrollment page's tap-to-pick boxes). Nothing is sent anywhere; the answers
+ * enrollment page's tap-to-pick boxes), and it fixes a Firefox-only crash in
+ * TSS's enrollment page (time zone names, below). Nothing is sent anywhere; the answers
  * stay in this tab.
  */
 (function () {
+  /*
+   * Firefox fix for TSS's own code. The enrollment page (My Courses) formats
+   * dates with the time zone "PST". Chrome accepts old abbreviations like that
+   * (it reads "PST" as Los Angeles time); Firefox follows the standard and
+   * throws "invalid time zone: PST", which stops the page halfway: the grading
+   * options never load, the loading dots never stop, and you cannot enroll.
+   * Here those abbreviations get the zone Chrome gives them, and only when
+   * Firefox would otherwise throw, so nothing that works today changes.
+   */
+  const LEGACY_ZONES = {
+    ACT: 'Australia/Darwin', AET: 'Australia/Sydney', AGT: 'America/Argentina/Buenos_Aires', ART: 'Africa/Cairo',
+    AST: 'America/Anchorage', BET: 'America/Sao_Paulo', BST: 'Asia/Dhaka', CAT: 'Africa/Maputo', CNT: 'America/St_Johns',
+    CST: 'America/Chicago', CTT: 'Asia/Shanghai', EAT: 'Africa/Nairobi', ECT: 'Europe/Paris', IET: 'America/Indiana/Indianapolis',
+    IST: 'Asia/Kolkata', JST: 'Asia/Tokyo', MIT: 'Pacific/Apia', NET: 'Asia/Yerevan', NST: 'Pacific/Auckland',
+    PLT: 'Asia/Karachi', PNT: 'America/Phoenix', PRT: 'America/Puerto_Rico', PST: 'America/Los_Angeles',
+    SST: 'Pacific/Guadalcanal', VST: 'Asia/Ho_Chi_Minh'
+  };
+  /** The options with the zone Chrome would use, or null when there is nothing to fix. */
+  function fixZone(options) {
+    if (!options || typeof options !== 'object') return null;
+    let tz;
+    try {
+      tz = options.timeZone;
+    } catch (_) {
+      return null;
+    }
+    const zone = typeof tz === 'string' && LEGACY_ZONES[tz.toUpperCase()];
+    return zone ? Object.assign({}, options, { timeZone: zone }) : null;
+  }
+  /** Runs fn(locales, options); if Firefox rejects a legacy zone name, runs it again with the real zone. */
+  function withZoneFix(fn, args) {
+    try {
+      return fn(args);
+    } catch (e) {
+      const fixed = e instanceof RangeError && fixZone(args[1]);
+      if (!fixed) throw e;
+      const again = Array.prototype.slice.call(args);
+      again[1] = fixed;
+      return fn(again);
+    }
+  }
+  try {
+    const DTF = Intl.DateTimeFormat;
+    Intl.DateTimeFormat = new Proxy(DTF, {
+      construct: (target, args, newTarget) => withZoneFix((a) => Reflect.construct(target, a, newTarget), args),
+      apply: (target, self, args) => withZoneFix((a) => Reflect.apply(target, self, a), args)
+    });
+    for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) {
+      const orig = Date.prototype[name];
+      Object.defineProperty(Date.prototype, name, {
+        configurable: true, writable: true,
+        value: { [name](...args) { return withZoneFix((a) => orig.apply(this, a), args); } }[name]
+      });
+    }
+  } catch (_) {
+    /* leave the browser's own versions */
+  }
+
   // Errors on the page, kept for collect mode's snapshots (debug only; they stay in this tab).
   const pageErrors = [];
   const note = (kind, msg, where) => {
