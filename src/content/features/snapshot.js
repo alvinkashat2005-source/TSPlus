@@ -100,16 +100,18 @@
     const entries = planner && planner.readEntries ? planner.readEntries() : null;
     if (entries && entries.length) {
       lines.push(`UI5 calendar entries (${entries.length}), as the weekly planner reads them:`);
-      for (const e of entries.slice(0, 80)) {
+      for (const e of entries.slice(0, raw ? 1500 : 80)) {
         if (raw) {
+          // One short line each, with only the fields that have something in them.
           const day = new Date(e.start);
-          lines.push(`  ${day.toDateString()} ${day.toTimeString().slice(0, 5)}-${new Date(e.end).toTimeString().slice(0, 5)} ${JSON.stringify({ ...e, start: undefined, end: undefined })}`);
+          const rest = Object.fromEntries(Object.entries(e).filter(([k, v]) => !['start', 'end'].includes(k) && v !== '' && !(v && typeof v === 'object' && !Object.keys(v).length)));
+          lines.push(`  ${day.toDateString()} ${day.toTimeString().slice(0, 5)}-${new Date(e.end).toTimeString().slice(0, 5)} ${JSON.stringify(rest)}`);
         } else {
           lines.push(`  fields: ${['title', 'text', 'description', 'type'].filter((k) => e[k]).join(', ')}; data: ${Object.keys(e.data || {}).join(', ') || 'none'}`);
         }
       }
       const found = TSSPlusParse.classesFromAppointments(entries);
-      lines.push(`  -> planner understood ${found.courses.length} course${found.courses.length === 1 ? '' : 's'}` +
+      lines.push(`  -> planner understood ${found.courses.length} course${found.courses.length === 1 ? '' : 's'}, using ${found.first || '?'} to ${found.last || '?'}` +
         (raw ? `: ${found.courses.map((c) => `${c.code || c.title} (${c.meetings.map((m) => `${m.type} ${m.days.join('')} ${TSSPlusParse.formatMinutes(m.start)}-${TSSPlusParse.formatMinutes(m.end)} ${m.location}`.trim()).join('; ')})`).join(', ')}` : ''), '');
     } else if (entries) {
       lines.push('UI5 calendar entries: none on this page', '');

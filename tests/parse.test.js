@@ -239,6 +239,41 @@ test('classesFromAppointments turns a week of timetable entries into weekly meet
   assert.equal(r.last, '2027-01-15');
 });
 
+test('classesFromAppointments keeps one quarter and leaves out finals and one-offs', () => {
+  // Like My Timetable: "CODE-TYPE (section)" titles and nothing else, a fall quarter and the start of winter.
+  const at = (y, mo, d, h, m, mins, title) => ({ start: +new Date(y, mo, d, h, m), end: +new Date(y, mo, d, h, m + mins), title, text: '', description: '', type: 'Type01', data: {} });
+  const list = [];
+  for (let w = 0; w < 10; w++) {
+    const d = 28 + w * 7; // Mondays from Sep 28 2026 (day numbers roll over into later months)
+    list.push(at(2026, 8, d, 10, 0, 50, 'ABC-125-SE (003-000)'), at(2026, 8, d + 2, 10, 0, 50, 'ABC-125-SE (003-000)'));
+    list.push(at(2026, 8, d + 1, 20, 0, 110, 'XYZ-080-PR (001-001)'));
+  }
+  list.push(at(2026, 11, 11, 8, 0, 179, 'ABC-125-SE (003-000)')); // fall final, named like a class
+  list.push(at(2026, 10, 20, 17, 0, 170, 'XYZ-080-LE (001-000)')); // a one-off evening session
+  list.push(at(2026, 8, 26, 8, 0, 900, 'XYZ-080-LE (001-000)')); // all-day weekend entry
+  for (let w = 0; w < 5; w++) {
+    const d = 4 + w * 7; // Mondays from Jan 4 2027
+    list.push(at(2027, 0, d + 1, 11, 0, 80, 'DEF-124-SE (001-000)'), at(2027, 0, d + 3, 11, 0, 80, 'DEF-124-SE (001-000)'));
+    list.push(at(2027, 0, d, 17, 0, 170, 'GHI-100B-LE (001-000)'));
+  }
+  list.push(at(2027, 0, 14, 15, 0, 179, 'GHI-100B-LE (001-000)')); // a 2:59 block is an exam
+
+  const winter = P.classesFromAppointments(list, new Date(2026, 11, 20)); // winter break: the coming quarter
+  assert.deepEqual(winter.courses.map((c) => c.code), ['DEF 124', 'GHI 100B']);
+  assert.deepEqual(winter.courses[1].meetings, [{ type: 'LE', days: ['M'], start: 1020, end: 1190, location: '' }]);
+  assert.equal(winter.first, '2027-01-04');
+  assert.equal(winter.last, '2027-02-04');
+
+  const fall = P.classesFromAppointments(list, new Date(2026, 9, 14)); // mid fall
+  assert.deepEqual(fall.courses.map((c) => [c.code, c.meetings.map((m) => `${m.type} ${m.days.join('')} ${m.start}-${m.end}`)]), [
+    ['ABC 125', ['SE MW 600-650']],
+    ['XYZ 80', ['PR Tu 1200-1310']]]);
+  assert.equal(fall.first, '2026-09-28');
+
+  const later = P.classesFromAppointments(list, new Date(2027, 5, 1)); // after both: the latest
+  assert.deepEqual(later.courses.map((c) => c.code), ['DEF 124', 'GHI 100B']);
+});
+
 test('formatEventSchedule splits a section\'s schedule into meetings and exams', () => {
   assert.deepEqual(P.formatEventSchedule('Tu, Th 08:00 am - 09:20 am In Person @ Center Hall Room 119 Final Examination 03/18/2027 08:00 am - 10:59 am In Person @ Center Hall Room 119'), [
     { kind: 'meet', label: 'Tu Th', time: '8:00–9:20 AM', place: 'Center Hall Room 119' },

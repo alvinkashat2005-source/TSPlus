@@ -17,6 +17,7 @@
   // a class or meeting missing from a reading stays only if it was seen within the week before.
   const MERGE_DAYS = 14;
   const KEEP_DAYS = 7;
+  const DATA_VERSION = 2; // 2: one quarter at a time, finals left out
 
   const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
 
@@ -168,8 +169,15 @@
      */
     merge(data, found) {
       const DAY_ORDER = this.ctx.parse.DAY_ORDER;
-      const within = (seen, n) => Boolean(seen) && daysApart(seen, found.first) <= n;
+      // Only readings from before this one count: this reading already covers its own dates.
+      const within = (seen, n) => Boolean(seen) && seen < found.first && daysApart(seen, found.first) <= n;
       const recent = (seen) => within(seen, KEEP_DAYS);
+      if (data.v !== DATA_VERSION) {
+        // Saved by an older TS+ that could mix quarters and keep finals: start the TSS classes over, keeping colors.
+        for (const c of data.courses) if (c.source === 'tss') Object.assign(c, { meetings: [], seen: null });
+        data.synced = null;
+        data.v = DATA_VERSION;
+      }
       const keyOf = (c) => c.code || c.title;
       const old = data.courses.filter((c) => c.source === 'tss');
       const codes = new Set(found.courses.map(keyOf));
@@ -206,6 +214,10 @@
 
     use(data) {
       this.courses = data.courses || [];
+      if (data.v !== DATA_VERSION) {
+        // Until My Timetable is opened again, at least hide the finals an older TS+ took for classes.
+        for (const c of this.courses) if (c.source === 'tss') c.meetings = c.meetings.filter((m) => m.end - m.start < 179);
+      }
       this.synced = data.synced || null;
       this.enrolled = (data.enrolled && data.enrolled.list) || [];
     },

@@ -571,6 +571,8 @@
   const TYPE_WORDS = { LECTURE: 'LE', DISCUSSION: 'DI', LAB: 'LA', LABORATORY: 'LA', SEMINAR: 'SE', STUDIO: 'ST', TUTORIAL: 'TU' };
   const APPT_EXAM_RE = /\b(final|midterm|exam|FI|MI)\b/i;
   const APPT_TYPE_RE = /\b(LE|DI|LA|SE|ST|LECTURE|DISCUSSION|LAB|LABORATORY|SEMINAR|STUDIO|TUTORIAL)\b/i;
+  // My Timetable names an entry "COMM-080-PR (001-001)": course, meeting type, section.
+  const SECTION_TITLE_RE = /^[A-Z]{2,5}[ -]?\d{1,3}[A-Z]{0,2}-([A-Z]{2})\b/;
   const ROOM_RE = /\b([A-Z]{2,6})\s+(\d{1,4}[A-Z]?)\b/g;
 
   function plainValues(data, keyRe) {
@@ -611,10 +613,25 @@
     return '';
   }
 
-  function classesFromAppointments(appts) {
-    const courses = new Map();
-    let first = null;
-    let last = null;
+  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /** The Monday of the week a date falls in, as YYYY-MM-DD. */
+  function weekOf(d) {
+    const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+    return isoDay(m);
+  }
+  const TERM_GAP_DAYS = 21; // two empty weeks or more between class weeks: a break between quarters
+  const FINAL_MINUTES = [179, 180]; // UCSD finals are 3-hour slots: 8:00-10:59, 11:30-2:29, 3:00-5:59, 7:00-9:59
+
+  /**
+   * Weekly classes from the UI5 calendar entries of My Timetable.
+   * - Finals and midterms are left out: by their name, or by their length
+   *   (a 2:59 block), or because they happen only once in a quarter.
+   * - TSS can hold more than one quarter at a time. Only one is used: the
+   *   one under way on `today`, else the next one, else the latest.
+   * Returns { courses: [{ code, title, meetings: [{ type, days, start, end, location }] }], first, last }.
+   */
+  function classesFromAppointments(appts, today = new Date()) {
+    const items = [];
     for (const a of appts || []) {
       const s = new Date(a.start);
       const e = new Date(a.end);
@@ -623,26 +640,57 @@
       const others = plainValues(a.data).filter((v) => !courseish.includes(v));
       const texts = [a.title, ...courseish, a.text, a.description, ...others].filter(Boolean).map(String);
       if (texts.some((t) => APPT_EXAM_RE.test(t))) continue;
+      const start = s.getHours() * 60 + s.getMinutes();
+      const end = e.getHours() * 60 + e.getMinutes();
+      if (FINAL_MINUTES.includes(end - start)) continue;
       const code = texts.map(findCourseCode).find(Boolean) || '';
       const title = apptTitle(texts, code);
       const key = code || title;
       if (!key) continue;
-      const typed = [...plainValues(a.data, /type|category|kind|format/i), a.text || '', a.description || '', a.title || ''].map((t) => String(t).match(APPT_TYPE_RE)).find(Boolean);
+      const typed = String(a.title || '').match(SECTION_TITLE_RE) ||
+        [...plainValues(a.data, /type|category|kind|format/i), a.text || '', a.description || '', a.title || ''].map((t) => String(t).match(APPT_TYPE_RE)).find(Boolean);
       const word = typed ? typed[1].toUpperCase() : '';
       const type = TYPE_WORDS[word] || word.slice(0, 2);
-      const start = s.getHours() * 60 + s.getMinutes();
-      const end = e.getHours() * 60 + e.getMinutes();
       const location = apptLocation(a, code);
-      const day = JS_DAYS[s.getDay()];
-      if (!courses.has(key)) courses.set(key, { code, title, meetings: [] });
-      const c = courses.get(key);
-      if (!c.title && title) c.title = title;
-      let m = c.meetings.find((x) => x.type === type && x.start === start && x.end === end && x.location === location);
-      if (!m) c.meetings.push((m = { type, days: [], start, end, location }));
-      if (!m.days.includes(day)) m.days.push(day);
-      const iso = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
-      if (!first || iso < first) first = iso;
-      if (!last || iso > last) last = iso;
+      items.push({ key, code, title, type, start, end, location, day: JS_DAYS[s.getDay()], iso: isoDay(s), week: weekOf(s) });
+    }
+
+    // Split the weeks into quarters at breaks, then keep one quarter.
+    const weeks = [...new Set(items.map((i) => i.week))].sort();
+    const terms = [];
+    for (const w of weeks) {
+      const t = terms[terms.length - 1];
+      if (t && (Date.parse(w) - Date.parse(t[t.length - 1])) / 864e5 < TERM_GAP_DAYS) t.push(w);
+      else terms.push([w]);
+    }
+    const now = weekOf(today);
+    const lastWeek = (t) => t[t.length - 1];
+    const plusDays = (iso, n) => isoDay(new Date(Date.parse(`${iso}T12:00:00`) + n * 864e5));
+    const term = terms.find((t) => t[0] <= now && now <= plusDays(lastWeek(t), 7)) ||
+      terms.find((t) => t[0] > now) || terms[terms.length - 1] || [];
+    const inTerm = new Set(term);
+    let kept = items.filter((i) => inTerm.has(i.week));
+
+    // With a few weeks to go on, a time that comes up in only one week is a one-off (an exam, a review session).
+    const slot = (i) => [i.key, i.type, i.start, i.end, i.location, i.day].join('|');
+    if (term.length >= 3) {
+      const seenIn = new Map();
+      for (const i of kept) seenIn.set(slot(i), (seenIn.get(slot(i)) || new Set()).add(i.week));
+      kept = kept.filter((i) => seenIn.get(slot(i)).size >= 2);
+    }
+
+    const courses = new Map();
+    let first = null;
+    let last = null;
+    for (const i of kept) {
+      if (!courses.has(i.key)) courses.set(i.key, { code: i.code, title: i.title, meetings: [] });
+      const c = courses.get(i.key);
+      if (!c.title && i.title) c.title = i.title;
+      let m = c.meetings.find((x) => x.type === i.type && x.start === i.start && x.end === i.end && x.location === i.location);
+      if (!m) c.meetings.push((m = { type: i.type, days: [], start: i.start, end: i.end, location: i.location }));
+      if (!m.days.includes(i.day)) m.days.push(i.day);
+      if (!first || i.iso < first) first = i.iso;
+      if (!last || i.iso > last) last = i.iso;
     }
     const list = [...courses.values()];
     for (const c of list) {

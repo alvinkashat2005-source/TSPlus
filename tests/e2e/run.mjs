@@ -137,7 +137,7 @@ check('snapshot looks inside web components', snap.includes('#shadow-root') && s
 check('snapshot masks personal details shown in titles and labels', !/Jordan|Quill|01\/02\/2003|1234/.test(snap) && snap.includes('"Date of Birth: 00/00/0000"'));
 check('snapshot keeps card titles and link names', snap.includes('"TSS Apps - Main Campus"') && snap.includes('"Schedule of Classes"'));
 check('snapshot says what the planner reads from the timetable, field names only', /UI5 calendar entries \(10\)/.test(snap) && /fields: title, text, type; data: Room\n/.test(snap) &&
-  /planner understood 3 courses\n/.test(snap) && !/CENTR|Basic Data|"Room":/.test(snap.slice(0, snap.indexOf('body.'))), snap.slice(snap.indexOf('UI5 calendar'), snap.indexOf('UI5 calendar') + 300));
+  /planner understood 3 courses, using 2027-01-11 to 2027-01-15\n/.test(snap) && !/CENTR|Basic Data|"Room":/.test(snap.slice(0, snap.indexOf('body.'))), snap.slice(snap.indexOf('UI5 calendar'), snap.indexOf('UI5 calendar') + 300));
 check('snapshot records script positioning', /easyScanLayoutItemWrapper[^\n]*pos=absolute[^\n]*fixed-h/.test(snap));
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
 await page.keyboard.press('Escape');
@@ -246,6 +246,15 @@ await page.waitForTimeout(200);
 check('launcher tucks when an inner panel scrolls (like the real home page)', await page.evaluate(() => document.getElementById('ovp-scroll').scrollTop > 0 && document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').classList.contains('tucked')));
 await page.evaluate(() => { document.getElementById('ovp-scroll').scrollTop = 0; });
 await page.waitForTimeout(200);
+
+// Planner: data saved by an older TS+ (mixed quarters, a final taken for a class) is started over on the next reading.
+await sw.evaluate(() => chrome.storage.local.set({ planner: { courses: [{ id: 'old1', color: '#00629b', hidden: false, code: 'OLD 1', title: '',
+  meetings: [{ type: 'LE', days: ['F'], start: 480, end: 659, location: '', seen: '2027-01-08' }], source: 'tss', seen: '2027-01-08' }],
+synced: { first: '2026-09-24', last: '2027-01-08', at: 1 } } }));
+await page.evaluate(() => document.body.append(document.createElement('i')));
+await page.waitForTimeout(2000);
+const migrated = await sw.evaluate(async () => (await chrome.storage.local.get('planner')).planner);
+check('planner starts over from data an older TS+ saved', migrated.v === 2 && !migrated.courses.some((c) => c.code === 'OLD 1') && migrated.synced.first === '2027-01-11', JSON.stringify({ v: migrated.v, codes: migrated.courses.map((c) => c.code), synced: migrated.synced }));
 
 // Planner: fills itself from the timetable (UI5 calendar entries) and My Courses
 await page.waitForTimeout(1200);

@@ -114,9 +114,10 @@
         start: +start, end: +end,
         title: String(call(a, 'getTitle') || ''), text: String(call(a, 'getText') || ''),
         description: String(call(a, 'getDescription') || ''), type: String(call(a, 'getType') || ''),
+        tooltip: String(call(a, 'getTooltip_AsString') || ''), key: String(call(a, 'getKey') || ''),
         data
       });
-      if (out.length >= 400) break;
+      if (out.length >= 1500) break; // a whole school year of classes
     }
     return out;
   }
