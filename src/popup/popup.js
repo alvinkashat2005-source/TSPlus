@@ -18,6 +18,7 @@ const GROUPS = [
       { key: 'tidyEmpty', label: 'Shrink empty widgets', help: 'Drops big "No classes" style pictures.' },
       { key: 'compactProfile', label: 'Slim profile bar', help: 'Phones: your name and TSN at the top of the home page; tap for the rest.' },
       { key: 'mergeLinks', label: 'One app grid', help: 'Phones: the useful More Links join TSS Apps, and the More Links card goes away.' },
+      { key: 'bigEnroll', label: 'Big Enroll button', help: 'Phones: on a class\'s enrollment page, Enroll / Save is a big full-width button.' },
       { key: 'readableTimetable', label: 'Timetable as a list', help: 'Phones: My Timetable shows each day under the other, with times, course names, holidays and finals, in place of the cramped 7-column grid.' },
       { key: 'compactTables', label: 'Compact tables on phones', help: 'The extra details under each table row (like in Academic History) sit side by side instead of one per line.' },
       { key: 'compactFilters', label: 'Fewer filters on phones', help: 'Search, required and filled-in filters stay; the rest fold behind "More filters".' },

@@ -25,6 +25,7 @@
   const SHOT_QUALITY = 0.6;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyDialog, .sapMBusyIndicator, .sapUshellLoadingDialog, .sapUiBusy, .sapUiBLy.sapUiBLyBusy';
   const QUIET_MS = 2000; // the page must be still this long before it is saved
+  const BUSY_MAX_MS = 6000; // a page still showing a loading indicator after this long is saved anyway
   const MIN_GAP_MS = 10000; // at most one automatic save per page this often
   const MAX_BYTES = 9e6; // text and pictures; Chrome allows extensions 10 MB
   const AUTO_OFF_MS = 3 * 60 * 60 * 1000;
@@ -241,7 +242,14 @@
       if (this.state.on) this.placePill();
       if (!this.state.on || this.capturing || document.hidden || !document.body) return;
       if (location.hostname !== 'tss.ucsd.edu') return; // not the sign-in pages
-      if (!this.dirty || Date.now() - this.lastChange < QUIET_MS || this.isBusy()) return;
+      if (!this.dirty || Date.now() - this.lastChange < QUIET_MS) return;
+      // Wait for TSS to finish loading, but not forever: some pages keep a loading indicator up for good.
+      if (this.isBusy()) {
+        if (!this.busySince) this.busySince = Date.now();
+        if (Date.now() - this.busySince < BUSY_MAX_MS) return;
+      } else {
+        this.busySince = 0;
+      }
       const route = this.route();
       if (Date.now() - (this.lastAt[route] || 0) < MIN_GAP_MS) return;
       this.capture(route);

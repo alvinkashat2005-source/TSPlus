@@ -28,7 +28,11 @@
       if (!this.btn) return;
       const size = this.size();
       const x = this.pos.side === 'left' ? MARGIN : innerWidth - size - MARGIN;
-      const y = Math.min(innerHeight - size - MARGIN, Math.max(MARGIN, this.pos.y * innerHeight));
+      // Stay above TSS's bottom bar where TS+ made the Enroll button big, so the button is never covered.
+      const bar = document.querySelector('[data-tssp-enroll-bar]');
+      const barTop = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight;
+      const floor = Math.min(innerHeight, barTop) - size - MARGIN;
+      const y = Math.min(floor, Math.max(MARGIN, this.pos.y * innerHeight));
       Object.assign(this.btn.style, { left: `${x}px`, top: `${y}px` });
       this.btn.classList.toggle('left', this.pos.side === 'left');
     },
@@ -86,6 +90,7 @@
 
       this.onResize = () => this.place();
       window.addEventListener('resize', this.onResize);
+      this.unsubPage = this.ctx.onMutations(() => !this.btn.classList.contains('dragging') && this.place());
 
       // Tuck away while scrolling down, come back on scroll up or after a pause.
       const lastTop = new WeakMap();
@@ -154,6 +159,7 @@
       this.btn && this.btn.remove();
       this.btn = null;
       window.removeEventListener('resize', this.onResize);
+      this.unsubPage && this.unsubPage();
       window.removeEventListener('scroll', this.onScroll, { capture: true });
       document.removeEventListener('pointerdown', this.onDoc, true);
     }

@@ -178,6 +178,13 @@ check('"Save this view now" adds a view', await waitCollected(3, 5000));
 // The class planner is part of My Timetable, so it is saved with that page.
 await page.evaluate(() => { location.hash = '#ZTimetable-display'; });
 check('collect mode saves My Timetable, class planner included', await waitCollected(4, 12000));
+// Some pages (the enrollment page) keep TSS's loading dots up for good: saved anyway after a few seconds.
+await page.evaluate(() => {
+  location.hash = '#ZUSModule-display&/Detail/EventPackage/SM/1';
+  document.body.insertAdjacentHTML('beforeend', '<div id="stuck-dots" class="sapMBusyIndicator" style="width:40px;height:16px"></div>');
+});
+check('collect mode saves a page whose loading dots never go away', await waitCollected(5, 15000));
+await page.evaluate(() => document.getElementById('stuck-dots').remove());
 await page.evaluate(() => { location.hash = '#YSchedule-view'; });
 await page.waitForTimeout(300);
 await openTool('Collect mode');
@@ -187,7 +194,7 @@ await page.waitForTimeout(500);
 const colDl = page.waitForEvent('download');
 await shadowClick('Download file');
 const all = fs.readFileSync(await (await colDl).path(), 'utf8');
-check('combined file lists every view', /Views: 4 from 3 pages/.test(all) && (all.match(/^===== View \d of 4:/gm) || []).length === 4, all.slice(0, 400));
+check('combined file lists every view', /Views: 5 from 4 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
 check('the saved My Timetable view has the planner\'s contents and state', /Class planner on this page, showing: planner/.test(all) && /Planner settings: plannerSync=true/.test(all) && /#tssp-planner[^\n]*\n\s*#shadow-root[\s\S]*Add a course/.test(all), all.slice(all.indexOf('Class planner on this page'), all.indexOf('Class planner on this page') + 400));
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
 check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
@@ -606,6 +613,27 @@ await ctx.close();
   const picSharp = await pic('sharp');
   const picPlain = await pic('plain');
   check('phone: a moved link\'s picture follows TSS\'s, and falls back when the sharper file is missing', picSharp === 'https://tss.ucsd.edu/pics/aid.png' && picPlain === 'https://tss.ucsd.edu/pics/aid.png', JSON.stringify({ picSharp, picPlain }));
+  // The enrollment page: "Enroll / Save" in TSS's bottom bar becomes a big full-width button, clear of the TS+ circle.
+  await p.evaluate(() => {
+    window.__enrolled = 0;
+    document.body.insertAdjacentHTML('beforeend', '<div class="sapFDynamicPageFooter" id="enroll-foot" style="position:fixed;left:8px;right:8px;bottom:8px;z-index:5;background:#1d232a">' +
+      '<div class="sapMTB sapMOTB" style="display:flex;height:44px;align-items:center"><div class="sapMTBSpacer" style="flex:1"></div>' +
+      '<button class="sapMBtnBase sapMBtn" id="enroll-btn" onclick="window.__enrolled++"><span class="sapMBtnInner sapMBtnEmphasized"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button>' +
+      '<button class="sapMBtnBase sapMBtn" id="star-btn"><span class="sapMBtnInner">*</span></button></div></div>');
+  });
+  await p.waitForTimeout(700);
+  const en = await p.evaluate(() => {
+    const b = document.getElementById('enroll-btn').getBoundingClientRect();
+    const bar = document.querySelector('#enroll-foot .sapMTB').getBoundingClientRect();
+    const l = document.getElementById('tssplus-root').shadowRoot.querySelector('.launcher').getBoundingClientRect();
+    return { w: Math.round(b.width), h: Math.round(b.height), vw: innerWidth, star: getComputedStyle(document.getElementById('star-btn')).display !== 'none', clear: l.bottom <= bar.top };
+  });
+  check('phone: "Enroll / Save" is a big full-width button, star kept', en.w > en.vw * 0.6 && en.h >= 48 && en.star, JSON.stringify(en));
+  check('phone: the TS+ circle stays clear of the Enroll bar', en.clear, JSON.stringify(en));
+  await p.locator('#enroll-btn').tap();
+  check('phone: the big Enroll button is still TSS\'s own button', (await p.evaluate(() => window.__enrolled)) === 1);
+  await p.evaluate(() => document.getElementById('enroll-foot').remove());
+
   // The profile card is a slim bar with name and TSN; tapping it shows the photo, email and address.
   const me = () => p.evaluate(() => {
     const card = document.getElementById('card08');

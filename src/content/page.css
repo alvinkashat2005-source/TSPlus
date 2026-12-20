@@ -814,3 +814,49 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
   html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard .sapUiHLayout .sapUiHLayoutChildWrapper:not(:first-child) { display: none !important; }
   html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMQuickViewPage) { height: auto !important; }
 }
+
+/* Enrollment page: "Enroll / Save" is a big full-width button in TSS's bottom bar (phones). */
+@media (max-width: 640px) {
+  [data-tssp-enroll-bar] {
+    height: auto !important;
+    min-height: 64px !important;
+    padding: 8px 10px !important;
+    gap: 8px !important;
+    align-items: center !important;
+  }
+  [data-tssp-enroll-bar] > .sapMTBSpacer {
+    display: none !important;
+  }
+  button[data-tssp-enroll] {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: 48px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  button[data-tssp-enroll] > .sapMBtnInner {
+    width: 100% !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    border-radius: 12px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-family: var(--tssp-font) !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    letter-spacing: .01em;
+  }
+  button[data-tssp-enroll] .sapMBtnContent {
+    line-height: 48px !important;
+  }
+  /* The other buttons in the bar (the star) get a matching height. */
+  [data-tssp-enroll-bar] > button:not([data-tssp-enroll]) > .sapMBtnInner {
+    height: 48px !important;
+    min-width: 48px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
