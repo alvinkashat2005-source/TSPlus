@@ -29,6 +29,7 @@
 
     // Tools
     planner: true, // weekly calendar, conflicts, .ics export
+    plannerSync: true, // fill the planner from My Timetable and My Courses
     gpa: true, // GPA, term summaries and transcript PDF on Academic History
 
     // Reliability

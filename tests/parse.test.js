@@ -210,3 +210,31 @@ test('compareCourses puts newer terms first and sorts naturally inside a term', 
   assert.deepEqual(list.sort(P.compareCourses).map((x) => x.code + ' ' + x.session[0]),
     ['POLI-104O F', 'POLI-104Q F', 'POLI-030 S', 'CAT-003 S', 'CSE-006R S', 'POLI-006 S', 'POLI-030 S']);
 });
+
+test('classesFromAppointments turns a week of timetable entries into weekly meetings', () => {
+  const at = (d, h, m, mins, fields) => ({ start: +new Date(2027, 0, d, h, m), end: +new Date(2027, 0, d, h, m + mins), ...fields });
+  const cse = { title: 'CSE-012 Basic Data Structures', text: 'Lecture', data: { Room: 'CENTR 115' } };
+  const math = { title: 'Calculus III', text: 'LE', data: { ModuleShort: 'MATH-020C', Building: 'PCYNH', Room: '106' } };
+  const r = P.classesFromAppointments([
+    at(11, 10, 0, 50, cse), at(13, 10, 0, 50, cse), at(15, 10, 0, 50, cse),
+    at(12, 17, 0, 50, { title: 'CSE-012 Basic Data Structures', text: 'Discussion', data: { Room: 'WLH 2001' } }),
+    at(16, 8, 0, 179, { title: 'CSE-012 Basic Data Structures', text: 'Final Exam' }),
+    at(11, 10, 0, 50, math), at(13, 10, 0, 50, math),
+    at(12, 14, 0, 80, { title: 'COGS-108', text: 'Data Science in Practice · LE · CSB 001' }),
+    at(14, 14, 0, 80, { title: 'COGS-108', text: 'Data Science in Practice · LE · CSB 001' }),
+    { start: +new Date(2027, 0, 11), end: +new Date(2027, 0, 12), title: 'Holiday' },
+    at(14, 9, 0, 30, { title: 'Office hours' })
+  ]);
+  const by = Object.fromEntries(r.courses.map((c) => [c.code || c.title, c]));
+  assert.deepEqual(Object.keys(by).sort(), ['COGS 108', 'CSE 12', 'MATH 20C', 'Office hours']);
+  assert.deepEqual(by['CSE 12'].meetings, [
+    { type: 'LE', days: ['M', 'W', 'F'], start: 600, end: 650, location: 'CENTR 115' },
+    { type: 'DI', days: ['Tu'], start: 1020, end: 1070, location: 'WLH 2001' }]);
+  assert.equal(by['CSE 12'].title, 'Basic Data Structures');
+  assert.deepEqual(by['MATH 20C'].meetings, [{ type: 'LE', days: ['M', 'W'], start: 600, end: 650, location: 'PCYNH 106' }]);
+  assert.equal(by['MATH 20C'].title, 'Calculus III');
+  assert.deepEqual(by['COGS 108'].meetings, [{ type: 'LE', days: ['Tu', 'Th'], start: 840, end: 920, location: 'CSB 001' }]);
+  assert.equal(by['COGS 108'].title, 'Data Science in Practice');
+  assert.equal(r.first, '2027-01-11');
+  assert.equal(r.last, '2027-01-15');
+});

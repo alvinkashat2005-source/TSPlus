@@ -95,6 +95,26 @@
       ''
     );
 
+    // What the weekly planner can read from UI5 calendars (My Timetable). Masked: only the field names.
+    const planner = ctx.features.planner;
+    const entries = planner && planner.readEntries ? planner.readEntries() : null;
+    if (entries && entries.length) {
+      lines.push(`UI5 calendar entries (${entries.length}), as the weekly planner reads them:`);
+      for (const e of entries.slice(0, 80)) {
+        if (raw) {
+          const day = new Date(e.start);
+          lines.push(`  ${day.toDateString()} ${day.toTimeString().slice(0, 5)}-${new Date(e.end).toTimeString().slice(0, 5)} ${JSON.stringify({ ...e, start: undefined, end: undefined })}`);
+        } else {
+          lines.push(`  fields: ${['title', 'text', 'description', 'type'].filter((k) => e[k]).join(', ')}; data: ${Object.keys(e.data || {}).join(', ') || 'none'}`);
+        }
+      }
+      const found = TSSPlusParse.classesFromAppointments(entries);
+      lines.push(`  -> planner understood ${found.courses.length} course${found.courses.length === 1 ? '' : 's'}` +
+        (raw ? `: ${found.courses.map((c) => `${c.code || c.title} (${c.meetings.map((m) => `${m.type} ${m.days.join('')} ${TSSPlusParse.formatMinutes(m.start)}-${TSSPlusParse.formatMinutes(m.end)} ${m.location}`.trim()).join('; ')})`).join(', ')}` : ''), '');
+    } else if (entries) {
+      lines.push('UI5 calendar entries: none on this page', '');
+    }
+
     const walk = (el, depth) => {
       if (lines.length >= MAX_LINES || depth > 70 || SKIP.has(el.tagName) || el.id === 'tssplus-root') return;
       const cs = getComputedStyle(el);

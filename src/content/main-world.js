@@ -1,7 +1,8 @@
 /*
  * Runs in the page's own JavaScript world (not the extension's isolated one)
- * so it can talk to SAP UI5. It only listens for TS+ events; it never reads
- * or sends page data anywhere.
+ * so it can talk to SAP UI5. It only answers TS+ events: the theme, the logo,
+ * and, when asked, the entries of TSS calendars (My Timetable) for the weekly
+ * planner. Nothing is sent anywhere; the answers stay in this tab.
  */
 (function () {
   let originalTheme = null;
@@ -74,6 +75,62 @@
       }
     }
   }
+
+  /** Every UI5 calendar entry on the page (sap.ui.unified.CalendarAppointment), as plain values. */
+  function calendarEntries() {
+    if (!ui5Ready()) return null;
+    let registry = null;
+    try {
+      registry = (sap.ui.require && sap.ui.require('sap/ui/core/ElementRegistry')) ||
+        (sap.ui.require && sap.ui.require('sap/ui/core/Element') || {}).registry ||
+        (sap.ui.core && sap.ui.core.Element && sap.ui.core.Element.registry) || null;
+    } catch (_) {
+      registry = null;
+    }
+    if (!registry || typeof registry.filter !== 'function') return null;
+    const call = (o, fn) => {
+      try {
+        return typeof o[fn] === 'function' ? o[fn]() : undefined;
+      } catch (_) {
+        return undefined;
+      }
+    };
+    const out = [];
+    for (const a of registry.filter((el) => el && typeof el.isA === 'function' && el.isA('sap.ui.unified.CalendarAppointment'))) {
+      const start = call(a, 'getStartDate');
+      const end = call(a, 'getEndDate');
+      if (!start || !end) continue;
+      // The plain fields of the record behind the entry (course, room, type...), when it has one.
+      const data = {};
+      const bc = call(a, 'getBindingContext');
+      const obj = bc && call(bc, 'getObject');
+      if (obj && typeof obj === 'object') {
+        for (const [k, v] of Object.entries(obj).slice(0, 60)) {
+          if (k.startsWith('__')) continue;
+          if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') data[k] = typeof v === 'string' ? v.slice(0, 200) : v;
+        }
+      }
+      out.push({
+        start: +start, end: +end,
+        title: String(call(a, 'getTitle') || ''), text: String(call(a, 'getText') || ''),
+        description: String(call(a, 'getDescription') || ''), type: String(call(a, 'getType') || ''),
+        data
+      });
+      if (out.length >= 400) break;
+    }
+    return out;
+  }
+
+  // Answered synchronously, as a JSON string (Firefox keeps page objects away from add-ons).
+  document.addEventListener('tssplus:read-classes', () => {
+    let entries = null;
+    try {
+      entries = calendarEntries();
+    } catch (_) {
+      entries = null;
+    }
+    document.dispatchEvent(new CustomEvent('tssplus:classes', { detail: JSON.stringify(entries) }));
+  });
 
   document.addEventListener('tssplus:theme', (e) => {
     wanted = String(e.detail || 'default');

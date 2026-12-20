@@ -1,83 +1,86 @@
 /*
  * Weekly planner: the WebReg-style calendar TSS launched without.
- *  - "Scan this page" reads course codes and meeting times off whatever TSS
- *    page is open (booked courses, schedule of classes, search results)
- *  - courses can also be typed in by hand
+ *  - fills itself in: whenever My Timetable is open, TS+ reads its entries
+ *    through UI5 (main-world.js) and keeps your classes up to date; My Courses
+ *    adds titles and lists enrolled courses whose times it has not seen yet
+ *  - courses you are only thinking about can be added by hand
  *  - overlapping meetings are flagged as conflicts
  *  - export to .ics for Google Calendar, Apple Calendar or Outlook
+ * Everything stays in the browser's extension storage.
  */
 (function () {
   const KEY = 'planner';
   const COLORS = ['#00629b', '#c69214', '#6e963b', '#a1303b', '#5b4b9a', '#00808a', '#d46a1f', '#3d5a80', '#8a4f7d', '#4b7f52'];
-  const ROW_SELECTOR = 'tr, [role=row], .sapMLIB, .sapMListTblRow, .sapMObjLItem, .sapFCard, [role=listitem], .sapMPanel';
-  const HEADING_SELECTOR = 'h1, h2, h3, h4, .sapMTitle, .sapMObjectHeaderTitle, .sapMObjLTitle, .sapMPanelHdr, [role=heading]';
+  const CALENDAR = '.sapMSinglePC, .sapMPlanCal, .sapUiCalendarApp';
+  const TIMETABLE_HASH = '#ZTimetable-display';
+  // A meeting's days add up across readings this close together (a Monday holiday does not drop Monday);
+  // a class or meeting missing from a reading stays only if it was seen within the week before.
+  const MERGE_DAYS = 14;
+  const KEEP_DAYS = 7;
 
-  function textOf(el) {
-    // innerText keeps cell boundaries as tabs and newlines; turn them into separators.
-    return (el.innerText || el.textContent || '').replace(/[\t\n]+/g, ' | ').replace(/[ \u00a0]+/g, ' ').trim();
-  }
+  const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
 
-  function guessTitle(text, code) {
-    const parts = text.split(' | ').map((s) => s.trim()).filter(Boolean);
-    const P = globalThis.TSSPlusParse;
-    for (const part of parts) {
-      const cleaned = part.replace(/^[A-Z]{2,5}[ -]?\d{1,3}[A-Z]{0,2}\s*[-:–]?\s*/, '').trim();
-      if (cleaned.length >= 4 && /[a-z]/.test(cleaned) && !P.findTimeRanges(cleaned).length && P.findCourseCode(cleaned) !== code) {
-        return cleaned.slice(0, 70);
-      }
-    }
-    return '';
-  }
-
-  /** Reads the visible TSS page(s) and returns [{ code, title, meetings }]. */
-  function scan(docs) {
-    const P = globalThis.TSSPlusParse;
-    const found = new Map();
-    const add = (ctxCourse, meetings) => {
-      if (!ctxCourse || !meetings.length) return;
-      const entry = found.get(ctxCourse.code) || { code: ctxCourse.code, title: ctxCourse.title, meetings: [] };
-      if (!entry.title && ctxCourse.title) entry.title = ctxCourse.title;
-      for (const m of meetings) {
-        const dup = entry.meetings.some((x) => x.start === m.start && x.end === m.end && x.days.join() === m.days.join());
-        if (!dup) entry.meetings.push(m);
-      }
-      found.set(ctxCourse.code, entry);
+  /** Asks main-world.js for the UI5 calendar entries on the page; null when UI5 is not there. */
+  function readEntries() {
+    let got = null;
+    const on = (e) => {
+      got = typeof e.detail === 'string' ? e.detail : null;
     };
-
-    for (const doc of docs) {
-      let current = null;
-      const nodes = doc.querySelectorAll(`${ROW_SELECTOR}, ${HEADING_SELECTOR}`);
-      for (const node of nodes) {
-        if (node.closest('#tssplus-root')) continue;
-        const isRow = node.matches(ROW_SELECTOR);
-        // Use the innermost rows only, so a table's text is not read twice.
-        if (isRow && node.querySelector(ROW_SELECTOR)) {
-          // An outer container can still set the course context through its title.
-          const own = node.querySelector(HEADING_SELECTOR);
-          if (own) {
-            const code = P.findCourseCode(textOf(own));
-            if (code) current = { code, title: guessTitle(textOf(own), code) };
-          }
-          continue;
-        }
-        const text = textOf(node);
-        if (!text || text.length > 1500) continue;
-        const code = P.findCourseCode(text);
-        if (code) current = { code, title: guessTitle(text, code) };
-        if (isRow) add(current, P.extractMeetings(text));
-      }
-
-      // Fallback for pages without row markup: read line by line.
-      if (!found.size) {
-        current = null;
-        for (const line of (doc.body.innerText || '').split('\n')) {
-          const code = P.findCourseCode(line);
-          if (code) current = { code, title: guessTitle(line, code) };
-          add(current, P.extractMeetings(line));
-        }
-      }
+    document.addEventListener('tssplus:classes', on);
+    try {
+      document.dispatchEvent(new CustomEvent('tssplus:read-classes'));
+    } finally {
+      document.removeEventListener('tssplus:classes', on);
     }
-    return [...found.values()];
+    try {
+      return got ? JSON.parse(got) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * My Courses (ZUSModule-display): one list item per course with its title,
+   * units, "POLI-104U (P-001-001)", "Winter Quarter 2026/2027" and a status
+   * such as "Enrolled" or "Completed with Success". Structure from a snapshot
+   * of the real page.
+   */
+  function readMyCourses(doc) {
+    const P = globalThis.TSSPlusParse;
+    const out = new Map();
+    for (const li of doc.querySelectorAll('li.sapMObjLItem')) {
+      if (li.closest('#tssplus-root')) continue;
+      const title = text(li.querySelector('.sapMObjLTitle'));
+      const attrs = [...li.querySelectorAll('.sapMObjectAttributeDiv')].map(text);
+      const term = attrs.find((a) => /(fall|winter|spring|summer)[^\d]*\d{4}/i.test(a));
+      const codeAttr = attrs.find((a) => P.findCourseCode(a));
+      if (!title || !term || !codeAttr) continue;
+      const code = P.findCourseCode(codeAttr);
+      const section = (codeAttr.match(/\(([^)]+)\)/) || [])[1] || '';
+      const entry = { code, title, term, status: text(li.querySelector('.sapMObjStatusText')), units: text(li.querySelector('.sapMObjectNumberText')), section };
+      const k = `${code}|${term}`;
+      if (!out.has(k) || (!out.get(k).section && section)) out.set(k, entry);
+    }
+    return [...out.values()];
+  }
+
+  function termOrder(term) {
+    const P = globalThis.TSSPlusParse;
+    const year = (term.match(/\d{4}(\s*\/\s*\d{2,4})?/) || [''])[0];
+    return P.termOf(term.replace(/\s*\d{4}.*$/, ''), year);
+  }
+
+  function daysApart(a, b) {
+    return Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+  }
+
+  function sameMeeting(a, b) {
+    return a.type === b.type && a.start === b.start && a.end === b.end && a.location === b.location;
+  }
+
+  function shortDate(iso) {
+    const d = new Date(`${iso}T12:00:00`);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
   function meetingText(m) {
@@ -92,17 +95,105 @@
     start(ctx) {
       this.ctx = ctx;
       ctx.features.planner = this;
+      this.unsub = ctx.onMutations(() => this.watch());
+      ctx.onReady(() => this.watch());
     },
     stop() {
+      this.unsub && this.unsub();
+      clearTimeout(this.syncTimer);
       delete this.ctx.features.planner;
     },
-
-    async load() {
-      const data = await this.ctx.store.get(KEY, { courses: [] });
-      this.courses = data.courses || [];
+    update() {
+      this.watch();
     },
-    save() {
-      return this.ctx.store.set(KEY, { courses: this.courses });
+
+    readEntries,
+
+    /** On My Timetable or My Courses, reads them shortly after they settle. */
+    watch() {
+      if (this.ctx.settings.plannerSync === false) return;
+      if (!document.querySelector(CALENDAR) && !document.querySelector('li.sapMObjLItem .sapMObjLTitle')) return;
+      clearTimeout(this.syncTimer);
+      this.syncTimer = setTimeout(() => this.sync(), 700);
+    },
+
+    async sync() {
+      const P = this.ctx.parse;
+      const data = await this.ctx.store.get(KEY, { courses: [] });
+      data.courses = data.courses || [];
+      const before = JSON.stringify(data);
+      if (document.querySelector(CALENDAR)) {
+        const entries = readEntries();
+        if (entries && entries.length) {
+          const found = P.classesFromAppointments(entries);
+          if (found.courses.length) this.merge(data, found);
+        }
+      }
+      const mine = readMyCourses(document);
+      if (mine.length && JSON.stringify((data.enrolled || {}).list) !== JSON.stringify(mine)) data.enrolled = { list: mine, at: Date.now() };
+      if (JSON.stringify(data) === before) return;
+      await this.ctx.store.set(KEY, data);
+      this.use(data);
+      if (this.panel && this.panel.body.isConnected) this.panel.rerender();
+    },
+
+    /**
+     * Puts the classes read from My Timetable in place of the last ones.
+     * Readings a week or two apart add up, so a Monday holiday does not drop
+     * Monday; a class or meeting missing from this reading stays only if it was
+     * seen the week before, so a class you dropped (or last quarter's) goes away. Courses you typed in with the same
+     * code are replaced by the TSS ones, keeping their color.
+     */
+    merge(data, found) {
+      const DAY_ORDER = this.ctx.parse.DAY_ORDER;
+      const within = (seen, n) => Boolean(seen) && daysApart(seen, found.first) <= n;
+      const recent = (seen) => within(seen, KEEP_DAYS);
+      const keyOf = (c) => c.code || c.title;
+      const old = data.courses.filter((c) => c.source === 'tss');
+      const codes = new Set(found.courses.map(keyOf));
+      const typed = data.courses.filter((c) => c.source !== 'tss' && !codes.has(keyOf(c)));
+      const replaced = data.courses.filter((c) => c.source !== 'tss' && codes.has(keyOf(c)));
+      const used = new Set(data.courses.map((c) => c.color));
+      const color = () => {
+        const c = COLORS.find((x) => !used.has(x)) || COLORS[used.size % COLORS.length];
+        used.add(c);
+        return c;
+      };
+      const next = found.courses.map((fc) => {
+        const prevTss = old.find((c) => keyOf(c) === keyOf(fc));
+        const o = prevTss || replaced.find((c) => keyOf(c) === keyOf(fc));
+        const meetings = fc.meetings.map((m) => ({ ...m, days: [...m.days], seen: found.last }));
+        for (const om of (prevTss && prevTss.meetings) || []) {
+          const m = meetings.find((x) => sameMeeting(x, om));
+          if (m && within(om.seen, MERGE_DAYS)) m.days = DAY_ORDER.filter((d) => m.days.includes(d) || om.days.includes(d));
+          else if (!m && recent(om.seen)) meetings.push({ ...om, days: [...om.days] });
+        }
+        return { id: o ? o.id : this.ctx.uid(), color: o ? o.color : color(), hidden: o ? Boolean(o.hidden) : false,
+          code: fc.code, title: fc.title || (o && o.title) || '', meetings, source: 'tss', seen: found.last };
+      });
+      for (const o of old) if (!codes.has(keyOf(o)) && recent(o.seen)) next.push(o);
+      data.courses = [...next, ...typed];
+      const prev = data.synced;
+      const kept = prev && within(prev.last, MERGE_DAYS);
+      data.synced = {
+        first: kept && prev.first < found.first ? prev.first : found.first,
+        last: kept && prev.last > found.last ? prev.last : found.last,
+        at: Date.now()
+      };
+    },
+
+    use(data) {
+      this.courses = data.courses || [];
+      this.synced = data.synced || null;
+      this.enrolled = (data.enrolled && data.enrolled.list) || [];
+    },
+    async load() {
+      this.use(await this.ctx.store.get(KEY, { courses: [] }));
+    },
+    async save() {
+      const data = await this.ctx.store.get(KEY, { courses: [] });
+      data.courses = this.courses;
+      return this.ctx.store.set(KEY, data);
     },
     nextColor() {
       const used = new Set(this.courses.map((c) => c.color));
@@ -117,11 +208,32 @@
         this.courses.push({ id: this.ctx.uid(), color: this.nextColor(), hidden: false, ...c });
       }
     },
+    titleOf(c) {
+      if (c.title) return c.title;
+      const e = this.enrolled.find((x) => x.code === c.code);
+      return e ? e.title : '';
+    },
+
+    /** Enrolled courses in the newest term on My Courses that the planner has no times for. */
+    missing() {
+      const enrolled = this.enrolled.filter((e) => /enrol/i.test(e.status));
+      if (!enrolled.length) return null;
+      const newest = enrolled.reduce((a, b) => (termOrder(b.term).order > termOrder(a.term).order ? b : a)).term;
+      const have = new Set(this.courses.filter((c) => c.meetings.length).map((c) => c.code));
+      const list = enrolled.filter((e) => e.term === newest && !have.has(e.code));
+      return list.length ? { term: termOrder(newest).label, list } : null;
+    },
+
+    openTimetable() {
+      this.panel && this.panel.close && this.panel.close();
+      const top = window.top;
+      if (/\/fiori/.test(top.location.pathname)) top.location.hash = TIMETABLE_HASH;
+      else top.location.href = `https://tss.ucsd.edu/fiori${TIMETABLE_HASH}`;
+    },
 
     async open() {
       await this.load();
       this.view = 'main';
-      this.scanResults = null;
       let wasNarrow = this.ctx.isNarrow();
       const onResize = () => {
         if (this.ctx.isNarrow() !== wasNarrow) {
@@ -144,23 +256,14 @@
       const conflictIds = new Set([...conflicts].flatMap((k) => k.split('|')));
       const s = this.ctx.settings;
 
+      const missing = this.missing();
+      const viaTss = this.courses.some((c) => c.source === 'tss');
       body.append(...[
         h('div', { class: 'row section' },
-          h('button', { class: 'btn primary', onclick: () => this.doScan() }, '⤓ Scan this page'),
-          h('button', { class: 'btn', onclick: () => { this.view = this.view === 'add' ? 'main' : 'add'; this.panel.rerender(); } }, '+ Add course'),
+          h('button', { class: 'btn', onclick: () => { this.view = this.view === 'add' ? 'main' : 'add'; this.panel.rerender(); } }, '+ Add a course'),
           h('span', { style: { flex: 1 } }),
-          h('button', { class: 'btn', onclick: () => this.exportIcs(), disabled: !this.courses.length }, '📅 Export .ics'),
-          h('button', {
-            class: 'btn danger',
-            disabled: !this.courses.length,
-            onclick: async () => {
-              if (!confirm('Remove every course from the planner?')) return;
-              this.courses = [];
-              await this.save();
-              this.panel.rerender();
-            }
-          }, 'Clear')),
-        this.scanResults ? this.renderScan() : null,
+          h('button', { class: 'btn', onclick: () => this.exportIcs(), disabled: !this.courses.length }, '📅 Export .ics')),
+        this.renderSource(viaTss, missing),
         this.view === 'add' ? this.renderAdd() : null,
         conflicts.size ? h('div', { class: 'section card', style: { borderColor: 'var(--danger)' } },
           h('b', { style: { color: 'var(--danger)' } }, `⚠ ${conflicts.size} time conflict${conflicts.size > 1 ? 's' : ''}: `),
@@ -169,7 +272,7 @@
         h('div', { class: 'section' },
           h('h3', {}, `Courses (${this.courses.length})`),
           this.courses.length ? h('div', { class: 'course-list' }, this.courses.map((c) => this.renderCourse(c, conflictIds.has(c.id))))
-            : h('div', { class: 'empty' }, 'No courses yet. Open your booked courses or the Schedule of Classes in TSS and press "Scan this page", or add one by hand.')),
+            : h('div', { class: 'empty' }, 'No classes yet. They appear here by themselves once you open My Timetable in TSS.')),
         h('div', { class: 'section' },
           h('h3', {}, 'Calendar export'),
           h('div', { class: 'row' },
@@ -179,6 +282,24 @@
               h('input', { type: 'date', value: s.quarterEnd, onchange: (e) => this.ctx.saveSettings({ quarterEnd: e.target.value }) }))),
           h('p', { class: 'muted' }, 'Used for the .ics file so classes repeat weekly for the whole quarter. Finals are not included.'))
       ].filter(Boolean));
+    },
+
+    /** Where the classes come from, and what is still missing. */
+    renderSource(viaTss, missing) {
+      const { h } = this.ctx;
+      const link = (label) => h('button', { type: 'button', class: 'btn small', onclick: () => this.openTimetable() }, label);
+      if (this.ctx.settings.plannerSync === false) return null;
+      if (!viaTss) {
+        return h('div', { class: 'section card sync-note' },
+          h('b', {}, 'Your classes fill in by themselves.'),
+          h('p', { class: 'muted' }, 'Open My Timetable in TSS once, on a week that has classes, and TS+ keeps this planner up to date from then on.'),
+          missing ? h('p', { class: 'muted' }, `Enrolled for ${missing.term}: ${missing.list.map((e) => e.code).join(', ')}.`) : null,
+          link('Open My Timetable'));
+      }
+      const s = this.synced;
+      return h('div', { class: 'section sync-note muted' },
+        s ? `From My Timetable, ${s.first === s.last ? shortDate(s.first) : `${shortDate(s.first)} to ${shortDate(s.last)}`}. Updates whenever you open it.` : 'From My Timetable.',
+        missing ? h('div', {}, `No times yet for ${missing.list.map((e) => e.code).join(', ')} (${missing.term}). Open that week in My Timetable to add them. `, link('Open My Timetable')) : null);
     },
 
     renderCalendar(conflictIds) {
@@ -251,13 +372,13 @@
           const clash = item.lanes > 1;
           col.append(h('div', {
             class: `blk${clash ? ' conflict' : ''}`,
-            title: `${c.code}${c.title ? ' · ' + c.title : ''}\n${meetingText(m)}`,
+            title: `${c.code || ''}${this.titleOf(c) ? ' · ' + this.titleOf(c) : ''}\n${meetingText(m)}`,
             style: {
               top: `${top(m.start)}px`, height: `${Math.max(18, (m.end - m.start) * pxPerMin)}px`, background: c.color,
               left: `calc(${(item.lane / item.lanes) * 100}% + 2px)`, width: `calc(${100 / item.lanes}% - 4px)`, right: 'auto'
             }
           },
-          h('b', {}, `${c.code}${m.type ? ' ' + m.type : ''}`),
+          h('b', {}, `${c.code || this.titleOf(c)}${m.type ? ' ' + m.type : ''}`),
           `${P.formatMinutes(m.start)}–${P.formatMinutes(m.end)}`,
           m.location ? h('div', {}, m.location) : null));
         }
@@ -275,11 +396,12 @@
           onchange: async (e) => { c.color = e.target.value; await this.save(); this.panel.rerender(); }
         }),
         h('div', { class: 'grow' },
-          h('div', {}, h('span', { class: 'code' }, c.code), c.section ? ` ${c.section}` : '', c.title ? h('span', { class: 'muted' }, ` · ${c.title}`) : '',
+          h('div', {}, h('span', { class: 'code' }, c.code || this.titleOf(c)), c.section ? ` ${c.section}` : '', c.code && this.titleOf(c) ? h('span', { class: 'muted' }, ` · ${this.titleOf(c)}`) : '',
+            c.source === 'tss' ? null : h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'added by you'),
             conflict ? h('span', { class: 'badge bad', style: { marginLeft: '6px' } }, 'conflict') : null),
           h('div', { class: 'muted' }, c.meetings.length ? c.meetings.map(meetingText).join('  ·  ') : 'No meeting times')),
         h('button', { class: 'btn small', onclick: async () => { c.hidden = !c.hidden; await this.save(); this.panel.rerender(); } }, c.hidden ? 'Show' : 'Hide'),
-        h('button', {
+        c.source === 'tss' ? null : h('button', {
           class: 'btn small danger',
           onclick: async () => { this.courses = this.courses.filter((x) => x !== c); await this.save(); this.panel.rerender(); }
         }, 'Remove'));
@@ -322,43 +444,6 @@
           h('button', { class: 'btn', onclick: () => { this.view = 'main'; this.panel.rerender(); } }, 'Cancel')));
     },
 
-    doScan() {
-      this.scanResults = scan(this.ctx.allDocuments());
-      this.scanChecked = new Set(this.scanResults.map((_, i) => i));
-      this.panel.rerender();
-    },
-
-    renderScan() {
-      const { h } = this.ctx;
-      const results = this.scanResults;
-      if (!results.length) {
-        return h('div', { class: 'section card' },
-          h('b', {}, 'Nothing found on this page.'),
-          h('p', { class: 'muted' }, 'Open a page that lists courses with their days and times (your booked courses, or a course in the Schedule of Classes with its sections expanded), then scan again. You can always add courses by hand.'),
-          h('button', { class: 'btn small', onclick: () => { this.scanResults = null; this.panel.rerender(); } }, 'OK'));
-      }
-      return h('div', { class: 'section card' },
-        h('h3', {}, `Found ${results.length} course${results.length > 1 ? 's' : ''} on this page`),
-        results.map((r, i) => h('label', { class: 'scan-item' },
-          h('input', {
-            type: 'checkbox', checked: this.scanChecked.has(i),
-            onchange: (e) => (e.target.checked ? this.scanChecked.add(i) : this.scanChecked.delete(i))
-          }),
-          h('div', {}, h('b', {}, r.code), r.title ? h('span', { class: 'muted' }, ` · ${r.title}`) : '',
-            h('div', { class: 'muted' }, r.meetings.map(meetingText).join('  ·  '))))),
-        h('div', { class: 'row', style: { marginTop: '10px' } },
-          h('button', {
-            class: 'btn primary',
-            onclick: async () => {
-              results.forEach((r, i) => this.scanChecked.has(i) && this.addCourse(r));
-              await this.save();
-              this.scanResults = null;
-              this.panel.rerender();
-            }
-          }, 'Add selected'),
-          h('button', { class: 'btn', onclick: () => { this.scanResults = null; this.panel.rerender(); } }, 'Cancel')));
-    },
-
     exportIcs() {
       const s = this.ctx.settings;
       try {
@@ -370,6 +455,4 @@
     }
   });
 
-  // Exposed for tests.
-  globalThis.TSSPlusPlannerScan = scan;
 })();

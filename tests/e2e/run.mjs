@@ -136,6 +136,8 @@ check('snapshot masks grades and names', !snap.includes('"B+"') && snap.includes
 check('snapshot looks inside web components', snap.includes('#shadow-root') && snap.includes('title-text="Campus Links"') && snap.includes('li.ui5-li-root'));
 check('snapshot masks personal details shown in titles and labels', !/Jordan|Quill|01\/02\/2003|1234/.test(snap) && snap.includes('"Date of Birth: 00/00/0000"'));
 check('snapshot keeps card titles and link names', snap.includes('"TSS Apps - Main Campus"') && snap.includes('"Schedule of Classes"'));
+check('snapshot says what the planner reads from the timetable, field names only', /UI5 calendar entries \(10\)/.test(snap) && /fields: title, text, type; data: Room\n/.test(snap) &&
+  /planner understood 3 courses\n/.test(snap) && !/CENTR|Basic Data|"Room":/.test(snap.slice(0, snap.indexOf('body.'))), snap.slice(snap.indexOf('UI5 calendar'), snap.indexOf('UI5 calendar') + 300));
 check('snapshot records script positioning', /easyScanLayoutItemWrapper[^\n]*pos=absolute[^\n]*fixed-h/.test(snap));
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
 await page.keyboard.press('Escape');
@@ -235,15 +237,18 @@ check('launcher tucks when an inner panel scrolls (like the real home page)', aw
 await page.evaluate(() => { document.getElementById('ovp-scroll').scrollTop = 0; });
 await page.waitForTimeout(200);
 
-// Planner scan
+// Planner: fills itself from the timetable (UI5 calendar entries) and My Courses
+await page.waitForTimeout(1200);
 await openTool('Weekly planner');
 await page.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
-await shadowClick('Scan this page');
-const scanText = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.card').innerText);
-check('planner found 3 courses', /Found 3 courses/i.test(scanText), JSON.stringify(scanText.slice(0, 80)));
-check('planner skipped the final exam', !/Sa 8:00a/.test(scanText));
-await shadowClick('Add selected');
-await page.waitForTimeout(200);
+const plan = await page.evaluate(() => {
+  const s = document.getElementById('tssplus-root').shadowRoot;
+  return { note: s.querySelector('.sync-note')?.textContent || '', courses: [...s.querySelectorAll('.course')].map((c) => c.textContent), scan: [...s.querySelectorAll('button')].some((b) => /scan/i.test(b.textContent)) };
+});
+check('planner filled itself in from My Timetable, with no scan button', plan.courses.length === 3 && !plan.scan && /From My Timetable, Jan 11 to Jan 15/.test(plan.note), JSON.stringify(plan));
+check('planner left out the final exam', !plan.courses.some((c) => /8:00a/.test(c)), JSON.stringify(plan.courses));
+check('planner names the course it has no times for, from My Courses', /No times yet for CAT 124 \(Winter Quarter 2027\)/.test(plan.note), plan.note);
+check('planner titles and rooms come through', plan.courses.some((c) => /COGS 108 · Data Science in Practice/.test(c) && /CSB 001/.test(c)) && plan.courses.some((c) => /MATH 20C · Calculus III/.test(c) && /PCYNH 106/.test(c)), JSON.stringify(plan.courses));
 check('planner draws calendar blocks', (await shadowCount('.blk')) === 3 + 1 + 3 + 2, String(await shadowCount('.blk')));
 check('planner flags CSE 12 / MATH 20C conflict', (await shadowCount('.blk.conflict')) === 6, String(await shadowCount('.blk.conflict')));
 if (shots) await page.screenshot({ path: path.join(shots, 'planner.png') });
@@ -346,9 +351,8 @@ await ctx.close();
   check('phone: no keyboard shortcut shown in menu', !(await sh(`return s.querySelector('.launcher-menu').textContent`)).includes('Ctrl'));
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
   await p.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel'));
-  await sh(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes('Scan this page')).click()`);
-  await sh(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes('Add selected')).click()`);
-  await p.waitForTimeout(300);
+  await p.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelectorAll('.course').length === 3, null, { timeout: 5000 }).catch(() => {});
+  check('phone: planner fills in by itself (also when opened before it read the timetable)', (await sh(`return s.querySelectorAll('.course').length`)) === 3);
   check('phone: planner shows a day picker', (await sh(`return s.querySelectorAll('.day-picker button').length`)) === 5);
   await sh(`s.querySelector('.panel-scrim').click()`);
   await p.waitForTimeout(200);
@@ -614,7 +618,7 @@ await ctx.close();
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Weekly planner')).click()`);
   await p.waitForTimeout(300);
-  check('phone: buttons are at least 40px tall', (await sh(`return s.querySelector('.btn.primary').getBoundingClientRect().height`)) >= 40);
+  check('phone: buttons are at least 40px tall', (await sh(`return s.querySelector('.panel-body .btn').getBoundingClientRect().height`)) >= 40);
   if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
   await phone.close();
 }

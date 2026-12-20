@@ -159,15 +159,12 @@ try {
   await sleep(300);
   check('palette opened the tile', (await exec(`return window.__clicked`)) === 'appt');
 
-  // Planner, scanning the page
+  // Planner, filled in from the timetable by itself (UI5 calendar entries through main-world.js)
   await shadow(`s.querySelector('.launcher').click()`);
   await shadowClick('Weekly planner');
-  await sleep(300);
-  await shadowClick('Scan this page');
-  await sleep(200);
-  check('planner found 3 courses', /found 3 courses/i.test(await shadow(`return s.querySelector('.card').textContent`)));
-  await shadowClick('Add selected');
-  await sleep(300);
+  await sleep(1200);
+  const planNote = await shadow(`return s.querySelector('.sync-note')?.textContent || ''`);
+  check('planner filled itself in from My Timetable', (await shadow(`return s.querySelectorAll('.course').length`)) === 3 && /From My Timetable/.test(planNote), planNote);
   check('planner draws 9 blocks', (await shadow(`return s.querySelectorAll('.blk').length`)) === 9);
   await shot('ff-planner-desktop.png');
 

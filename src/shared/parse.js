@@ -560,8 +560,101 @@
     return units ? Math.round((points / units) * 1000) / 1000 : null;
   }
 
+  /*
+   * My Timetable is a UI5 calendar. main-world.js hands TS+ its appointments
+   * ({ start, end } in ms, title, text, description, and the plain values of
+   * the data behind each one). These turn any week of them into weekly
+   * meetings per course. Exams, all-day entries and entries with no course are
+   * left out.
+   */
+  const JS_DAYS = ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa'];
+  const TYPE_WORDS = { LECTURE: 'LE', DISCUSSION: 'DI', LAB: 'LA', LABORATORY: 'LA', SEMINAR: 'SE', STUDIO: 'ST', TUTORIAL: 'TU' };
+  const APPT_EXAM_RE = /\b(final|midterm|exam|FI|MI)\b/i;
+  const APPT_TYPE_RE = /\b(LE|DI|LA|SE|ST|LECTURE|DISCUSSION|LAB|LABORATORY|SEMINAR|STUDIO|TUTORIAL)\b/i;
+  const ROOM_RE = /\b([A-Z]{2,6})\s+(\d{1,4}[A-Z]?)\b/g;
+
+  function plainValues(data, keyRe) {
+    if (!data || typeof data !== 'object') return [];
+    return Object.entries(data).filter(([k, v]) => (!keyRe || keyRe.test(k)) && (typeof v === 'string' || typeof v === 'number') && String(v).trim())
+      .map(([, v]) => String(v).trim());
+  }
+
+  function apptTitle(texts, code) {
+    for (const t of texts) {
+      for (const part of t.split(/\s+[·|;,–-]\s+|\n/)) {
+        const cleaned = part.replace(/^[A-Z]{2,5}[ -]?\d{1,3}[A-Z]{0,2}\s*[-:–]?\s*/, '').trim();
+        if (cleaned.length >= 4 && /[a-z]/.test(cleaned) && !APPT_TYPE_RE.test(cleaned.replace(/\s.*/, '')) && !findTimeRanges(cleaned).length && findCourseCode(cleaned) !== code) {
+          return cleaned.slice(0, 70);
+        }
+      }
+    }
+    return '';
+  }
+
+  function apptLocation(a, code) {
+    const d = a.data;
+    const building = plainValues(d, /^(building|bldg)/i)[0];
+    const room = plainValues(d, /^room/i)[0];
+    if (building && room && !room.includes(building)) return `${building} ${room}`;
+    const direct = plainValues(d, /room|location|venue|facility|place/i)[0] || a.location;
+    if (direct) return String(direct).slice(0, 40);
+    // Otherwise a "CENTR 115" style pair in the text that is not the course code.
+    for (const t of [a.text, a.description, a.title]) {
+      if (!t) continue;
+      ROOM_RE.lastIndex = 0;
+      let m;
+      while ((m = ROOM_RE.exec(t))) {
+        const c = `${m[1]} ${parseInt(m[2], 10)}${m[2].replace(/^\d+/, '')}`;
+        if (c !== code && !TYPE_WORDS[m[1]] && !/^(LE|DI|LA|SE|ST|TU|AM|PM)$/.test(m[1])) return `${m[1]} ${m[2]}`;
+      }
+    }
+    return '';
+  }
+
+  function classesFromAppointments(appts) {
+    const courses = new Map();
+    let first = null;
+    let last = null;
+    for (const a of appts || []) {
+      const s = new Date(a.start);
+      const e = new Date(a.end);
+      if (isNaN(s) || isNaN(e) || e <= s || e - s >= 10 * 3600e3 || s.toDateString() !== e.toDateString()) continue;
+      const courseish = plainValues(a.data, /module|course|subject|code|short|class|title|name/i);
+      const others = plainValues(a.data).filter((v) => !courseish.includes(v));
+      const texts = [a.title, ...courseish, a.text, a.description, ...others].filter(Boolean).map(String);
+      if (texts.some((t) => APPT_EXAM_RE.test(t))) continue;
+      const code = texts.map(findCourseCode).find(Boolean) || '';
+      const title = apptTitle(texts, code);
+      const key = code || title;
+      if (!key) continue;
+      const typed = [...plainValues(a.data, /type|category|kind|format/i), a.text || '', a.description || '', a.title || ''].map((t) => String(t).match(APPT_TYPE_RE)).find(Boolean);
+      const word = typed ? typed[1].toUpperCase() : '';
+      const type = TYPE_WORDS[word] || word.slice(0, 2);
+      const start = s.getHours() * 60 + s.getMinutes();
+      const end = e.getHours() * 60 + e.getMinutes();
+      const location = apptLocation(a, code);
+      const day = JS_DAYS[s.getDay()];
+      if (!courses.has(key)) courses.set(key, { code, title, meetings: [] });
+      const c = courses.get(key);
+      if (!c.title && title) c.title = title;
+      let m = c.meetings.find((x) => x.type === type && x.start === start && x.end === end && x.location === location);
+      if (!m) c.meetings.push((m = { type, days: [], start, end, location }));
+      if (!m.days.includes(day)) m.days.push(day);
+      const iso = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
+      if (!first || iso < first) first = iso;
+      if (!last || iso > last) last = iso;
+    }
+    const list = [...courses.values()];
+    for (const c of list) {
+      for (const m of c.meetings) m.days.sort((x, y) => DAY_ORDER.indexOf(x) - DAY_ORDER.indexOf(y));
+      c.meetings.sort((x, y) => DAY_ORDER.indexOf(x.days[0]) - DAY_ORDER.indexOf(y.days[0]) || x.start - y.start);
+    }
+    list.sort((x, y) => (x.code || x.title).localeCompare(y.code || y.title));
+    return { courses: list, first, last };
+  }
+
   const api = {
-    summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses,
+    summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments,
     to12h,
     routeKey, planCapture,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
