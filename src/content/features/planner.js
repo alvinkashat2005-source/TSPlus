@@ -26,7 +26,7 @@
   // Extra styles for the planner inside the page (it shares the panel styles).
   const INPAGE_CSS = `
 :host { display: block; }
-.inpage { padding: 12px 16px 16px; background: var(--sapGroup_ContentBackground, var(--bg)); color: var(--fg); }
+.inpage { padding: 12px 16px 16px; background: var(--tssp-card, var(--bg)); color: var(--fg); }
 .seg { display: flex; gap: 0; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { flex: 1; border: 0; background: var(--bg); color: var(--fg); padding: 10px 8px; min-height: 44px; font-weight: 600; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }

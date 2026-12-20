@@ -1,3 +1,18 @@
+/* TS+ colors for what it draws into TSS pages. TSS does not expose its theme
+   as CSS variables, so these copy Horizon's light and dark values (dark ones
+   read from snapshots of the real pages) and follow TS+'s dark class. */
+html {
+  --tssp-text: #1d2d3e; --tssp-label: #556b82; --tssp-link: #0064d9; --tssp-line: #e5e5e5;
+  --tssp-pos: #256f3a; --tssp-crit: #b44f00; --tssp-neg: #aa0808; --tssp-card: #ffffff;
+  --tssp-hover: rgba(0, 100, 217, .08);
+  --tssp-font: "72", "72full", Arial, Helvetica, sans-serif;
+}
+html.tssp-dark {
+  --tssp-text: #f5f6f7; --tssp-label: #8396a8; --tssp-link: #4db1ff; --tssp-line: #354a5f;
+  --tssp-pos: #5dc122; --tssp-crit: #ffb23b; --tssp-neg: #ff8888; --tssp-card: #1d232a;
+  --tssp-hover: rgba(77, 177, 255, .12);
+}
+
 /*
  * Page-level tweaks. Every rule is gated by a class TS+ puts on <html>, so
  * turning a setting off removes its effect immediately.
@@ -452,10 +467,10 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
    Drawn into TSS's own page, so it uses TSS's theme colors (UI5 CSS
    variables), with UC San Diego navy as the fallback. */
 .tssp-ah {
-  font-family: var(--sapFontFamily, "72", Arial, sans-serif);
-  color: var(--sapTextColor, #1d2d3e);
-  background: var(--sapGroup_ContentBackground, #fff);
-  border: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  font-family: var(--tssp-font);
+  color: var(--tssp-text);
+  background: var(--tssp-card);
+  border: 1px solid var(--tssp-line);
   border-radius: 12px;
   padding: 14px 16px;
   margin: 0 0 12px;
@@ -479,16 +494,16 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
 .tssp-ah-big {
   font-size: 2rem;
   font-weight: 700;
-  color: var(--sapTitleColor, #182b49);
+  color: var(--tssp-text);
   letter-spacing: -0.01em;
 }
 .tssp-ah-label {
   font-weight: 600;
-  color: var(--sapContent_LabelColor, #556b82);
+  color: var(--tssp-label);
 }
 .tssp-ah-sub {
   grid-column: 1 / -1;
-  color: var(--sapContent_LabelColor, #556b82);
+  color: var(--tssp-label);
   font-size: 0.8125rem;
   margin-top: 2px;
 }
@@ -508,30 +523,30 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
 }
 .tssp-ah-btn.tssp-ah-ghost {
   background: transparent;
-  color: var(--sapButton_Lite_TextColor, #0064d9);
-  border-color: var(--sapButton_BorderColor, #bcc3ca);
+  color: var(--tssp-link);
+  border-color: var(--tssp-line);
 }
 .tssp-ah-terms {
   margin-top: 12px;
-  border-top: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  border-top: 1px solid var(--tssp-line);
 }
 .tssp-ah-term {
   display: flex;
   justify-content: space-between;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  border-bottom: 1px solid var(--tssp-line);
 }
 .tssp-ah-term-name {
   font-weight: 600;
 }
 .tssp-ah-term-nums {
-  color: var(--sapContent_LabelColor, #556b82);
+  color: var(--tssp-label);
   text-align: right;
   white-space: nowrap;
 }
 .tssp-ah-note {
-  color: var(--sapContent_LabelColor, #556b82);
+  color: var(--tssp-label);
   font-size: 0.75rem;
   margin: 8px 0 0;
 }
@@ -544,11 +559,11 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
 .tssp-ah-table td {
   padding: 6px 4px;
   text-align: right;
-  border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5);
+  border-bottom: 1px solid var(--tssp-line);
   font-size: 0.8125rem;
 }
 .tssp-ah-table thead th {
-  color: var(--sapContent_LabelColor, #556b82);
+  color: var(--tssp-label);
   font-weight: 600;
   vertical-align: bottom;
 }
@@ -564,7 +579,7 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
 .tssp-ah-whatif summary {
   cursor: pointer;
   font-weight: 600;
-  color: var(--sapLinkColor, #0064d9);
+  color: var(--tssp-link);
   min-height: 32px;
   line-height: 32px;
 }
@@ -580,8 +595,8 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
   min-height: 36px;
   padding: 0 6px;
   border-radius: 8px;
-  border: 1px solid var(--sapField_BorderColor, #8396a8);
-  background: var(--sapField_Background, #fff);
+  border: 1px solid var(--tssp-label);
+  background: var(--tssp-card);
   color: inherit;
 }
 .tssp-ah-x {
@@ -592,7 +607,7 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--sapContent_LabelColor, #556b82);
+  color: var(--tssp-label);
   cursor: pointer;
 }
 .tssp-ah-result {
@@ -632,7 +647,7 @@ html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] .sapMListTblSubCntVal {
   margin: 0 !important;
   padding: 0 !important;
   text-align: left !important;
-  color: var(--sapContent_LabelColor, #556b82) !important;
+  color: var(--tssp-label) !important;
 }
 html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] .sapMListTblSubCntVal .sapMText {
   text-align: left !important;
@@ -651,7 +666,7 @@ html.tssp-soc .sapMListHdrTBar:has(.sapMSegB) > .sapMTBSeparator {
 .tssp-soc-facts {
   padding: 4px 0 2px;
   font-size: 0.95rem;
-  color: var(--sapTextColor, #1d2d3e);
+  color: var(--tssp-text);
 }
 html.tssp-soc .socPkgId,
 html.tssp-soc .socSectionId {
@@ -661,11 +676,11 @@ html.tssp-soc .socSectionId {
   margin-top: 4px;
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--sapPositiveTextColor, #256f3a);
+  color: var(--tssp-pos);
 }
-.tssp-soc-seats.tssp-soc-warning { color: var(--sapCriticalTextColor, #b44f00); }
+.tssp-soc-seats.tssp-soc-warning { color: var(--tssp-crit); }
 .tssp-soc-seats.tssp-soc-error,
-.tssp-soc-seats.tssp-soc-full { color: var(--sapNegativeTextColor, #aa0808); }
+.tssp-soc-seats.tssp-soc-full { color: var(--tssp-neg); }
 html.tssp-soc .socPkgHeader {
   flex-wrap: wrap !important;
   gap: 10px !important;
@@ -716,8 +731,8 @@ html.tssp-soc .socRegisterBtn .sapMBtnContent {
   line-height: 1.35;
 }
 .tssp-soc-meet b { min-width: 4.5em; }
-.tssp-soc-place { color: var(--sapContent_LabelColor, #556b82); }
-.tssp-soc-exam { color: var(--sapContent_LabelColor, #556b82); font-size: 0.9em; }
+.tssp-soc-place { color: var(--tssp-label); }
+.tssp-soc-exam { color: var(--tssp-label); font-size: 0.9em; }
 html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="sched"] > .sapMListTblSubCntHdr { display: none !important; }
 html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="sched"] { grid-column: 1 / -1 !important; }
 html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="sched"] > .sapMListTblSubCntVal,
@@ -726,7 +741,7 @@ html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="sched"] > .sapMListTblSubCntV
   max-height: none !important;
 }
 html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="alert"] .sapMListTblSubCntVal {
-  color: var(--sapNegativeTextColor, #aa0808) !important;
+  color: var(--tssp-neg) !important;
   font-weight: 700;
 }
 
@@ -765,10 +780,10 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
 .tssp-plan-btn {
   align-self: center; flex: none; margin: 0 8px; padding: 6px 14px; min-height: 36px;
   border: 1px solid currentColor; border-radius: 999px; background: transparent;
-  color: var(--sapLinkColor, #0064d9); font: 600 14px/1.2 var(--sapFontFamily, system-ui, sans-serif);
+  color: var(--tssp-link); font: 600 14px/1.2 var(--tssp-font);
   white-space: nowrap; cursor: pointer;
 }
-.tssp-plan-btn:hover { background: var(--sapButton_Lite_Hover_Background, rgba(0, 100, 217, .08)); }
+.tssp-plan-btn:hover { background: var(--tssp-hover); }
 .tssp-plan-btn:focus-visible { outline: 2px solid #ffcd00; outline-offset: 2px; }
 @media (pointer: coarse) { .tssp-plan-btn { min-height: 40px; } }
 /* My Timetable: the planner sits above TSS's calendar, which TS+ hides while the planner shows. */
@@ -779,17 +794,22 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
 @media (max-width: 640px) {
   html.tssp-ovpflow [data-tssp-me] .tssp-me {
     display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 16px;
-    border: 0; background: transparent; color: var(--sapTextColor, #1d2d3e); text-align: left;
-    font: 14px/1.3 var(--sapFontFamily, system-ui, sans-serif); cursor: pointer;
+    border: 0; background: transparent; color: var(--tssp-text); text-align: left;
+    font: 14px/1.3 var(--tssp-font); cursor: pointer; -webkit-tap-highlight-color: transparent;
   }
   .tssp-me-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .tssp-me-name { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tssp-me-id { font-size: 13px; color: var(--sapContent_LabelColor, #556b82); }
-  .tssp-me-chev { font-size: 20px; line-height: 1; color: var(--sapContent_IconColor, #556b82); transition: transform .15s; }
+  .tssp-me-id { font-size: 13px; color: var(--tssp-label); }
+  .tssp-me-name { color: var(--tssp-text); }
+  .tssp-me-chev {
+    flex: none; width: 9px; height: 9px; margin: -5px 6px 0 0;
+    border-right: 2px solid var(--tssp-label); border-bottom: 2px solid var(--tssp-label);
+    transform: rotate(45deg); transition: transform .15s;
+  }
   .tssp-me:focus-visible { outline: 2px solid #ffcd00; outline-offset: -2px; }
-  html.tssp-ovpflow [data-tssp-me="open"] .tssp-me-chev { transform: rotate(180deg); }
+  html.tssp-ovpflow [data-tssp-me="open"] .tssp-me-chev { transform: rotate(-135deg); margin-top: 5px; }
   html.tssp-ovpflow [data-tssp-me="closed"] .sapOvpCardContentContainer { display: none !important; }
-  html.tssp-ovpflow [data-tssp-me="open"] .tssp-me { border-bottom: 1px solid var(--sapList_BorderColor, #e5e5e5); }
+  html.tssp-ovpflow [data-tssp-me="open"] .tssp-me { border-bottom: 1px solid var(--tssp-line); }
   /* Open: the bar already says who you are, so the card shows just the photo, email and address. */
   html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard .sapUiHLayout .sapUiHLayoutChildWrapper:not(:first-child) { display: none !important; }
   html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMQuickViewPage) { height: auto !important; }

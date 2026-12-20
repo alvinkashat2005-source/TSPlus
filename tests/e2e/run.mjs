@@ -468,7 +468,7 @@ await ctx.close();
       mail: shown('me-mail'), addr: shown('me-addr'), dupName: shown('me-name') };
   });
   const closed = await me();
-  check('phone: the profile is a slim bar with name and TSN', closed.bar === 'Jordan QuillTSN A12345678⌄' && closed.h < 90 && !closed.mail && !closed.addr, JSON.stringify(closed));
+  check('phone: the profile is a slim bar with name and TSN', closed.bar === 'Jordan QuillTSN A12345678' && closed.h < 90 && !closed.mail && !closed.addr, JSON.stringify(closed));
   if (shots) await p.screenshot({ path: path.join(shots, 'phone-profile-closed.png') });
   await p.locator('#card08 .tssp-me').tap();
   await p.waitForTimeout(200);

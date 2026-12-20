@@ -356,7 +356,7 @@
       h('span', { class: 'tssp-me-text' },
         h('span', { class: 'tssp-me-name' }, who.name),
         who.id ? h('span', { class: 'tssp-me-id' }, `TSN ${who.id}`) : null),
-      h('span', { class: 'tssp-me-chev', 'aria-hidden': 'true' }, '⌄'));
+      h('span', { class: 'tssp-me-chev', 'aria-hidden': 'true' }));
       const top = card.querySelector('.sapOvpBaseCard') || card;
       if (bar) bar.replaceWith(next);
       else top.prepend(next);
