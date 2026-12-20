@@ -145,6 +145,66 @@
     </div>
   </section>
   <div id="soc-results" style="height: 300px; background: #fff;">Courses</div>
+
+  <!-- Schedule of Classes course list and course page, shaped like the real ones (made-up courses and people) -->
+  <div class="sapMList sapMListTblCnt" id="soc-list">
+    <div class="sapMIBar sapMTB sapMListHdr sapMListHdrTBar" role="toolbar"><h3 class="sapMTitle"><span>Courses (2)</span></h3><div class="sapMTBSpacer"></div>
+      <button class="sapMBtnBase sapMBtn" id="soc-full">F</button><div class="sapMTBSeparator" role="separator"></div><ul class="sapMSegB" id="soc-seg"><li class="sapMSegBBtn">A</li><li class="sapMSegBBtn">B</li></ul><button class="sapMBtnBase sapMBtn" id="soc-gear">G</button></div>
+    <table class="sapMListTbl" id="soc.yucsdsoc::YUCSD_CON_MODULEList--fe::table::YUCSD_CON_MODULE::LineItem-innerTable" role="grid">
+      <thead><tr class="sapMListTblRow sapMListTblHeader"><th class="sapMListTblCell sapMListTblHeaderCell" role="columnheader">Course</th></tr></thead>
+      <tbody class="sapMListItems sapMTableTBody sapMListTblHasPopin" id="soc-list-body"></tbody>
+    </table>
+  </div>
+  <div class="sapUxAPObjectPageLayout" id="soc.yucsdsoc::YUCSD_CON_MODULEObjectPage--objectPage">
+    <header class="sapUxAPObjectPageHeaderDetails"><section class="sapFDynamicPageHeader"><div class="sapMHdrCntr" id="soc-cards" style="display:flex; gap:8px; overflow-x:auto;">
+      <div class="sapMHdrCntrItemCntr" style="min-width:220px; height:79px;"><h3 class="sapMTitle"><span>Academic Level</span></h3><span class="sapMLabel"><bdi>Acad. Level (Desc.):</bdi></span><span class="sapMText">Upper Division</span></div>
+      <div class="sapMHdrCntrItemCntr" style="min-width:100px; height:79px;"><h3 class="sapMTitle"><span>Credits</span></h3><span class="sapMText">4.00</span><span class="sapMText"><span class="sapMEmptyIndicator"><span>–</span><span class="sapUiPseudoInvisibleText">Empty Value</span></span></span></div>
+      <div class="sapMHdrCntrItemCntr" style="min-width:200px; height:79px;"><h3 class="sapMTitle"><span>Course Materials Fee</span></h3><span class="sapMLabel"><bdi>Fees:</bdi></span><span class="sapMText">$0.00</span></div>
+    </div></section></header>
+    <div class="sapMVBox socClassSectionsWrapper">
+      <div class="sapMHBox socSectionsToolbar" id="soc-sec-bar"><span class="sapMText socSectionsCount">1 sections</span><div class="sapMSF socSectionsSearch"><form class="sapMSFF"><input class="sapMSFI" placeholder="Search section"></form></div></div>
+      <div class="sapMVBox socClassSections">
+        <div class="sapMVBox socPkgBlock" id="soc-pkg">
+          <div class="sapMHBox socPkgHeader" style="display:flex">
+            <div class="sapMHBox socPkgHeaderMain"><div class="sapMVBox socPkgTitle"><div><span class="sapMText socPkgName">POLI-123X (P-001-001)</span></div><div><span class="sapMText socPkgId" id="soc-pkg-id">SE00000001</span></div></div></div>
+            <div class="sapMHBox socPkgHeaderRight" style="display:flex">
+              <div class="sapMHBox socPkgSeatsInline" id="soc-seats">
+                <div class="sapMFlexItem"><div class="sapMObjStatus sapMObjStatusNone socPkgMetricStatus"><span class="sapMObjStatusText">Limit: 196</span></div></div>
+                <div class="sapMFlexItem"><div class="sapMObjStatus sapMObjStatusWarning socPkgMetricStatus socPkgMetricAvailable"><span class="sapMObjStatusText">Available: 25</span></div></div>
+                <div class="sapMFlexItem"><div class="sapMObjStatus sapMObjStatusNone socPkgMetricStatus"><span class="sapMObjStatusText">Waitlisted: 0</span></div></div>
+              </div>
+              <div class="sapMFlexItem"><button class="sapMBtnBase sapMBtn sapMBtnInverted socRegisterBtn" id="soc-enroll" onclick="window.__enroll = true"><span class="sapMBtnInner sapMBtnEmphasized"><span class="sapMBtnContent"><bdi>Go To Enrollment</bdi></span></span></button></div>
+            </div>
+          </div>
+          <div class="sapMList socEventTable"><table class="sapMListTbl" id="soc-events">
+            <thead><tr class="sapMListTblRow sapMListTblHeader"><th class="sapMListTblCell sapMListTblHeaderCell" role="columnheader">Section</th><th class="sapMListTblCell sapMListTblHeaderCell" role="columnheader">Teaching Method</th></tr></thead>
+            <tbody class="sapMListItems" id="soc-events-body"></tbody>
+          </table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const pop = (h, v) => '<div class="sapMListTblSubCntRow"><div class="sapMListTblSubCntHdr"><span class="sapMText">' + h + '</span></div><div class="sapMListTblSubCntVal sapMListTblSubCntValBlock">' + v + '</div></div>';
+      const text = (t) => '<span class="sapMText">' + t + '</span>';
+      document.getElementById('soc-list-body').innerHTML = [['POLI-123X', 'Example Politics Course'], ['POLI-124Y', 'Another Example Course']].map(([c, t]) =>
+        '<tr class="sapMLIB sapMListTblRow" role="row"><td class="sapMListTblCell" role="gridcell"><span class="sapMText">' + c + '</span></td></tr>' +
+        '<tr class="sapMListTblSubRow" role="none"><td class="sapMListTblSubRowCell"><div class="sapMListTblSubCnt sapMListTblSubCntBlock" role="gridcell"><div class="sapMListTblSubCntRow sapMListTblSubCntRowInline">' +
+        '<div class="sapMListTblSubCntHdr"><span class="sapMLabel"><bdi>Title</bdi></span></div><div class="sapMListTblSubCntVal sapMListTblSubCntValInline"><span class="sapMText">' + t + '</span></div></div></div></td></tr>').join('');
+      const ev = (sec, id, method, pops) => '<tr class="sapMLIB sapMListTblRow" role="row" onclick="window.__rowTap = (window.__rowTap || 0) + 1"><td class="sapMListTblCell"><div class="sapMVBox"><span class="sapMText">' + sec +
+        '</span><span class="sapMText socSectionId">' + id + '</span></div></td><td class="sapMListTblCell"><span class="sapMText">' + method + '</span></td></tr>' +
+        '<tr class="sapMListTblSubRow"><td class="sapMListTblSubRowCell" colspan="2"><div class="sapMListTblSubCnt sapMListTblSubCntBlock" role="gridcell">' + pops.join('') + '</div></td></tr>';
+      document.getElementById('soc-events-body').innerHTML =
+        ev('001-000', 'E 00000001', 'Lecture', [
+          pop('Event Schedule', text('Tu, Th 08:00 am - 09:20 am In Person @ Center Hall Room 119 Final Examination 03/18/2027 08:00 am - 10:59 am In Person @ Center Hall Room 119')),
+          pop('Instructor', '<a class="sapMLnk" href="#" id="soc-prof">Riley Stone</a>'),
+          pop('Location', text('UC San Diego')), pop('Event Status', text('Scheduled'))]) +
+        ev('A01-000', 'E 00000002', 'Discussion', [
+          pop('Event Schedule', text('Fr 02:00 pm - 02:50 pm In Person @ Warren Lecture Hall 2001')),
+          pop('Instructor', text('Staff')), pop('Location', text('UC San Diego')), pop('Event Status', text('Cancelled'))]);
+    })();
+  </script>
   <script>
     (function () {
       const field = (label, opts = {}) => '<div class="sapUiAFLayoutItem" data-filter="' + (opts.search ? 'search' : label) + '"><div class="sapUiVlt">' +

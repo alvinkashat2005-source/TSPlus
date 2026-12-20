@@ -31,6 +31,8 @@
     planner: true, // weekly calendar, conflicts, .ics export
     plannerSync: true, // fill the planner from My Timetable and My Courses
     gpa: true, // GPA, term summaries and transcript PDF on Academic History
+    tidyClasses: true, // Schedule of Classes: simpler course list and course pages
+    rmpRatings: true, // RateMyProfessors chips next to instructors (after allowing the site)
 
     // Reliability
     keepAlive: true, // keep the session from timing out

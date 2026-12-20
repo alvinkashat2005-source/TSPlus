@@ -41,6 +41,8 @@ const GROUPS = [
       { key: 'planner', label: 'Weekly planner', help: 'Calendar view, conflict check, .ics export.' },
       { key: 'plannerSync', label: 'Fill the planner from TSS', help: 'Reads your classes from My Timetable and My Courses whenever you open them. Stays on this device.' },
       { key: 'gpa', label: 'GPA and transcript on Academic History', help: 'Fills in term summaries, cumulative GPA and what-if grades, lists courses newest term first, and saves an unofficial transcript PDF.' },
+      { key: 'tidyClasses', label: 'Simpler Schedule of Classes', help: 'One line per course, course facts on one line, readable meeting times, and a big enrollment button.' },
+      { key: 'rmpRatings', label: 'RateMyProfessors ratings', help: 'A rating next to each instructor; tap it for reviews without leaving TSS. Needs ratemyprofessors.com allowed below.' },
       { key: 'rmpContextMenu', label: 'RateMyProfessors lookup', help: 'Select a name, right click.', needs: 'contextMenus' }
     ]
   },
@@ -179,6 +181,38 @@ if (shots) {
   });
   addEventListener('hashchange', showShots);
   showShots();
+}
+
+// RateMyProfessors ratings need ratemyprofessors.com (options page, #ratings).
+const ratings = document.getElementById('ratings');
+if (ratings) {
+  const RMP = { origins: ['https://www.ratemyprofessors.com/*'] };
+  const showRatings = async () => {
+    const on = await chrome.permissions.contains(RMP);
+    document.getElementById('allow-ratings').hidden = on;
+    document.getElementById('revoke-ratings').hidden = !on;
+    document.getElementById('ratings-state').textContent = on
+      ? 'Ratings are on. Go back to TSS: instructors now show their rating.'
+      : '';
+  };
+  document.getElementById('allow-ratings').addEventListener('click', async () => {
+    // Must be the first call in the click, or the browser refuses to ask. Firefox
+    // also asks to share the page content (instructor names) with that site.
+    let ok = false;
+    try {
+      ok = await chrome.permissions.request(typeof browser !== 'undefined' ? { ...RMP, data_collection: ['websiteContent'] } : RMP);
+    } catch (_) {
+      ok = await chrome.permissions.request(RMP).catch(() => false);
+    }
+    await showRatings();
+    if (!ok) document.getElementById('ratings-state').textContent = 'Not allowed. TS+ will not contact RateMyProfessors.';
+  });
+  document.getElementById('revoke-ratings').addEventListener('click', async () => {
+    await chrome.permissions.remove(RMP).catch(() => false);
+    await chrome.storage.local.remove('rmpCache');
+    showRatings();
+  });
+  showRatings();
 }
 
 S.load().then((s) => {

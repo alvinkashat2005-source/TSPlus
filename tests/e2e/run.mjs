@@ -523,14 +523,62 @@ await ctx.close();
     JSON.stringify([termAt('Fall Qtr 2025'), termAt('Winter Qtr 2025'), termAt('Fall Qtr 2024'), pdfRow('CAT-001'), pdfRow('CSE-008A'), pdfRow('MATH-020A')]));
   if (shots) fs.copyFileSync(pdfFile, path.join(shots, 'transcript.pdf'));
   if (shots) await pg.screenshot({ path: path.join(shots, 'phone-pages.png'), fullPage: true });
+  // Schedule of Classes, tidied
+  await pg.waitForTimeout(400);
+  const soc = await pg.evaluate(() => {
+    const vis = (el) => !!el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+    const titleRow = document.querySelector('#soc-list-body .sapMListTblSubCnt');
+    const enroll = document.getElementById('soc-enroll');
+    const sched = document.querySelector('#soc-events-body .tssp-soc-sched');
+    const rows = [...document.querySelectorAll('#soc-events-body .sapMListTblSubCntRow')];
+    const row = (h, i = 0) => rows.filter((r) => r.textContent.startsWith(h))[i];
+    return {
+      titleLabel: vis(titleRow.querySelector('.sapMListTblSubCntHdr')), titleAlign: getComputedStyle(titleRow.querySelector('.sapMListTblSubCntVal')).textAlign,
+      seg: vis(document.getElementById('soc-seg')), gear: vis(document.getElementById('soc-gear')),
+      cards: vis(document.getElementById('soc-cards')), facts: document.querySelector('.tssp-soc-facts')?.textContent,
+      bar: vis(document.getElementById('soc-sec-bar')), pkgId: vis(document.getElementById('soc-pkg-id')), seatsOld: vis(document.getElementById('soc-seats')),
+      seats: document.querySelector('.tssp-soc-seats')?.textContent, enrollW: Math.round(enroll.getBoundingClientRect().width), enrollH: Math.round(enroll.querySelector('.sapMBtnInner').getBoundingClientRect().height),
+      pkgW: Math.round(document.getElementById('soc-pkg').getBoundingClientRect().width),
+      lines: sched ? [...sched.children].map((d) => d.innerText.replace(/\s+/g, ' ')) : [],
+      rawSched: vis(row('Event Schedule').querySelector('.sapMListTblSubCntVal > .sapMText')),
+      loc: vis(row('Location')), status: vis(row('Event Status')), cancelled: vis(row('Event Status', 1)) && row('Event Status', 1).getAttribute('data-tssp-soc'),
+      sectionIds: [...document.querySelectorAll('.socSectionId')].some(vis)
+    };
+  });
+  check('phone: course list shows the title under the code, no "Title" label', !soc.titleLabel && soc.titleAlign === 'left' && !soc.seg && soc.gear, JSON.stringify(soc));
+  check('phone: course facts on one line instead of three scrolling cards', !soc.cards && soc.facts === 'Upper Division · 4 units', JSON.stringify(soc));
+  check('phone: section search and count hidden with one section', !soc.bar, JSON.stringify(soc));
+  check('phone: seats on one line, internal IDs hidden', !soc.pkgId && !soc.seatsOld && !soc.sectionIds && soc.seats === '25 of 196 seats open · 0 waitlisted', JSON.stringify(soc));
+  check('phone: "Go To Enrollment" is a big full-width button', soc.enrollH >= 44 && soc.enrollW >= soc.pkgW - 40, JSON.stringify(soc));
+  check('phone: meeting times one line each, final included', soc.lines.join('|') === 'Tu Th 8:00–9:20 AM Center Hall Room 119|Final Thu, Mar 18 8:00–10:59 AM Center Hall Room 119' && !soc.rawSched, JSON.stringify(soc.lines));
+  check('phone: "UC San Diego" location and "Scheduled" hidden, "Cancelled" stands out', !soc.loc && !soc.status && soc.cancelled === 'alert', JSON.stringify(soc));
+  await pg.locator('#soc-enroll').tap();
+  check('phone: the enrollment button still works', await pg.evaluate(() => window.__enroll === true));
+  // RateMyProfessors: before ratemyprofessors.com is allowed, the chip offers it.
+  const chip = await pg.evaluate(() => {
+    const c = document.querySelector('#soc-prof + .tssp-rmp');
+    return { text: c && c.textContent, state: c && c.getAttribute('data-state'), staff: !!document.querySelector('#soc-events-body .sapMListTblSubCntVal .sapMText + .tssp-rmp') };
+  });
+  check('phone: instructor gets a ratings chip (none for "Staff")', chip.state === 'noperm' && /Ratings/.test(chip.text) && !chip.staff, JSON.stringify(chip));
+  await pg.locator('#soc-prof + .tssp-rmp').tap();
+  await pg.waitForTimeout(300);
+  const rmpPanel = await pg.evaluate(() => ({ panel: document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '', rowTap: window.__rowTap || 0 }));
+  check('phone: tapping it explains and offers to allow ratings, without tapping the TSS row', /Allow ratings/.test(rmpPanel.panel) && /instructor names/.test(rmpPanel.panel) && rmpPanel.rowTap === 0, JSON.stringify(rmpPanel));
+  await pg.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel-scrim').click());
+  if (shots) await pg.locator('#soc-pkg').screenshot({ path: path.join(shots, 'phone-soc-section.png') });
+  if (shots) await pg.locator('#soc-list').screenshot({ path: path.join(shots, 'phone-soc-list.png') });
+
   // Each fix has its own switch.
   await phone.serviceWorkers()[0].evaluate(async () => {
     const cur = (await chrome.storage.sync.get('settings')).settings || {};
-    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false, gpa: false }) });
+    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false, gpa: false, tidyClasses: false, rmpRatings: false }) });
   });
   await pg.waitForTimeout(500);
   const off = await pg.evaluate(() => ({ pop: Math.round([...document.querySelectorAll('#ah-body > .sapMListTblSubRow')].find((r) => !r.textContent.includes('writing requirement')).getBoundingClientRect().height), btn: !!document.querySelector('.tssp-filter-toggle'), hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length }));
   check('phone: turning the settings off restores TSS\'s layout', off.pop > 200 && !off.btn && off.hidden === 0, JSON.stringify(off));
+  const socOff = await pg.evaluate(() => ({ cards: getComputedStyle(document.getElementById('soc-cards')).display !== 'none', added: document.querySelectorAll('[data-tssp-soc-add], .tssp-rmp').length,
+    raw: getComputedStyle(document.querySelector('#soc-events-body .sapMListTblSubCntVal > .sapMText')).display !== 'none' }));
+  check('phone: turning off the Schedule of Classes tidy-up and ratings puts TSS back', socOff.cards && socOff.raw && socOff.added === 0, JSON.stringify(socOff));
   const tssRows = await ahRows();
   check('phone: turning Academic History off puts the courses back in TSS\'s order', tssRows.join() === 'CSE-008A,POLI-100B,MATH-020B,CAT-001,CSE-100,PHYS-002A,MATH-020A,CSE-008B' &&
     !(await pg.locator('[data-tssp-ah]').count()), JSON.stringify(tssRows));
@@ -677,6 +725,34 @@ await ctx.close();
   await root(`[...s.querySelectorAll('button')].find((b) => b.textContent === 'Download file').click()`);
   const file = fs.readFileSync(await (await dl).path(), 'utf8');
   check('screenshots: the shared file includes them', /Screenshots: 1 /.test(file) && /===== Screenshot of view 1: [^\n]+\ndata:image\/jpeg;base64,/.test(file), file.slice(0, 300));
+
+  // RateMyProfessors with the site allowed (this copy has access to all sites). A stand-in answers.
+  const rmpCalls = [];
+  await sc.route('https://www.ratemyprofessors.com/graphql', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    rmpCalls.push(body.variables);
+    const teacher = { id: 'VGVhY2hlci0x', legacyId: 1, firstName: 'Riley', lastName: 'Stone', department: 'Political Science', avgRating: 4.4, avgDifficulty: 2.6, numRatings: 12, wouldTakeAgainPercent: 83.3 };
+    const other = { ...teacher, id: 'VGVhY2hlci0y', firstName: 'Rowan', avgRating: 1.5, numRatings: 90 };
+    const data = body.variables.id
+      ? { node: { ...teacher, teacherRatingTags: [{ tagName: 'Clear grading', tagCount: 5 }], ratings: { edges: [{ node: { comment: 'Clear lectures and fair exams.', class: 'POLI123X', date: '2026-06-01 00:00:00 +0000 UTC', helpfulRating: 5, difficultyRating: 3, grade: 'A', wouldTakeAgain: 1 } }] } } }
+      : { newSearch: { teachers: { edges: [{ node: other }, { node: teacher }] } } };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) });
+  });
+  const pp = await sc.newPage();
+  await pp.goto('https://tss.ucsd.edu/pages#YSchedule-view');
+  await pp.waitForFunction(() => /^★4\.4$/.test(document.querySelector('#soc-prof + .tssp-rmp')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  const rated = await pp.evaluate(() => { const c = document.querySelector('#soc-prof + .tssp-rmp'); return { text: c && c.textContent, state: c && c.getAttribute('data-state') }; });
+  check('ratings: the chip shows the matching teacher\'s rating, colored', rated.text === '★4.4' && rated.state === 'good', JSON.stringify([rated, rmpCalls]));
+  check('ratings: only the instructor name was sent, for UC San Diego', rmpCalls.length >= 1 && rmpCalls[0].q && rmpCalls[0].q.text === 'riley stone' && rmpCalls[0].q.schoolID === 'U2Nob29sLTEwNzk=', JSON.stringify(rmpCalls));
+  await pp.locator('#soc-prof + .tssp-rmp').click();
+  await pp.waitForFunction(() => /Clear lectures/.test(document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  const rp = await pp.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '');
+  check('ratings: tapping it shows rating, difficulty, would-take-again and reviews inside TSS', /4\.4/.test(rp) && /2\.6/.test(rp) && /83%/.test(rp) && /Clear grading/.test(rp) && /Clear lectures and fair exams/.test(rp), rp.slice(0, 300));
+  if (shots) await pp.screenshot({ path: path.join(shots, 'rmp-panel.png') });
+  const before = rmpCalls.length;
+  await pp.reload();
+  await pp.waitForFunction(() => /4\.4/.test(document.querySelector('#soc-prof + .tssp-rmp')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  check('ratings: a name is looked up once, then remembered', rmpCalls.length === before, JSON.stringify(rmpCalls.length - before));
   await sc.close();
 }
 

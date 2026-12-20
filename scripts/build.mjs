@@ -28,7 +28,9 @@ function firefoxManifest(m) {
       id: GECKO_ID,
       strict_min_version: MIN_FIREFOX,
       // TS+ collects nothing; this declaration is required by addons.mozilla.org.
-      data_collection_permissions: { required: ['none'] }
+      // Optional: instructor names shown on TSS go to ratemyprofessors.com, only
+      // if you allow RateMyProfessors ratings in the settings.
+      data_collection_permissions: { required: ['none'], optional: ['websiteContent'] }
     },
     gecko_android: { strict_min_version: MIN_FIREFOX_ANDROID }
   };

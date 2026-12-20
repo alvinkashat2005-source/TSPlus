@@ -220,6 +220,10 @@ try {
   const ah = await exec(`const box = document.querySelector('[data-tssp-ah=terms]');
     return { gpa: box && box.querySelector('.tssp-ah-big').textContent, terms: box ? [...box.querySelectorAll('.tssp-ah-term-name')].map((t) => t.textContent) : [],
       noteHidden: getComputedStyle(document.getElementById('ah-term-note')).display === 'none', cum: !!document.querySelector('[data-tssp-ah=cumulative] .tssp-ah-table') }`);
+  const soc = await exec(`return { facts: document.querySelector('.tssp-soc-facts')?.textContent, seats: document.querySelector('.tssp-soc-seats')?.textContent,
+    lines: document.querySelectorAll('#soc-events-body .tssp-soc-meet').length, enrollH: Math.round(document.querySelector('#soc-enroll .sapMBtnInner').getBoundingClientRect().height),
+    chip: document.querySelector('#soc-prof + .tssp-rmp')?.getAttribute('data-state') }`);
+  check('Schedule of Classes tidied, with a ratings chip waiting for permission', soc.facts === 'Upper Division · 4 units' && soc.seats === '25 of 196 seats open · 0 waitlisted' && soc.lines === 3 && soc.enrollH >= 44 && soc.chip === 'noperm', JSON.stringify(soc));
   check('Academic History shows GPA and term summaries in place of TSS\'s notes', ah.gpa === '3.667' && ah.noteHidden && ah.cum && ah.terms.join('|') === 'Fall Quarter 2025|Winter Quarter 2025|Fall Quarter 2024', JSON.stringify(ah));
   // The launchpad frame (see mock-shell.html)
   await go('https://tss.ucsd.edu/shell#YStudent-Overview');

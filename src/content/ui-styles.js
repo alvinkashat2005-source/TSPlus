@@ -251,4 +251,19 @@ table.grid tr.planned td { background: color-mix(in srgb, var(--gold) 12%, trans
   .launcher { width: 46px; height: 46px; font-size: 13px; opacity: .92; }
   .launcher-menu button { padding: 13px 14px; }
 }
+
+/* RateMyProfessors panel (rmp.js) */
+.rmp-head { display: flex; gap: 14px; align-items: center; }
+.rmp-score { display: flex; align-items: baseline; gap: 3px; padding: 10px 14px; border-radius: 14px; background: var(--bg-3); }
+.rmp-score b { font-size: 34px; letter-spacing: -1px; }
+.rmp-score span { color: var(--fg-2); font-size: 13px; }
+.rmp-good { background: #dff3e4; color: #1c5e2f; }
+.rmp-ok { background: #fff3cd; color: #7a5600; }
+.rmp-bad { background: #fde2e1; color: #9b1c1c; }
+.rmp-name { font-size: 17px; font-weight: 700; }
+.rmp-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rmp-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.rmp-review { border-top: 1px solid var(--line); padding: 10px 0; }
+.rmp-review-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.rmp-review p { margin: 6px 0 0; line-height: 1.45; }
 `;

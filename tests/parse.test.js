@@ -238,3 +238,31 @@ test('classesFromAppointments turns a week of timetable entries into weekly meet
   assert.equal(r.first, '2027-01-11');
   assert.equal(r.last, '2027-01-15');
 });
+
+test('formatEventSchedule splits a section\'s schedule into meetings and exams', () => {
+  assert.deepEqual(P.formatEventSchedule('Tu, Th 08:00 am - 09:20 am In Person @ Center Hall Room 119 Final Examination 03/18/2027 08:00 am - 10:59 am In Person @ Center Hall Room 119'), [
+    { kind: 'meet', label: 'Tu Th', time: '8:00–9:20 AM', place: 'Center Hall Room 119' },
+    { kind: 'exam', label: 'Final', day: 'Thu, Mar 18', time: '8:00–10:59 AM', place: 'Center Hall Room 119' }]);
+  assert.deepEqual(P.formatEventSchedule('Mo, We, Fr 11:00 am - 12:20 pm Online'), [{ kind: 'meet', label: 'Mo We Fr', time: '11:00 AM–12:20 PM', place: 'Online' }]);
+  assert.deepEqual(P.formatEventSchedule('Fr 02:00 pm - 02:50 pm In Person @ WLH 2001 Midterm 02/05/2027 07:00 pm - 08:50 pm In Person @ Peterson Hall 108')
+    .map((x) => x.label + ' ' + (x.day || '') + ' ' + x.time + ' ' + x.place), ['Fr  2:00–2:50 PM WLH 2001', 'Midterm Fri, Feb 5 7:00–8:50 PM Peterson Hall 108']);
+  assert.equal(P.formatEventSchedule('To be announced'), null);
+  assert.equal(P.formatEventSchedule(''), null);
+});
+
+test('professorQuery and pickProfessor match TSS names to RateMyProfessors', () => {
+  assert.equal(P.professorQuery('Jordan A. Quill'), 'jordan quill');
+  assert.equal(P.professorQuery('Quill, Jordan'), 'jordan quill');
+  assert.equal(P.professorQuery('Staff'), '');
+  const c = [
+    { firstName: 'Jordan', lastName: 'Quill', numRatings: 3 },
+    { firstName: 'Jordan', lastName: 'Quill', numRatings: 40 },
+    { firstName: 'Jordana', lastName: 'Quillen', numRatings: 90 },
+    { firstName: 'Avery', lastName: 'Quill', numRatings: 80 }];
+  assert.equal(P.pickProfessor('Jordan Quill', c), c[1]);
+  assert.equal(P.pickProfessor('J. Quill', c), null); // a lone initial is not enough to search
+  assert.equal(P.pickProfessor('Jo Quill', [c[3], c[0]]), c[0]);
+  assert.equal(P.pickProfessor('José Núñez', [{ firstName: 'Jose', lastName: 'Nunez', numRatings: 2 }]).lastName, 'Nunez');
+  assert.equal(P.pickProfessor('Mary Smith-Jones', [{ firstName: 'Mary', lastName: 'Smith-Jones', numRatings: 1 }]).lastName, 'Smith-Jones');
+  assert.equal(P.pickProfessor('Riley Stone', c), null);
+});

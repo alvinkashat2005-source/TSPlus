@@ -653,8 +653,114 @@
     return { courses: list, first, last };
   }
 
+  /*
+   * Schedule of Classes: a section's "Event Schedule" is one run of text, e.g.
+   * "Tu, Th 08:00 am - 09:20 am In Person @ Center Hall Room 119 Final
+   * Examination 03/18/2027 08:00 am - 10:59 am In Person @ ...". This splits it
+   * into meetings and exams. Returns null when any part is not understood, so
+   * the page keeps TSS's own text.
+   */
+  const SOC_DAY = '(?:Mo|Tu|We|Th|Fr|Sa|Su|M|W|F)';
+  const SOC_EXAM = '(?:Final Exam(?:ination)?|Midterm(?: Exam(?:ination)?)?|Final|Midterm)';
+  const SOC_TIME = '(\\d{1,2}):(\\d{2})\\s*([ap])\\.?m\\.?';
+  const SOC_SPLIT = new RegExp(`(?<!,)\\s+(?=${SOC_EXAM}\\b)|(?<!,)\\s+(?=${SOC_DAY}(?:\\s*,\\s*${SOC_DAY})*\\s+\\d{1,2}:\\d{2})`, 'gi');
+  const SOC_MEET = new RegExp(`^(${SOC_DAY}(?:\\s*,\\s*${SOC_DAY})*)\\s+${SOC_TIME}\\s*-\\s*${SOC_TIME}\\s*(.*)$`, 'i');
+  const SOC_EXAM_RE = new RegExp(`^(${SOC_EXAM})\\s+(?:(\\d{1,2})/(\\d{1,2})/(\\d{4})\\s+)?${SOC_TIME}\\s*-\\s*${SOC_TIME}\\s*(.*)$`, 'i');
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  function socRange(h1, m1, a1, h2, m2, a2) {
+    const ap = (a) => (a.toLowerCase() === 'a' ? 'AM' : 'PM');
+    const t = (h, m) => `${parseInt(h, 10)}:${m}`;
+    return ap(a1) === ap(a2) ? `${t(h1, m1)}–${t(h2, m2)} ${ap(a2)}` : `${t(h1, m1)} ${ap(a1)}–${t(h2, m2)} ${ap(a2)}`;
+  }
+
+  function socPlace(rest) {
+    const m = String(rest || '').trim().match(/^(In Person|Online|Remote|Hybrid|Synchronous|Asynchronous)?\s*(?:@\s*(.*))?$/i);
+    if (!m) return null;
+    const mode = m[1] || '';
+    const where = (m[2] || '').trim();
+    if (/^in person$/i.test(mode)) return where || 'In person';
+    return [mode, where].filter(Boolean).join(' · ');
+  }
+
+  function formatEventSchedule(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return null;
+    const out = [];
+    for (const seg of clean.split(SOC_SPLIT)) {
+      let m = seg.match(SOC_MEET);
+      if (m) {
+        const place = socPlace(m[8]);
+        if (place === null) return null;
+        out.push({ kind: 'meet', label: m[1].split(/\s*,\s*/).join(' '), time: socRange(m[2], m[3], m[4], m[5], m[6], m[7]), place });
+        continue;
+      }
+      m = seg.match(SOC_EXAM_RE);
+      if (m) {
+        const place = socPlace(m[11]);
+        if (place === null) return null;
+        let day = '';
+        if (m[4]) {
+          const d = new Date(Number(m[4]), Number(m[2]) - 1, Number(m[3]));
+          day = `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+        }
+        out.push({ kind: 'exam', label: /^mid/i.test(m[1]) ? 'Midterm' : 'Final', day, time: socRange(m[5], m[6], m[7], m[8], m[9], m[10]), place });
+        continue;
+      }
+      return null;
+    }
+    return out;
+  }
+
+  /*
+   * RateMyProfessors: picks the teacher that matches a name from TSS among
+   * search results. The last name has to match; a matching first name (or
+   * first initial) wins, then the one with more ratings.
+   */
+  function nameTokens(name) {
+    let n = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const comma = n.match(/^([^,]+),\s*(.+)$/);
+    if (comma) n = `${comma[2]} ${comma[1]}`; // "Last, First" -> "First Last"
+    return n.toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/).filter((t) => t && !/^[a-z]$/.test(t) && !/^(dr|prof|professor|jr|sr|ii|iii|phd)$/.test(t));
+  }
+
+  /** "Debora L. Villalvazo" -> "Debora Villalvazo"; "" for Staff or TBA. */
+  function professorQuery(name) {
+    const t = nameTokens(name);
+    if (!t.length || /^(staff|tba|tbd|instructor|faculty)$/.test(t.join(' '))) return '';
+    return t.length > 1 ? `${t[0]} ${t[t.length - 1]}` : t[0];
+  }
+
+  function pickProfessor(name, candidates) {
+    const t = nameTokens(name);
+    if (t.length < 2) return null;
+    const first = t[0];
+    const lasts = new Set([t[t.length - 1], t.slice(1).join(' '), t.slice(1).join('-')]);
+    let best = null;
+    let bestScore = -1;
+    for (const c of candidates || []) {
+      const cl = nameTokens(c.lastName).join(' ');
+      const cf = nameTokens(c.firstName)[0] || '';
+      const lastOk = lasts.has(cl) || cl.split(/[\s-]/).includes(t[t.length - 1]);
+      if (!lastOk) continue;
+      let score = 0;
+      if (cf === first) score = 3;
+      else if (cf && (cf.startsWith(first) || first.startsWith(cf))) score = 2;
+      else if (cf && cf[0] === first[0]) score = 1;
+      else continue;
+      const tie = (c.numRatings || 0) / 1e6;
+      if (score + tie > bestScore) {
+        best = c;
+        bestScore = score + tie;
+      }
+    }
+    return best;
+  }
+
   const api = {
     summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments,
+    formatEventSchedule, professorQuery, pickProfessor,
     to12h,
     routeKey, planCapture,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
