@@ -7,6 +7,8 @@
  * view is #__renderer0---homeApp-component---myhome while the address names
  * a launchpad page (#Launchpad-openFLPPage?pageId=YUCSD_P_STU) or the
  * Student Overview app (#YStudent-Overview?sap-app-origin-hint=), and no app is loaded.
+ * TSS can also fail to load an app outright and say so in an error box ("Failed to
+ * load UI5 component for navigation intent #YStudent-Overview"); a reload fixes that too.
  *
  * To never loop, it reloads at most twice in two minutes; after that it only
  * offers a Reload button.
@@ -15,6 +17,9 @@
   const MY_HOME = '[id$="homeApp-component---myhome"]';
   const SETTLE_MS = 2500; // the wrong screen must stay this long (TSS passes through it while loading)
   const APP_SETTLE_MS = 5000; // an app can take a while to load on a phone, with My Home still up
+  const ERROR_BOX = '.sapMDialogError, .sapMMessageDialog';
+  const FAILED_RE = /component of the application could not be loaded|failed to load ui5 component/i;
+  const FAILED_SETTLE_MS = 1000;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUshellLoadingDialog';
   const KEY = 'tssp-stuck-reloads';
   const WINDOW_MS = 2 * 60 * 1000;
@@ -39,6 +44,7 @@
      * TSS shows My Home while the address names a launchpad page or an app.
      */
     wrongScreen() {
+      if (this.failedApp()) return FAILED_SETTLE_MS;
       const home = document.querySelector(MY_HOME);
       if (!home || !this.ctx.isVisible(home)) return 0;
       const hash = location.hash;
@@ -49,6 +55,11 @@
       if (document.querySelector(`[id^="application-${app[1]}"]`)) return 0;
       if ([...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el))) return 0;
       return APP_SETTLE_MS;
+    },
+
+    /** TSS's own error box: "App could not be opened because the SAP UI5 component of the application could not be loaded." */
+    failedApp() {
+      return [...document.querySelectorAll(ERROR_BOX)].some((box) => this.ctx.isVisible(box) && FAILED_RE.test(box.textContent || ''));
     },
 
     recent() {

@@ -32,6 +32,8 @@
     'ui5-title, ui5-card-header[title-text], [title-text], [header-text]';
   const ROW_SEL = 'li, [role=listitem], .sapMLIB';
   const ICON_SEL = 'img, svg, .sapUiIcon, .sapMImg, .sapMAvatar, .sapFAvatar';
+  const ROW_ARROW = '.sapMLIBType, .sapMLIBImgNav, .sapMLIBImgDet, .sapMLIBIconDet, .sapMLIBIconDel';
+  const DATA_ROW = '.sapMObjLItem, .sapMLIBTypeDetail, .sapMListTblRow';
   const OVP_CARD = '.easyScanLayoutItemWrapper';
   const TOP_GAP = 8; // px between the top bar and the first home card on phones
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
@@ -101,6 +103,25 @@
     return { name: text(name), id: id ? text(id) : '' };
   }
 
+  /** Gives a copied tile the picture its original shows now, unless that one already failed to load in the copy. */
+  function syncPicture(copy, original) {
+    const img = copy.querySelector('img');
+    const src = original && (original.querySelector('img') || {}).getAttribute?.('src');
+    if (!img) return;
+    if (img.getAttribute('loading')) img.removeAttribute('loading');
+    if (!img.hasAttribute('data-tssp-pic')) {
+      img.setAttribute('data-tssp-pic', '');
+      // A missing sharper file ("name@2.png"): fall back to the plain one, as TSS does for its own tiles.
+      img.addEventListener('error', () => {
+        const cur = img.getAttribute('src') || '';
+        const plain = cur.replace(/@\d(\.\w+)(?=$|[?#])/, '$1');
+        img.setAttribute('data-tssp-bad', cur);
+        if (plain !== cur) img.setAttribute('src', plain);
+      });
+    }
+    if (src && img.getAttribute('src') !== src && img.getAttribute('data-tssp-bad') !== src) img.setAttribute('src', src);
+  }
+
   /** Marks a list of icon + label rows so CSS can lay it out as a grid. */
   function gridify(section) {
     const rows = [...section.querySelectorAll(ROW_SEL)].filter((r) => !r.querySelector(ROW_SEL));
@@ -114,9 +135,12 @@
     if (!list || items.length < 3) return;
     const tiles = [];
     for (const row of items) {
-      const icon = row.querySelector(ICON_SEL);
-      const label = firstTextElement(row, icon);
+      // Data rows (My Courses and the like) are not app links, and a row's ">" arrow is not its icon.
+      if (row.matches(DATA_ROW)) return;
+      const icon = [...row.querySelectorAll(ICON_SEL)].find((el) => !el.matches(ROW_ARROW));
+      const label = icon && firstTextElement(row, icon);
       if (!icon || !label || label === row || label.contains(icon) || icon.contains(label)) return; // not an icon list
+      if (!/[A-Za-z]/.test(text(label)) || (icon.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_PRECEDING)) return; // a tile's icon comes first, then its name
       tiles.push({ row, icon, label });
     }
     list.setAttribute('data-tssp-grid', '');
@@ -296,6 +320,9 @@
         if (!label || have.has(label) || taken.has(label) || LINKS_LEFT_OUT.some((re) => re.test(label))) continue;
         list.append(this.copyTile(row, label, links));
       }
+      // TSS settles a tile's picture after drawing it (it tries a sharper "@2" file first): keep the copies' pictures in step.
+      const originals = new Map(rowsOf(links).map((r) => [labelOf(r), r]));
+      for (const copy of list.querySelectorAll('[data-tssp-copy]')) syncPicture(copy, originals.get(copy.getAttribute('data-tssp-copy')));
       if (links.getAttribute('data-tssp-hide') !== 'links') this.ctx.hideEl(links, 'links');
     },
 

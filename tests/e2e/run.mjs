@@ -422,6 +422,40 @@ if (shots) {
   await gp.close();
 }
 
+// TSS's error box when an app fails to load: TS+ reloads, as for the wrong page.
+{
+  const ep = await ctx.newPage();
+  await ep.goto('https://tss.ucsd.edu/fiori#YStudent-Overview?sap-app-origin-hint=');
+  await ep.waitForFunction(() => document.getElementById('tssplus-root'));
+  await ep.evaluate(() => {
+    window.__notReloaded = true;
+    sessionStorage.removeItem('tssp-stuck-reloads');
+    document.body.insertAdjacentHTML('beforeend', '<div class="sapMDialog sapMDialogError sapMMessageDialog" role="alertdialog" style="position:fixed;top:100px;left:10px;width:300px;height:150px">' +
+      '<span class="sapMText">App could not be opened because the SAP UI5 component of the application could not be loaded.</span>' +
+      '<div class="sapMFT">Failed to load UI5 component for navigation intent "#YStudent-Overview"</div></div>');
+  });
+  await ep.waitForFunction(() => !window.__notReloaded, null, { timeout: 6000 }).catch(() => {});
+  check('"App could not be opened" error: TS+ reloads by itself', await ep.evaluate(() => !window.__notReloaded && JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length === 1));
+  await ep.close();
+}
+
+// A list of courses (number, name, ">" arrow) under a title is not an app list: no icon grid for it.
+{
+  const cp = await ctx.newPage();
+  await cp.goto('https://tss.ucsd.edu/fiori#ZUSModule-display&/MyModules');
+  await cp.waitForFunction(() => document.getElementById('tssplus-root'));
+  await cp.evaluate(() => {
+    const row = (n, t) => `<li class="sapMLIB sapMLIBTypeNavigation sapMObjLItem" role="listitem"><div class="sapMLIBContent"><span class="sapMObjectNumberText">${n}</span><span class="sapMText sapMObjLTitle">${t}</span></div><span class="sapUiIcon sapMLIBType sapMLIBImgNav" role="img"></span></li>`;
+    const arrowRow = (t) => `<li class="sapMLIB sapMLIBTypeNavigation" role="listitem"><div class="sapMLIBContent"><span class="sapMText">${t}</span></div><span class="sapUiIcon sapMLIBType sapMLIBImgNav" role="img"></span></li>`;
+    document.body.insertAdjacentHTML('beforeend', '<div id="mods">' +
+      `<div><h2 class="sapMTitle">Modules (3)</h2><ul class="sapMListUl" id="modlist">${row(4, 'Example Course One')}${row(4, 'Example Course Two')}${row(2, 'Example Course Three')}</ul></div>` +
+      `<div><h2 class="sapMTitle">Links</h2><ul class="sapMListUl" id="arrowlist">${arrowRow('First link')}${arrowRow('Second link')}${arrowRow('Third link')}</ul></div></div>`);
+  });
+  await cp.waitForTimeout(900);
+  check('My Courses: a list of courses is not turned into an icon grid', await cp.evaluate(() => !document.querySelector('#modlist[data-tssp-grid], #arrowlist[data-tssp-grid], #mods [data-tssp-tile-extra]')));
+  await cp.close();
+}
+
 // The same glitch with an app in the address: #YStudent-Overview, but My Home shows and no app loaded.
 {
   const showHome = (p, extra) => p.evaluate((extra) => {
@@ -560,6 +594,18 @@ await ctx.close();
   await p.locator('#card01 [data-tssp-copy="TritonPay"]').tap();
   await p.waitForTimeout(200);
   check('phone: a moved link opens what TSS\'s own link opens', (await p.evaluate(() => window.__row)) === 'TritonPay', String(await p.evaluate(() => window.__row)));
+  // TSS settles a tile's picture after drawing it: first a sharper "@2" file that may not exist, then the plain one.
+  const pic = (wait) => p.evaluate(async (wait) => {
+    const orig = [...document.querySelectorAll('#card03 li')].find((li) => li.textContent.trim() === 'Financial Aid').querySelector('img');
+    if (wait === 'sharp') orig.setAttribute('src', 'https://tss.ucsd.edu/pics/aid@2.png');
+    if (wait === 'plain') orig.setAttribute('src', 'https://tss.ucsd.edu/pics/aid.png');
+    document.getElementById('card01').append(document.createComment('TSS redraws')); // UI5 touching the page
+    await new Promise((r) => setTimeout(r, 1500));
+    return document.querySelector('#card01 [data-tssp-copy="Financial Aid"] img').getAttribute('src');
+  }, wait);
+  const picSharp = await pic('sharp');
+  const picPlain = await pic('plain');
+  check('phone: a moved link\'s picture follows TSS\'s, and falls back when the sharper file is missing', picSharp === 'https://tss.ucsd.edu/pics/aid.png' && picPlain === 'https://tss.ucsd.edu/pics/aid.png', JSON.stringify({ picSharp, picPlain }));
   // The profile card is a slim bar with name and TSN; tapping it shows the photo, email and address.
   const me = () => p.evaluate(() => {
     const card = document.getElementById('card08');

@@ -188,7 +188,7 @@ html.tssp-picking * {
   html.tssp-appgrid [data-tssp-tile-text] {
     display: -webkit-box !important;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3; /* "My / Appointment / Times" */
     overflow: hidden !important;
     width: 100%;
     margin: 0 !important;
