@@ -207,6 +207,25 @@
   }
 
   let openPanelState = null;
+  const panelListeners = new Set();
+  /** fn(event, panel) on 'open', 'render' and 'close' of any panel. Returns an unsubscribe function. */
+  function onPanel(fn) {
+    panelListeners.add(fn);
+    return () => panelListeners.delete(fn);
+  }
+  function tellPanel(event, panel) {
+    for (const fn of panelListeners) {
+      try {
+        fn(event, panel);
+      } catch (e) {
+        console.warn('[TS+]', e);
+      }
+    }
+  }
+  /** The open panel ({ id, title, el, head, body }), or null. */
+  function currentPanel() {
+    return openPanelState && openPanelState.body.isConnected ? openPanelState : null;
+  }
   /**
    * Opens a side drawer. render(body, panel) fills it; panel.rerender() redraws.
    * Only one panel is open at a time.
@@ -222,18 +241,21 @@
     const body = h('div', { class: 'panel-body' });
     const panel = {
       id,
+      title,
       body,
       close() {
         wrap.remove();
         onClose && onClose();
         document.removeEventListener('keydown', onKey, true);
         if (openPanelState === panel) openPanelState = null;
+        tellPanel('close', panel);
       },
       rerender() {
         const scroll = body.scrollTop;
         body.replaceChildren();
         render(body, panel);
         body.scrollTop = scroll;
+        tellPanel('render', panel);
       }
     };
     const onKey = (e) => {
@@ -242,18 +264,20 @@
         panel.close();
       }
     };
+    panel.head = h('header', { class: 'panel-head' },
+      h('span', { class: 'logo' }, 'TS+'),
+      h('h2', {}, title),
+      h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => panel.close() }, '×'));
+    panel.el = h('aside', { class: 'panel', role: 'dialog', 'aria-label': title, 'data-panel': id, style: { width: `min(${width}px, 96vw)` } },
+      panel.head, body);
     const wrap = h('div', { class: 'panel-wrap' },
       h('div', { class: 'panel-scrim', onclick: () => panel.close() }),
-      h('aside', { class: 'panel', role: 'dialog', 'aria-label': title, style: { width: `min(${width}px, 96vw)` } },
-        h('header', { class: 'panel-head' },
-          h('span', { class: 'logo' }, 'TS+'),
-          h('h2', {}, title),
-          h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => panel.close() }, '×')),
-        body));
+      panel.el);
     root.append(wrap);
     document.addEventListener('keydown', onKey, true);
     openPanelState = panel;
     render(body, panel);
+    tellPanel('open', panel);
     return panel;
   }
 
@@ -337,6 +361,8 @@
     ui,
     toast,
     openPanel,
+    onPanel,
+    currentPanel,
     saveSettings: (patch) => TSSPlusSettings.save(patch),
     parse: globalThis.TSSPlusParse,
     features: {} // features publish entry points here, e.g. ctx.features.planner.open()

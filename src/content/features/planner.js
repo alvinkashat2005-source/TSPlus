@@ -109,6 +109,28 @@
 
     readEntries,
 
+    /** What the planner is working from, for snapshots and collect mode. Masked: counts only. */
+    debugLines(raw) {
+      const s = this.ctx.settings;
+      const courses = this.courses || [];
+      const out = [
+        `Planner settings: plannerSync=${s.plannerSync !== false} clock12=${s.clock12} quarter=${s.quarterStart || '?'} to ${s.quarterEnd || '?'}, view=${this.view || 'main'}`,
+        `Synced: ${this.synced ? JSON.stringify({ ...this.synced, at: new Date(this.synced.at).toISOString() }) : 'never'}`,
+        `Courses: ${courses.length} (${courses.filter((c) => c.source === 'tss').length} from TSS, ${courses.filter((c) => c.source !== 'tss').length} typed, ${courses.filter((c) => c.hidden).length} hidden)`
+      ];
+      if (raw) {
+        for (const c of courses) out.push('  ' + JSON.stringify(c));
+        out.push(`Enrolled (from My Courses): ${JSON.stringify(this.enrolled || [])}`);
+        const missing = this.missing && this.enrolled ? this.missing() : null;
+        out.push(`Missing times: ${missing ? `${missing.term}: ${missing.list.map((e) => e.code).join(', ')}` : 'none'}`);
+        const conflicts = this.ctx.parse.findConflicts(courses);
+        out.push(`Conflicts: ${conflicts.size ? [...conflicts].join('; ') : 'none'}`);
+      } else {
+        out.push(`Enrolled (from My Courses): ${(this.enrolled || []).length}`);
+      }
+      return out;
+    },
+
     /** On My Timetable or My Courses, reads them shortly after they settle. */
     watch() {
       if (this.ctx.settings.plannerSync === false) return;

@@ -139,6 +139,7 @@
       if (cs.backgroundImage !== 'none') line += ' bgimg';
       const text = shownText(el);
       if (text) line += ` fg=${cs.color} "${text}"`;
+      if (raw && /^(input|select|textarea)$/.test(tag)) line += ` value="${String(el.value).slice(0, 80)}"${el.checked ? ' checked' : ''}${el.disabled ? ' disabled' : ''}`;
       if (el.hasAttribute('data-tssp-hide')) line += ` (hidden by TS+: ${el.getAttribute('data-tssp-hide')})`;
       lines.push(line);
       if (tag === 'svg') return;
@@ -157,6 +158,21 @@
       }
       for (const child of el.children) walk(child, depth + 1);
     };
+    // An open TS+ panel (weekly planner and so on) lives in TS+'s shadow root, which the page walk skips.
+    const panel = ctx.currentPanel && ctx.currentPanel();
+    if (panel && panel.id !== 'snapshot' && panel.id !== 'collect') {
+      lines.push(`TS+ panel open: "${panel.title}" (${panel.id}), narrow=${ctx.isNarrow()}`);
+      const feature = ctx.features[panel.id];
+      if (feature && feature.debugLines) {
+        try {
+          lines.push(...feature.debugLines(raw).map((l) => '  ' + l));
+        } catch (e) {
+          lines.push(`  (could not read its state: ${e && e.message})`);
+        }
+      }
+      walk(panel.el, 1);
+      lines.push('', 'Page under the panel:');
+    }
     walk(document.body, 0);
     if (lines.length >= MAX_LINES) lines.push('... (truncated)');
     return lines.join('\n') + '\n';

@@ -173,6 +173,14 @@ check('without the screenshot permission, collect mode offers "Allow screenshots
 check('and saves text only', (await collected()).entries.every((e) => !e.shot));
 await shadowClick('Save this view now');
 check('"Save this view now" adds a view', await waitCollected(3, 5000));
+// TS+'s own panels are saved too: automatically when one opens, and with its camera button.
+await openTool('Weekly planner');
+await page.waitForTimeout(200);
+check('while collecting, an open panel has a camera button', await page.evaluate(() => !!document.getElementById('tssplus-root').shadowRoot.querySelector('.panel[data-panel="planner"] .collect-save')));
+check('opening the planner saves it as a view of its own', await waitCollected(4, 8000) && (await collected()).entries.some((e) => /\[TS\+ planner\]$/.test(e.route) && e.title === 'TS+ Weekly planner'), JSON.stringify((await collected()).entries.map((e) => e.route)));
+await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-save').click());
+check('the camera button saves another view', await waitCollected(5, 5000));
+await page.keyboard.press('Escape');
 await openTool('Collect mode');
 await page.waitForTimeout(200);
 await shadowClick('Finish and share');
@@ -180,7 +188,9 @@ await page.waitForTimeout(500);
 const colDl = page.waitForEvent('download');
 await shadowClick('Download file');
 const all = fs.readFileSync(await (await colDl).path(), 'utf8');
-check('combined file lists every view', /Views: 3 from 2 pages/.test(all) && (all.match(/^===== View \d of 3:/gm) || []).length === 3, all.slice(0, 400));
+check('combined file lists every view', /Views: 5 from 3 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
+check('a saved planner view has its contents and state', /TS\+ panel open: "Weekly planner" \(planner\)/.test(all) && /Planner settings: plannerSync=true/.test(all) && /panel-body[^\n]*\n[\s\S]*Add a course/.test(all) && /Page under the panel:/.test(all), all.slice(all.indexOf('TS+ panel open'), all.indexOf('TS+ panel open') + 600));
+check('the camera button is gone once collect mode is off', !(await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-save'))));
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
 check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
 check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');

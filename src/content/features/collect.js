@@ -10,6 +10,9 @@
  * - With screenshots allowed (options page, #screenshots), each view also
  *   keeps a picture of the visible screen, shrunk to SHOT_WIDTH. TS+'s own
  *   buttons are hidden for the moment the picture is taken.
+ * - TS+'s own panels (the weekly planner and so on) are saved too: while
+ *   one is open its contents go into the view, it stays in the picture, and
+ *   its header gets a camera button to save it on demand.
  * - Everything stays in this browser until you share it. A pill at the top
  *   of the page shows that collect mode is on, and it turns itself off after
  *   a few hours so it is never left running by accident.
@@ -26,6 +29,7 @@
   const MAX_BYTES = 9e6; // text and pictures; Chrome allows extensions 10 MB
   const AUTO_OFF_MS = 3 * 60 * 60 * 1000;
   const EMPTY = { on: false, startedAt: 0, entries: [] };
+  const NOT_SAVED = new Set(['collect', 'snapshot']); // collect mode's own panels
 
   const P = () => globalThis.TSSPlusParse;
   const snap = () => globalThis.TSSPlusSnapshot;
@@ -41,6 +45,11 @@
       this.dirty = true;
       this.lastAt = {};
       this.unsub = ctx.onMutations(() => this.touch());
+      this.unsubPanel = ctx.onPanel((event, panel) => {
+        if (NOT_SAVED.has(panel.id)) return;
+        this.touch();
+        if (event === 'open') this.decorate();
+      });
       this.onHash = () => this.touch();
       window.addEventListener('hashchange', this.onHash);
       this.onStorage = (changes, area) => {
@@ -62,6 +71,7 @@
     },
     stop() {
       this.unsub && this.unsub();
+      this.unsubPanel && this.unsubPanel();
       clearInterval(this.timer);
       window.removeEventListener('hashchange', this.onHash);
       document.removeEventListener('visibilitychange', this.onVisible);
@@ -82,20 +92,60 @@
       return this.shots;
     },
 
-    /** A picture of the visible screen without TS+'s own buttons, or null. */
+    /** The open TS+ panel that a saved view should include, or null. */
+    subject() {
+      const panel = this.ctx.currentPanel();
+      return panel && !NOT_SAVED.has(panel.id) ? panel : null;
+    },
+
+    /** Route of the current view; a TS+ panel on top makes it a view of its own. */
+    route() {
+      const panel = this.subject();
+      return P().routeKey(location.href) + (panel ? ` [TS+ ${panel.id}]` : '');
+    },
+
+    /** While collecting, the open TS+ panel gets a camera button that saves it. */
+    decorate() {
+      const panel = this.subject();
+      const old = panel && panel.head.querySelector('.collect-save');
+      if (!panel || Boolean(old) === Boolean(this.state.on)) return;
+      if (old) return old.remove();
+      const { h } = this.ctx;
+      const btn = h('button', {
+        class: 'icon-btn collect-save',
+        title: 'Save this view (collect mode)',
+        'aria-label': 'Save this view for collect mode',
+        onclick: async () => {
+          btn.disabled = true;
+          const ok = await this.capture(this.route(), true);
+          btn.disabled = false;
+          this.ctx.toast(ok ? `Saved: ${panel.title}` : 'Could not save this view.', { id: 'collect-save', timeout: 2500 });
+        }
+      }, '📷');
+      panel.head.insertBefore(btn, panel.head.lastElementChild);
+    },
+
+    /**
+     * A picture of the visible screen without TS+'s own buttons, or null.
+     * An open TS+ panel stays in the picture; only the buttons and pill go.
+     */
     async screenshot() {
       const host = document.getElementById('tssplus-root');
+      const keepPanel = Boolean(this.subject());
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+      const hide = keepPanel ? this.ctx.h('style', {}, '.launcher, .launcher-menu, .collect-pill, .collect-save, .toasts { visibility: hidden !important; }') : null;
       let res;
       try {
-        if (host) host.style.setProperty('visibility', 'hidden', 'important');
+        if (hide) this.ctx.ui().append(hide);
+        else if (host) host.style.setProperty('visibility', 'hidden', 'important');
         await frame();
         await frame();
         res = await chrome.runtime.sendMessage({ type: 'capture' });
       } catch (e) {
         res = { error: String(e) };
       } finally {
-        if (host) host.style.removeProperty('visibility');
+        if (hide) hide.remove();
+        else if (host) host.style.removeProperty('visibility');
       }
       if (!res || !res.data) {
         this.shotError = (res && res.error) || 'no picture';
@@ -138,6 +188,7 @@
         return;
       }
       this.renderPill();
+      this.decorate();
     },
 
     renderPill() {
@@ -191,13 +242,13 @@
       if (!this.state.on || this.capturing || document.hidden || !document.body) return;
       if (location.hostname !== 'tss.ucsd.edu') return; // not the sign-in pages
       if (!this.dirty || Date.now() - this.lastChange < QUIET_MS || this.isBusy()) return;
-      const route = P().routeKey(location.href);
+      const route = this.route();
       if (Date.now() - (this.lastAt[route] || 0) < MIN_GAP_MS) return;
       this.capture(route);
     },
 
     /** Saves the current view. `manual` keeps it as its own entry instead of updating a similar one. */
-    async capture(route = P().routeKey(location.href), manual = false) {
+    async capture(route = this.route(), manual = false) {
       this.capturing = true;
       this.dirty = false;
       this.lastAt[route] = Date.now();
@@ -206,7 +257,8 @@
         const lines = text.split('\n').length;
         const shot = this.shots === 'on' ? await this.screenshot().catch(() => null) : null;
         const size = text.length + (shot ? shot.data.length : 0);
-        const title = (/^Title: (.*)$/m.exec(text) || [])[1] || '';
+        const panel = this.subject();
+        const title = panel ? `TS+ ${panel.title}` : (/^Title: (.*)$/m.exec(text) || [])[1] || '';
         // Re-read in case another tab saved something meanwhile.
         const st = await this.ctx.store.get(KEY, EMPTY);
         if (!st.on) return false;
