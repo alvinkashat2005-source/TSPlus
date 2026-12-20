@@ -429,11 +429,14 @@ await ctx.close();
   await pg.waitForFunction(() => document.querySelector('.tssp-filter-toggle'), null, { timeout: 8000 }).catch(() => {});
   await pg.waitForTimeout(300);
   const t = await pg.evaluate(() => {
-    const sub = [...document.querySelectorAll('.sapMListTblSubRow')];
-    const first = sub[0].querySelectorAll('.sapMListTblSubCntRow');
-    const tops = new Set([...sub[1].querySelectorAll('.sapMListTblSubCntRow')].map((r) => Math.round(r.getBoundingClientRect().top)));
+    // One course has a long Note detail; the others have the usual six.
+    const sub = [...document.querySelectorAll('#ah-body > .sapMListTblSubRow')];
+    const noted = sub.find((r) => r.textContent.includes('writing requirement'));
+    const plain = sub.find((r) => r !== noted);
+    const first = noted.querySelectorAll('.sapMListTblSubCntRow');
+    const tops = new Set([...plain.querySelectorAll('.sapMListTblSubCntRow')].map((r) => Math.round(r.getBoundingClientRect().top)));
     return {
-      pop: Math.round(sub[1].getBoundingClientRect().height),
+      pop: Math.round(plain.getBoundingClientRect().height),
       lines: tops.size,
       wide: Math.round(first[first.length - 1].getBoundingClientRect().width),
       narrow: Math.round(first[0].getBoundingClientRect().width),
@@ -480,6 +483,11 @@ await ctx.close();
       fits: box ? box.getBoundingClientRect().right <= innerWidth : false
     };
   });
+  const ahRows = () => pg.evaluate(() => [...document.querySelectorAll('#ah-body > tr.sapMListTblRow')].map((r) => r.querySelector('td').textContent));
+  const sortedRows = await ahRows();
+  const popinsKept = await pg.evaluate(() => [...document.querySelectorAll('#ah-body > tr.sapMListTblRow')].every((r) => r.nextElementSibling && r.nextElementSibling.classList.contains('sapMListTblSubRow') &&
+    r.nextElementSibling.textContent.includes(r.querySelector('td').textContent === 'POLI-100B' ? 'writing requirement' : 'Session')));
+  check('phone: courses are listed newest term first, each with its own details', sortedRows.join() === 'CSE-100,POLI-100B,CSE-008B,MATH-020B,PHYS-002A,CAT-001,CSE-008A,MATH-020A' && popinsKept, JSON.stringify([sortedRows, popinsKept]));
   check('phone: Academic History shows the GPA where TSS says "future release"', ah.gpa === '3.667' && ah.noteHidden && /28 units passed · 24 GPA units/.test(ah.sub) && ah.fits, JSON.stringify(ah));
   check('phone: one line per term, newest first, in-progress courses noted', ah.terms.length === 3 && /^Fall Quarter 2025\s*4 units · GPA 4\.000 · 1 in progress/.test(ah.terms[0]) && /^Winter Quarter 2025\s*12 units · GPA 3\.567/.test(ah.terms[1]) && /^Fall Quarter 2024\s*12 units · GPA 3\.650/.test(ah.terms[2]), JSON.stringify(ah.terms));
   check('phone: Cumulative Summary gets the Letter, P/NP and total table', ah.cumHidden && /Total\s*28\.00\s*28\.00\s*24\.00/.test(ah.total.replace(/(\d)(?=\d+\.\d\d)/g, '$1 ')) || /Total28\.0028\.0024\.00/.test(ah.total), JSON.stringify([ah.total, ah.upper]));
@@ -501,18 +509,27 @@ await ctx.close();
   let pdfText = '';
   try { pdfText = execFileSync('pdftotext', ['-layout', pdfFile, '-']).toString(); } catch (e) { pdfText = 'pdftotext failed: ' + e.message; }
   check('phone: the transcript has the student, terms, courses and totals', ['Academic History', 'Not an Official Transcript', 'Student: Jordan Quill', 'TSN: A12345678', 'College: Sixth College',
-    'Term: Fall Quarter 2024', 'Term: Winter Quarter 2025', 'Intro to Programming', 'Culture, Art, and Technology 1', '3.667', 'Advanced Placement Credit', 'UC ENTRY LEVEL WRITING SATISFIED']
+    'Term: Fall Qtr 2024', 'Term: Winter Qtr 2025', 'Intro to Programming', 'Culture, Art, and Technology 1', '3.667', 'Advanced Placement Credit', 'UC ENTRY LEVEL WRITING SATISFIED']
     .every((t) => pdfText.includes(t)), pdfText.slice(0, 600));
+  const termAt = (t) => pdfText.indexOf('Term: ' + t);
+  const pdfRow = (code) => pdfText.search(new RegExp('^\\s*' + code.replace(/-0*/, '\\s+'), 'm'));
+  check('phone: the transcript lists the newest term first, courses by subject inside a term',
+    termAt('Fall Qtr 2025') > 0 && termAt('Fall Qtr 2025') < termAt('Winter Qtr 2025') && termAt('Winter Qtr 2025') < termAt('Fall Qtr 2024') &&
+    pdfRow('CAT-001') > 0 && pdfRow('CAT-001') < pdfRow('CSE-008A') && pdfRow('CSE-008A') < pdfRow('MATH-020A'),
+    JSON.stringify([termAt('Fall Qtr 2025'), termAt('Winter Qtr 2025'), termAt('Fall Qtr 2024'), pdfRow('CAT-001'), pdfRow('CSE-008A'), pdfRow('MATH-020A')]));
   if (shots) fs.copyFileSync(pdfFile, path.join(shots, 'transcript.pdf'));
   if (shots) await pg.screenshot({ path: path.join(shots, 'phone-pages.png'), fullPage: true });
   // Each fix has its own switch.
   await phone.serviceWorkers()[0].evaluate(async () => {
     const cur = (await chrome.storage.sync.get('settings')).settings || {};
-    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false }) });
+    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false, gpa: false }) });
   });
   await pg.waitForTimeout(500);
-  const off = await pg.evaluate(() => ({ pop: Math.round(document.querySelectorAll('.sapMListTblSubRow')[1].getBoundingClientRect().height), btn: !!document.querySelector('.tssp-filter-toggle'), hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length }));
+  const off = await pg.evaluate(() => ({ pop: Math.round([...document.querySelectorAll('#ah-body > .sapMListTblSubRow')].find((r) => !r.textContent.includes('writing requirement')).getBoundingClientRect().height), btn: !!document.querySelector('.tssp-filter-toggle'), hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length }));
   check('phone: turning the settings off restores TSS\'s layout', off.pop > 200 && !off.btn && off.hidden === 0, JSON.stringify(off));
+  const tssRows = await ahRows();
+  check('phone: turning Academic History off puts the courses back in TSS\'s order', tssRows.join() === 'CSE-008A,POLI-100B,MATH-020B,CAT-001,CSE-100,PHYS-002A,MATH-020A,CSE-008B' &&
+    !(await pg.locator('[data-tssp-ah]').count()), JSON.stringify(tssRows));
   await pg.close();
 
   // The launchpad frame, shaped like the real one (see mock-shell.html)

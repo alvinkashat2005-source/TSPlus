@@ -162,8 +162,12 @@ test('to12h', () => {
 });
 
 test('termOf and splitCourse', () => {
-  assert.deepEqual(P.termOf('Fall Quarter', '2024/2025'), { label: 'Fall Quarter 2024', order: 20240 });
-  assert.deepEqual(P.termOf('Winter Quarter', '2024/2025'), { label: 'Winter Quarter 2025', order: 20241 });
+  assert.deepEqual(P.termOf('Fall Quarter', '2024/2025'), { label: 'Fall Quarter 2024', short: 'Fall Qtr 2024', order: 20240 });
+  assert.deepEqual(P.termOf('Winter Quarter', '2024/2025'), { label: 'Winter Quarter 2025', short: 'Winter Qtr 2025', order: 20241 });
+  // TSS writes summer sessions with digits.
+  assert.equal(P.termOf('Summer Session 1', '2024/2025').short, 'Sum Ses I 2025');
+  assert.equal(P.termOf('Summer Session 2', '2024/2025').short, 'Sum Ses II 2025');
+  assert.ok(P.termOf('Summer Session 1', '2024/2025').order < P.termOf('Summer Session 2', '2024/2025').order);
   assert.equal(P.termOf('Summer Session II', '2023/2024').label, 'Summer Session II 2024');
   assert.ok(P.termOf('Summer Session II', '2023/2024').order < P.termOf('Fall Quarter', '2024/2025').order);
   assert.deepEqual(P.splitCourse('CAT-001'), { subject: 'CAT', number: '1' });
@@ -181,9 +185,11 @@ test('summarizeHistory', () => {
     row('POLI-100B', 'A', 'Winter Quarter', '2024/2025', '16.00', { level: 'Upper Division' }),
     row('CSE-100', '', 'Fall Quarter', '2025/2026', '')
   ]);
-  assert.deepEqual(s.terms.map((t) => t.label), ['Fall Quarter 2024', 'Winter Quarter 2025', 'Fall Quarter 2025']);
-  assert.equal(s.terms[0].gpa, 3.65);
-  assert.equal(s.terms[0].passed, 12);
+  // Newest term first; inside a term by subject, then number.
+  assert.deepEqual(s.terms.map((t) => t.label), ['Fall Quarter 2025', 'Winter Quarter 2025', 'Fall Quarter 2024']);
+  assert.deepEqual(s.terms[2].courses.map((c) => c.code), ['CAT-001', 'CSE-008A', 'MATH-020A']);
+  assert.equal(s.terms[2].gpa, 3.65);
+  assert.equal(s.terms[2].passed, 12);
   assert.equal(s.terms[1].points, 30.8); // A- computed: 3.7 * 4
   assert.equal(s.letter.gpaUnits, 16);
   assert.equal(s.letter.gpa, 3.75);
@@ -192,6 +198,15 @@ test('summarizeHistory', () => {
   assert.equal(s.total.passed, 20);
   assert.equal(s.upperPassed, 4);
   assert.equal(s.inProgress, 1);
-  assert.equal(s.terms[2].gpa, null);
+  assert.equal(s.terms[0].gpa, null);
   assert.equal(P.whatIfGpa(s, [{ units: 4, grade: 'A' }]), 3.8);
+});
+
+test('compareCourses puts newer terms first and sorts naturally inside a term', () => {
+  const c = (code, session, year) => ({ code, session, year });
+  const list = [c('POLI-030', 'Summer Session 1', '2024/2025'), c('CSE-006R', 'Spring Quarter', '2024/2025'),
+    c('POLI-104Q', 'Fall Quarter', '2025/2026'), c('CAT-003', 'Spring Quarter', '2024/2025'), c('POLI-104O', 'Fall Quarter', '2025/2026'),
+    c('POLI-030', 'Spring Quarter', '2024/2025'), c('POLI-006', 'Spring Quarter', '2024/2025')];
+  assert.deepEqual(list.sort(P.compareCourses).map((x) => x.code + ' ' + x.session[0]),
+    ['POLI-104O F', 'POLI-104Q F', 'POLI-030 S', 'CAT-003 S', 'CSE-006R S', 'POLI-006 S', 'POLI-030 S']);
 });

@@ -446,6 +446,8 @@
    */
   const SESSION_ORDER = [[/fall/i, 0], [/winter/i, 1], [/spring/i, 2], [/summer\s*session\s*(i|1)\b/i, 3],
     [/summer\s*session\s*(ii|2)\b/i, 4], [/summer/i, 5]];
+  // How the TritonLink academic history wrote terms: "Fall Qtr 2025", "Sum Ses II 2025".
+  const SHORT_SESSION = ['Fall Qtr', 'Winter Qtr', 'Spring Qtr', 'Sum Ses I', 'Sum Ses II', 'Summer'];
   const PASS_NO_PASS = new Set(['P', 'NP', 'S', 'U']);
 
   function toNumber(v) {
@@ -460,7 +462,22 @@
     const first = ys ? Number(ys[1]) : 0;
     const idx = (SESSION_ORDER.find(([re]) => re.test(s)) || [null, 6])[1];
     const calYear = ys ? (idx === 0 ? first : first + 1) : null;
-    return { label: [s || 'Term', calYear].filter(Boolean).join(' '), order: first * 10 + idx };
+    const short = SHORT_SESSION[idx] || s || 'Term';
+    return {
+      label: [s || 'Term', calYear].filter(Boolean).join(' '),
+      short: [short, calYear].filter(Boolean).join(' '),
+      order: first * 10 + idx
+    };
+  }
+
+  /** Newest term first; inside a term by subject, then course number ("6R" before "30"). */
+  function compareCourses(a, b) {
+    const ta = termOf(a.session, a.year).order;
+    const tb = termOf(b.session, b.year).order;
+    if (ta !== tb) return tb - ta;
+    const ca = splitCourse(a.code);
+    const cb = splitCourse(b.code);
+    return ca.subject.localeCompare(cb.subject) || ca.number.localeCompare(cb.number, undefined, { numeric: true });
   }
 
   /** "CAT-001" -> { subject: "CAT", number: "1" }; "POLI-011D" -> "11D". */
@@ -500,7 +517,7 @@
       const attempted = toNumber(c.attempted) ?? toNumber(c.units) ?? 0;
       const earned = toNumber(c.earned) ?? 0;
       const t = termOf(c.session, c.year);
-      if (!terms.has(t.label)) terms.set(t.label, { label: t.label, order: t.order, courses: [], ...bucket() });
+      if (!terms.has(t.label)) terms.set(t.label, { label: t.label, short: t.short, order: t.order, courses: [], ...bucket() });
       const term = terms.get(t.label);
       let points = null;
       if (grade in GRADE_POINTS) {
@@ -522,7 +539,9 @@
       }
       term.courses.push({ ...c, ...splitCourse(c.code), grade, attempted, earned, points });
     }
-    const list = [...terms.values()].sort((a, b) => a.order - b.order).map(finish);
+    // Newest term first, courses in each term by subject and number, as TritonLink listed them.
+    const list = [...terms.values()].sort((a, b) => b.order - a.order).map(finish);
+    for (const t of list) t.courses.sort(compareCourses);
     return { terms: list, letter: finish(letter), pnp: finish(pnp), total: finish(total), upperPassed: Math.round(upperPassed * 100) / 100, inProgress };
   }
 
@@ -542,7 +561,7 @@
   }
 
   const api = {
-    summarizeHistory, whatIfGpa, termOf, splitCourse,
+    summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses,
     to12h,
     routeKey, planCapture,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,

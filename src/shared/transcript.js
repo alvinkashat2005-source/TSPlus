@@ -145,9 +145,9 @@
       if (termH <= BOTTOM - 48) ensure(termH);
       else ensure(110);
       y += 16;
-      pdf.text(`Term: ${term.label}`, M, y, { size: 11, bold: true });
+      pdf.text(`Term: ${term.short || term.label}`, M, y, { size: 11, bold: true });
       y += 3;
-      pdf.line(M, y, M + pdf.measure(`Term: ${term.label}`, 11, true), y, { lineWidth: 0.8 });
+      pdf.line(M, y, M + pdf.measure(`Term: ${term.short || term.label}`, 11, true), y, { lineWidth: 0.8 });
       y += 2;
       table(courseCols, term.courses.map((c) => [c.subject, c.number, c.title, f2(c.attempted), c.grade || '', c.points == null ? '' : f2(c.points)]));
       ensure(46);

@@ -117,20 +117,21 @@
       const row = (cells, pops) => '<tr class="sapMLIB sapMListTblRow" role="row">' + cells.map((c) => '<td class="sapMListTblCell" role="gridcell"><span class="sapMText">' + c + '</span></td>').join('') + '</tr>' +
         '<tr class="sapMListTblSubRow" role="none"><td class="sapMListTblSubRowCell" colspan="' + cells.length + '"><div class="sapMListTblSubCnt sapMListTblSubCntGridSmall" role="gridcell">' +
         pops.map(([h, v]) => pop(h, v)).join('') + '</div></td></tr>';
-      // Made-up courses, newest first. GPA: (16 + 13.2 + 14.8 + 16 + 12 + 16) / 24 = 3.667
+      // Made-up courses, in no particular order (the real TSS list is not sorted by term).
+      // GPA: (16 + 13.2 + 14.8 + 16 + 12 + 16) / 24 = 3.667
       const courses = [
-        ['POLI-100B', 'The U.S. Congress', 'A', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '4.00', '16.00'],
-        ['CSE-100', 'Advanced Data Structures', '', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '0.00', '0.00'],
-        ['CSE-008B', 'Intro to Programming II', 'A-', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '14.80'],
-        ['MATH-020B', 'Calculus II', 'A', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '16.00'],
-        ['PHYS-002A', 'Physics: Mechanics', 'B', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '12.00'],
         ['CSE-008A', 'Intro to Programming', 'A', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '16.00'],
+        ['POLI-100B', 'The U.S. Congress', 'A', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '4.00', '16.00'],
+        ['MATH-020B', 'Calculus II', 'A', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '16.00'],
+        ['CAT-001', 'Culture, Art, and Technology 1', 'P', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '0.00'],
+        ['CSE-100', 'Advanced Data Structures', '', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '0.00', '0.00'],
+        ['PHYS-002A', 'Physics: Mechanics', 'B', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '12.00'],
         ['MATH-020A', 'Calculus I', 'B+', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '13.20'],
-        ['CAT-001', 'Culture, Art, and Technology 1', 'P', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '0.00']
+        ['CSE-008B', 'Intro to Programming II', 'A-', '2024/2025', 'Winter Quarter', 'Lower Division', '4.00', '4.00', '14.80']
       ];
-      document.getElementById('ah-body').innerHTML = courses.map(([c, t, g, y, s, l, a, e, p], i) => row([c, t, g],
+      document.getElementById('ah-body').innerHTML = courses.map(([c, t, g, y, s, l, a, e, p]) => row([c, t, g],
         [['Year', y], ['Session', s], ['Acad. Level', l], ['Attempted', a], ['Earned', e], ['Grade Points', p]]
-          .concat(i === 0 ? [['Note', 'Counted toward the Sixth College writing requirement']] : []))).join('');
+          .concat(c === 'POLI-100B' ? [['Note', 'Counted toward the Sixth College writing requirement']] : []))).join('');
       document.querySelector('#ah-ext tbody').innerHTML = row(['Advanced Placement Credit', '40.00'], [['Issue Date', '07/03/2024']]) +
         row(['Example Community College', '4.50'], [['Issue Date', '07/03/2024']]);
       document.querySelector('#ah-events tbody').innerHTML = row(['UC ENTRY LEVEL WRITING SATISFIED'], [['Program Type', 'Undergraduate'], ['Begin Date', '09/13/2024'], ['End Date', '12/31/9999']]);

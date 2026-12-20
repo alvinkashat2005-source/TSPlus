@@ -213,7 +213,7 @@ try {
   // Other TSS pages at phone width (shaped like the real ones)
   await go('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
   for (let i = 0; i < 25 && !(await exec(`return !!document.querySelector('.tssp-filter-toggle')`)); i++) await sleep(200);
-  const pages = await exec(`const sub = document.querySelectorAll('.sapMListTblSubRow')[1];
+  const pages = await exec(`const sub = [...document.querySelectorAll('#ah-body > .sapMListTblSubRow')].find((r) => !r.textContent.includes('writing requirement'));
     return { pop: Math.round(sub.getBoundingClientRect().height), lines: new Set([...sub.querySelectorAll('.sapMListTblSubCntRow')].map((r) => Math.round(r.getBoundingClientRect().top))).size,
       btn: document.querySelector('.tssp-filter-toggle')?.textContent, photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),
       cal: Math.round(document.getElementById('tt-cal').getBoundingClientRect().width), vw: document.documentElement.clientWidth }`);

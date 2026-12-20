@@ -9,7 +9,10 @@
  *
  *  - above the courses: your GPA, a line per term, and "Transcript PDF";
  *  - under Cumulative Summary: the Letter, P/NP and total table from the old
- *    TritonLink academic history, plus "What if" grades.
+ *    TritonLink academic history, plus "What if" grades;
+ *  - the course list itself, newest term first (TSS does not sort it by
+ *    term). The rows are only moved, so turning the feature off puts them
+ *    back in TSS's order.
  *
  * "Transcript PDF" saves an unofficial transcript laid out like TritonLink's
  * (shared/transcript.js). Everything is computed on the phone from what the
@@ -56,6 +59,22 @@
       out.push(rec);
     }
     return out;
+  }
+
+  /**
+   * The course rows of a table as { row, sub } pairs, or null when the body
+   * holds anything else (group headers, a "no data" row): then it is left alone.
+   */
+  function rowPairs(table) {
+    const body = table.tBodies[0];
+    if (!body) return null;
+    const pairs = [];
+    for (const el of body.children) {
+      if (el.classList.contains('sapMListTblRow')) pairs.push({ row: el, sub: null });
+      else if (el.classList.contains('sapMListTblSubRow') && pairs.length && !pairs[pairs.length - 1].sub) pairs[pairs.length - 1].sub = el;
+      else return null;
+    }
+    return pairs;
   }
 
   function pick(rec, re) {
@@ -134,6 +153,7 @@
     },
 
     clear() {
+      this.restoreRows();
       document.querySelectorAll('[data-tssp-ah]').forEach((el) => el.remove());
       this.ctx.unhideAll(REASON);
       this.sig = {};
@@ -152,6 +172,7 @@
         return;
       }
       const P = globalThis.TSSPlusParse;
+      this.sortRows(this.found.table);
       this.summary = P.summarizeHistory(this.found.courses);
       const historySec = sectionByTitle(/^academic history$/i) || this.found.table.closest('.sapUxAPObjectPageSection');
       this.career = text(historySec && historySec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';
@@ -165,6 +186,46 @@
       const cumNote = placeholder(sectionByTitle(/^cumulative summary$/i), /future release/i);
       if (cumNote) this.place('cumulative', cumNote, true, () => this.renderCumulative());
       else document.querySelector('[data-tssp-ah="cumulative"]')?.remove();
+    },
+
+    /**
+     * Newest term first, then by subject and number, like the transcript.
+     * Each row keeps its pop-in row with it. Rows are stamped with the order
+     * TSS gave them so restoreRows can put them back. Does nothing when the
+     * rows are already in order, so moving them does not loop.
+     */
+    sortRows(table) {
+      const pairs = rowPairs(table);
+      if (!pairs || pairs.length < 2) return;
+      const recs = readTable(table);
+      if (recs.length !== pairs.length) return;
+      this.rowSeq = this.rowSeq || 0;
+      const items = pairs.map((p, i) => {
+        if (!p.row.hasAttribute('data-tssp-ah-idx')) p.row.setAttribute('data-tssp-ah-idx', String(this.rowSeq++));
+        return { ...p, i, c: { code: pick(recs[i], FIELDS.code), session: pick(recs[i], FIELDS.session), year: pick(recs[i], FIELDS.year) } };
+      });
+      const sorted = [...items].sort((a, b) => globalThis.TSSPlusParse.compareCourses(a.c, b.c) || a.i - b.i);
+      if (sorted.every((it, i) => it === items[i])) return;
+      const body = table.tBodies[0];
+      for (const it of sorted) {
+        body.appendChild(it.row);
+        if (it.sub) body.appendChild(it.sub);
+      }
+      this.sortedTable = table;
+    },
+
+    /** Puts the course rows back in the order TSS showed them. */
+    restoreRows() {
+      const table = this.sortedTable;
+      this.sortedTable = null;
+      const pairs = table && table.isConnected && rowPairs(table);
+      if (!pairs) return;
+      const idx = (p) => Number(p.row.getAttribute('data-tssp-ah-idx') ?? Infinity);
+      const body = table.tBodies[0];
+      for (const p of [...pairs].sort((a, b) => idx(a) - idx(b))) {
+        body.appendChild(p.row);
+        if (p.sub) body.appendChild(p.sub);
+      }
     },
 
     /** Puts a box after a TSS note (hiding the note) or before an element, re-rendering only when its numbers change. */
@@ -191,7 +252,7 @@
       const { h } = this.ctx;
       const s = this.summary;
       const gpa = s.letter.gpa;
-      const terms = [...s.terms].reverse();
+      const terms = s.terms;
       return h('div', { class: 'tssp-ah' },
         h('div', { class: 'tssp-ah-top' },
           h('div', { class: 'tssp-ah-gpa' },
