@@ -422,6 +422,43 @@ if (shots) {
   await gp.close();
 }
 
+// The same glitch with an app in the address: #YStudent-Overview, but My Home shows and no app loaded.
+{
+  const showHome = (p, extra) => p.evaluate((extra) => {
+    window.__notReloaded = true;
+    sessionStorage.removeItem('tssp-stuck-reloads');
+    const d = document.createElement('div');
+    d.id = '__renderer0---homeApp-component---myhome';
+    d.textContent = 'Pages Apps Favorites';
+    d.style.height = '300px';
+    document.body.prepend(d);
+    if (extra) document.body.insertAdjacentHTML('beforeend', extra);
+  }, extra);
+  const gp = await ctx.newPage();
+  await gp.goto('https://tss.ucsd.edu/fiori#YStudent-Overview?sap-app-origin-hint=');
+  await gp.waitForFunction(() => document.getElementById('tssplus-root'));
+  await showHome(gp);
+  await gp.waitForFunction(() => !window.__notReloaded, null, { timeout: 10000 }).catch(() => {});
+  check('wrong-page glitch: also fixed when the address names an app (Student Overview)', await gp.evaluate(() => !window.__notReloaded && JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length === 1));
+  await gp.close();
+
+  const slow = await ctx.newPage();
+  await slow.goto('https://tss.ucsd.edu/fiori#YSchedule-view');
+  await slow.waitForFunction(() => document.getElementById('tssplus-root'));
+  await showHome(slow, '<div id="application-YSchedule-view" style="height:10px"></div>');
+  await slow.waitForTimeout(6500);
+  check('wrong-page glitch: an app still loading under My Home is left alone', await slow.evaluate(() => !!window.__notReloaded));
+  await slow.close();
+
+  const home = await ctx.newPage();
+  await home.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await home.waitForFunction(() => document.getElementById('tssplus-root'));
+  await showHome(home);
+  await home.waitForTimeout(6500);
+  check('wrong-page glitch: My Home at its own address is left alone', await home.evaluate(() => !!window.__notReloaded));
+  await home.close();
+}
+
 // Popup renders
 const extId = sw.url().split('/')[2];
 const popup = await ctx.newPage();

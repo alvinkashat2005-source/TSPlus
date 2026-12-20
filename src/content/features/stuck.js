@@ -1,12 +1,12 @@
 /*
- * TSS sometimes opens the wrong screen: the address is a launchpad page
- * (#Launchpad-openFLPPage?pageId=...), but what shows is the "My Home" screen
- * (Pages, Apps, Favorites) with no tab selected. A reload fixes it, so TS+
- * reloads by itself once the wrong screen has stayed up for a moment.
+ * TSS sometimes opens the wrong screen: the address names a page or an app,
+ * but what shows is the "My Home" screen (Pages, Apps, Favorites). A reload
+ * fixes it, so TS+ reloads by itself once the wrong screen has stayed up for a moment.
  *
- * Seen in a collected snapshot of the real page (home, phone): the My Home
+ * Seen in collected snapshots of the real page (home, phone): the My Home
  * view is #__renderer0---homeApp-component---myhome while the address names
- * pageId=YUCSD_P_STU.
+ * a launchpad page (#Launchpad-openFLPPage?pageId=YUCSD_P_STU) or the
+ * Student Overview app (#YStudent-Overview?sap-app-origin-hint=), and no app is loaded.
  *
  * To never loop, it reloads at most twice in two minutes; after that it only
  * offers a Reload button.
@@ -14,6 +14,8 @@
 (function () {
   const MY_HOME = '[id$="homeApp-component---myhome"]';
   const SETTLE_MS = 2500; // the wrong screen must stay this long (TSS passes through it while loading)
+  const APP_SETTLE_MS = 5000; // an app can take a while to load on a phone, with My Home still up
+  const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUshellLoadingDialog';
   const KEY = 'tssp-stuck-reloads';
   const WINDOW_MS = 2 * 60 * 1000;
   const MAX_RELOADS = 2;
@@ -32,12 +34,21 @@
       this.close && this.close();
     },
 
-    /** The address names a page, but TSS is showing My Home instead. */
+    /**
+     * How long the screen has to stay up to count as wrong, or 0 when it is fine:
+     * TSS shows My Home while the address names a launchpad page or an app.
+     */
     wrongScreen() {
-      const hash = location.hash;
-      if (!/^#Launchpad-openFLPPage\b/.test(hash) || !/[?&]pageId=/.test(hash)) return false;
       const home = document.querySelector(MY_HOME);
-      return Boolean(home && this.ctx.isVisible(home));
+      if (!home || !this.ctx.isVisible(home)) return 0;
+      const hash = location.hash;
+      if (/^#Launchpad-openFLPPage\b/.test(hash)) return /[?&]pageId=/.test(hash) ? SETTLE_MS : 0;
+      const app = /^#([A-Za-z][\w]*-[A-Za-z][\w]*)/.exec(hash);
+      if (!app || /^Shell-home$/i.test(app[1])) return 0; // My Home itself
+      // Still loading: the app has started to appear, or something on screen says it is busy.
+      if (document.querySelector(`[id^="application-${app[1]}"]`)) return 0;
+      if ([...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el))) return 0;
+      return APP_SETTLE_MS;
     },
 
     recent() {
@@ -51,12 +62,15 @@
 
     check() {
       if (document.hidden || this.done) return;
-      if (!this.wrongScreen()) {
+      const settle = this.wrongScreen();
+      const where = settle ? location.hash : '';
+      if (!settle || where !== this.where) {
         this.since = 0;
-        return;
+        this.where = where;
+        if (!settle) return;
       }
       if (!this.since) this.since = Date.now();
-      if (Date.now() - this.since < SETTLE_MS) return;
+      if (Date.now() - this.since < settle) return;
       this.done = true;
       const recent = this.recent();
       let counted = false;
