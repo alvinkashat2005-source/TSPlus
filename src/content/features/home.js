@@ -5,6 +5,10 @@
  *  - App grid: on phones, turns long link lists ("TSS Apps", "More Links")
  *    into a grid of icons, like a phone's home screen
  *  - Empty widgets: drops big "nothing here" illustrations
+ *  - One link card: on phones, the useful "More Links - Main Campus" links
+ *    join "TSS Apps - Main Campus" and the More Links card goes away (Canvas,
+ *    Class Planner and the voter registration link are left out). The added
+ *    tiles are copies that press TSS's own link, which stays in the page.
  *  - Profile: on phones, the big card with your photo, email and address
  *    becomes a slim bar at the top with your name and TSN; tap it to see
  *    the rest (TSS's own card, unchanged)
@@ -35,6 +39,9 @@
   const MARKS = ['data-tssp-section', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
     'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat', 'data-tssp-me'];
   const PHONE = '(max-width: 640px)';
+  const APPS_CARD = /^TSS Apps\b/i;
+  const LINKS_CARD = /^More Links\b/i;
+  const LINKS_LEFT_OUT = [/^canvas$/i, /^class planner$/i, /register to vote/i];
 
   const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
   const sig = (el) => el.tagName + '.' + [...el.classList].filter((c) => !VOLATILE.test(c)).sort().join('.');
@@ -173,6 +180,8 @@
       html.style.removeProperty('--tssp-ovp-pull');
       document.querySelectorAll(OVP_CARD).forEach((c) => c.style.removeProperty('order'));
       document.querySelectorAll('.tssp-me').forEach((b) => b.remove());
+      document.querySelectorAll('[data-tssp-copy]').forEach((el) => el.remove());
+      this.ctx.unhideAll('links');
       for (const m of MARKS) document.querySelectorAll(`[${m}]`).forEach((el) => el.removeAttribute(m));
       this.ctx.unhideAll('campus');
       this.ctx.unhideAll('empty');
@@ -245,6 +254,7 @@
         cards.forEach((c) => c.style.removeProperty('order'));
         document.documentElement.style.removeProperty('--tssp-ovp-pull');
       }
+      this.mergeLinks(cards, flow && s.mergeLinks);
       for (const card of cards) {
         const title = ovpTitle(card);
         if (title && card.getAttribute('data-tssp-section') !== title) card.setAttribute('data-tssp-section', title);
@@ -259,6 +269,68 @@
         if (s.appGrid && !card.querySelector('[data-tssp-grid]')) gridify(card);
         if (s.tidyEmpty) tidyEmpty(card, this.ctx);
       }
+    },
+
+    /** On phones, More Links joins TSS Apps: copies of the kept links, More Links hidden. */
+    mergeLinks(cards, on) {
+      const apps = cards.find((c) => APPS_CARD.test(ovpTitle(c)));
+      const links = cards.find((c) => LINKS_CARD.test(ovpTitle(c)));
+      // Only the links: the card's title row is a list item too.
+      const rowsOf = (card) => [...(card.querySelector('.sapOvpCardContentContainer') || card).querySelectorAll(ROW_SEL)]
+        .filter((r) => !r.querySelector(ROW_SEL) && !r.hasAttribute('data-tssp-copy'));
+      const labelOf = (row) => {
+        const t = row.querySelector('[data-tssp-tile-text], .sapMSLITitleOnly, .sapMSLITitle') || firstTextElement(row, row.querySelector(ICON_SEL));
+        return t ? text(t) : '';
+      };
+      const appRows = apps ? rowsOf(apps) : [];
+      if (!on || !apps || !links || !appRows.length) {
+        document.querySelectorAll('[data-tssp-copy]').forEach((el) => el.remove());
+        if (links && links.getAttribute('data-tssp-hide') === 'links') this.ctx.unhideEl(links);
+        return;
+      }
+      const list = appRows[appRows.length - 1].parentElement;
+      const have = new Set([...list.querySelectorAll('[data-tssp-copy]')].map((el) => el.getAttribute('data-tssp-copy')));
+      const taken = new Set(appRows.map(labelOf));
+      for (const row of rowsOf(links)) {
+        const label = labelOf(row);
+        if (!label || have.has(label) || taken.has(label) || LINKS_LEFT_OUT.some((re) => re.test(label))) continue;
+        list.append(this.copyTile(row, label, links));
+      }
+      if (links.getAttribute('data-tssp-hide') !== 'links') this.ctx.hideEl(links, 'links');
+    },
+
+    /** A copy of a More Links tile that presses the original (found again by its label, in case TSS redrew it). */
+    copyTile(row, label, card) {
+      const copy = row.cloneNode(true);
+      for (const el of [copy, ...copy.querySelectorAll('[id]')]) el.removeAttribute('id');
+      copy.removeAttribute('data-tssp-hide');
+      copy.setAttribute('data-tssp-copy', label);
+      copy.setAttribute('tabindex', '0');
+      const press = () => {
+        const now = [...card.querySelectorAll(ROW_SEL)].find((r) => !r.hasAttribute('data-tssp-copy') && text(r) === text(row)) || row;
+        const opts = { bubbles: true, cancelable: true, composed: true, view: window };
+        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+          now.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, opts));
+        }
+        now.click();
+      };
+      // The copy sits in TSS's own list, which would treat taps on it as its own; it handles them itself.
+      for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keyup']) {
+        copy.addEventListener(type, (e) => e.stopPropagation());
+      }
+      copy.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        press();
+      });
+      copy.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          press();
+        }
+      });
+      return copy;
     },
 
     /** On phones, the profile card shows only a bar with name and TSN until it is tapped. */

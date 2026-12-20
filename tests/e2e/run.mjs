@@ -439,7 +439,7 @@ await ctx.close();
   await p.waitForFunction(() => window.__ovpReady && document.documentElement.classList.contains('tssp-ovpflow') && document.querySelector('#card01 [data-tssp-grid]'), null, { timeout: 12000 }).catch(() => {});
   const home = await p.evaluate(() => {
     const vis = (id) => getComputedStyle(document.getElementById(id)).display !== 'none';
-    const order = ['card08', 'card01', 'card03', 'card05', 'card12']; // the profile bar goes first
+    const order = ['card08', 'card01', 'card05', 'card12']; // the profile bar goes first; More Links joined TSS Apps
     const rects = order.map((id) => document.getElementById(id).getBoundingClientRect());
     const gaps = rects.slice(1).map((r, i) => Math.round(r.top - rects[i].bottom));
     return { alumni: vis('card00'), des: vis('card02'), gaps, ordered: gaps.every((g) => g >= -1), maxGap: Math.max(...gaps) };
@@ -448,6 +448,17 @@ await ctx.close();
   check('phone: main campus mode hides the Extended Studies card', !home.des);
   check('phone: cards keep their on-screen order with no overlaps', home.ordered, JSON.stringify(home.gaps));
   check('phone: hidden cards leave no holes', home.maxGap < 30, JSON.stringify(home.gaps));
+  // More Links joins TSS Apps, without Canvas, Class Planner and voter registration.
+  const merged = await p.evaluate(() => ({
+    linksHidden: getComputedStyle(document.getElementById('card03')).display === 'none',
+    apps: [...document.querySelectorAll('#card01 ul li')].map((li) => li.textContent.trim())
+  }));
+  check('phone: More Links is gone and its kept links are in TSS Apps', merged.linksHidden && JSON.stringify(merged.apps.slice(8)) ===
+    JSON.stringify(['Degree Audit', 'Financial Aid', 'Order Transcripts', 'Triton Cash Account', 'TritonPay', 'Virtual Advising Center']), JSON.stringify(merged));
+  await p.evaluate(() => { window.__row = undefined; document.querySelector('#card01 [data-tssp-copy="TritonPay"]').scrollIntoView({ block: 'center' }); });
+  await p.locator('#card01 [data-tssp-copy="TritonPay"]').tap();
+  await p.waitForTimeout(200);
+  check('phone: a moved link opens what TSS\'s own link opens', (await p.evaluate(() => window.__row)) === 'TritonPay', String(await p.evaluate(() => window.__row)));
   // The profile card is a slim bar with name and TSN; tapping it shows the photo, email and address.
   const me = () => p.evaluate(() => {
     const card = document.getElementById('card08');
@@ -488,10 +499,10 @@ await ctx.close();
       card: Math.round(document.getElementById('card01').getBoundingClientRect().height)
     };
   });
-  check('phone: link list becomes an icon grid', grid.display === 'grid' && grid.tiles === 8, JSON.stringify(grid));
+  check('phone: link list becomes an icon grid', grid.display === 'grid' && grid.tiles === 8 + 6, JSON.stringify(grid));
   check('phone: grid arrows hidden', grid.arrowsHidden);
-  check('phone: 8 links fit in 2 rows', grid.perRow === 2, String(grid.perRow));
-  check('phone: the card shrinks to fit the grid (was about 700px)', grid.card < 330, String(grid.card));
+  check('phone: 14 links (8 + 6 from More Links) fit in 4 rows', grid.perRow === 4, String(grid.perRow));
+  check('phone: the card fits the grid, still shorter than the 8-link list was (about 700px)', grid.card < 520, String(grid.card));
   check('phone: "No classes" picture removed, text kept', await p.evaluate(() => getComputedStyle(document.querySelector('#upcoming-empty svg')).display === 'none' && getComputedStyle(document.getElementById('upcoming-empty')).display !== 'none'));
   await p.evaluate(() => { window.__row = undefined; });
   await p.locator('#card01 [data-tssp-tile]').first().tap();
@@ -501,6 +512,10 @@ await ctx.close();
     await p.screenshot({ path: path.join(shots, 'phone-home.png') });
   }
 
+  // Turning "One app grid" off brings More Links back (the hide tool below uses that card).
+  await setPhone({ mergeLinks: false });
+  await p.waitForTimeout(500);
+  check('phone: turning "One app grid" off brings More Links back', await p.evaluate(() => getComputedStyle(document.getElementById('card03')).display !== 'none' && !document.querySelector('[data-tssp-copy]')));
   // Hide tool with real touch taps on a home page card.
   await sh(`s.querySelector('.launcher').click()`);
   await sh(`[...s.querySelectorAll('.launcher-menu button')].find((b) => b.textContent.includes('Hide things')).click()`);

@@ -188,8 +188,9 @@ try {
   for (let i = 0; i < 30 && !(await exec(`return !!document.querySelector('#card01 [data-tssp-grid]')`)); i++) await sleep(200);
   check('main campus mode hides the Extended Studies card', await exec(`return getComputedStyle(document.getElementById('card02')).display === 'none'`));
   const grid = await exec(`const ul = document.querySelector('#card01 ul'); return { d: getComputedStyle(ul).display, n: ul.querySelectorAll('[data-tssp-tile]').length }`);
-  check('phone width turns links into an icon grid', grid.d === 'grid' && grid.n === 8, JSON.stringify(grid));
-  const gaps = await exec(`const r = ['card01', 'card03', 'card05'].map((id) => document.getElementById(id).getBoundingClientRect()); return [Math.round(r[1].top - r[0].bottom), Math.round(r[2].top - r[1].bottom)]`);
+  check('phone width turns links into an icon grid, More Links included', grid.d === 'grid' && grid.n === 8 + 6, JSON.stringify(grid));
+  check('More Links card is gone on phones', await exec(`return getComputedStyle(document.getElementById('card03')).display === 'none'`));
+  const gaps = await exec(`const r = ['card08', 'card01', 'card05'].map((id) => document.getElementById(id).getBoundingClientRect()); return [Math.round(r[1].top - r[0].bottom), Math.round(r[2].top - r[1].bottom)]`);
   check('cards stack in order with no holes', gaps.every((g) => g >= -1 && g < 30), JSON.stringify(gaps));
   await exec(`document.getElementById('ovp-scroll').scrollTop = 0`);
   await sleep(200);
