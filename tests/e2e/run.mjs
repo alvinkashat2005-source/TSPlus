@@ -40,7 +40,7 @@ check('service worker loaded', !!sw);
 
 // Use a fixed daytime clock so the maintenance banner does not interfere (noon PT).
 const page = await ctx.newPage();
-page.on('pageerror', (e) => { console.log('pageerror', e.message); failures++; });
+page.on('pageerror', (e) => { console.log('pageerror', e.message); if (!/test failure from the page/.test(e.message)) failures++; }); // the collect test throws one on purpose
 page.on('console', (m) => { if (/TS\+/.test(m.text())) console.log('console', m.type(), m.text()); });
 await page.goto('https://tss.ucsd.edu/fiori#Shell-home');
 await page.waitForFunction(() => document.getElementById('tssplus-root'));
@@ -181,6 +181,7 @@ check('collect mode saves My Timetable, class planner included', await waitColle
 // Some pages (the enrollment page) keep TSS's loading dots up for good: saved anyway after a few seconds.
 await page.evaluate(() => {
   location.hash = '#ZUSModule-display&/Detail/EventPackage/SM/1';
+  setTimeout(() => { throw new Error('test failure from the page'); }); // an error the snapshot should name
   document.body.insertAdjacentHTML('beforeend', '<div id="stuck-dots" class="sapMBusyIndicator" style="width:40px;height:16px"></div>');
 });
 check('collect mode saves a page whose loading dots never go away', await waitCollected(5, 15000));
@@ -196,6 +197,7 @@ await shadowClick('Download file');
 const all = fs.readFileSync(await (await colDl).path(), 'utf8');
 check('combined file lists every view', /Views: 5 from 4 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
 check('the saved My Timetable view has the planner\'s contents and state', /Class planner on this page, showing: planner/.test(all) && /Planner settings: plannerSync=true/.test(all) && /#tssp-planner[^\n]*\n\s*#shadow-root[\s\S]*Add a course/.test(all), all.slice(all.indexOf('Class planner on this page'), all.indexOf('Class planner on this page') + 400));
+check('saved views list the page\'s errors and the changed settings', /Errors on this page \(\d+\), oldest first:/.test(all) && /\n  [\d:]+ script error: [^\n]*test failure from the page/.test(all) && /Settings changed from the defaults: /.test(all), (all.match(/.*test failure from the page.*/) || ['no error line'])[0]);
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
 check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
 check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');

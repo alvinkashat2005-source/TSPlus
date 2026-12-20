@@ -7,6 +7,56 @@
  * stay in this tab.
  */
 (function () {
+  // Errors on the page, kept for collect mode's snapshots (debug only; they stay in this tab).
+  const pageErrors = [];
+  const note = (kind, msg, where) => {
+    if (pageErrors.length >= 60) return;
+    pageErrors.push({ at: Date.now(), kind, msg: String(msg || '').slice(0, 400), where: String(where || '').slice(0, 900) });
+  };
+  window.addEventListener('error', (e) => {
+    if (e.target && e.target !== window && !e.message) {
+      note('failed to load', e.target.tagName, e.target.src || e.target.href);
+    } else {
+      note('script error', e.message, `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}\n${(e.error && e.error.stack) || ''}`);
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e.reason;
+    note('unhandled rejection', (r && r.message) || r, r && r.stack);
+  });
+
+  /** TSS's own log (UI5): errors, plus warnings that say something failed. */
+  function ui5Log() {
+    try {
+      const Log = sap.ui.require && sap.ui.require('sap/base/Log');
+      if (!Log || !Log.getLogEntries) return [];
+      return Log.getLogEntries()
+        .filter((l) => l.level <= 1 || (l.level === 2 && /fail|error|exception|abort|timeout|cannot|could not|not found|invalid/i.test(`${l.message} ${l.details}`)))
+        .slice(-80)
+        .map((l) => ({ at: l.timestamp, kind: l.level <= 1 ? 'UI5 error' : 'UI5 warning', msg: String(l.message || '').slice(0, 400),
+          where: `${l.component || ''} ${String(l.details || '').slice(0, 600)}`.trim() }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // Requests TSS made that came back with an error status (when the browser reports statuses).
+  function failedRequests() {
+    try {
+      return performance.getEntriesByType('resource')
+        .filter((r) => r.responseStatus >= 400)
+        .slice(-40)
+        .map((r) => ({ at: Math.round(performance.timeOrigin + r.startTime), kind: `HTTP ${r.responseStatus}`, msg: r.name.slice(0, 400), where: r.initiatorType }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  document.addEventListener('tssplus:read-errors', () => {
+    const all = [...pageErrors, ...(ui5Ready() ? ui5Log() : []), ...failedRequests()].sort((a, b) => a.at - b.at);
+    document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify(all) }));
+  });
+
   let originalTheme = null;
   let wanted = null;
   let waitTimer = null;

@@ -87,6 +87,7 @@
       `Viewport: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, touch=${ctx.isTouch()}`,
       `Browser: ${navigator.userAgent}`,
       `Settings: theme=${s.theme} compact=${s.compact} textScale=${s.textScale} tritonColors=${s.tritonColors}`,
+      `Settings changed from the defaults: ${Object.entries(TSSPlusSettings.DEFAULTS).filter(([k, v]) => typeof v !== 'object' && s[k] !== v).map(([k]) => `${k}=${s[k]}`).join(' ') || 'none'}`,
       `<html> classes: ${document.documentElement.className}`,
       `<body> classes: ${document.body.className}`,
       `UI5 version: ${document.querySelector('script[src*="sap-ui-core"], script[src*="sap-ui-custom"]')?.src.replace(/^.*\/resources\//, 'resources/') || 'unknown'}`,
@@ -94,6 +95,30 @@
       `UI5 theme links: ${[...document.querySelectorAll('link[id^="sap-ui-theme"]')].map((l) => l.href.replace(/^.*\/themes\//, 'themes/')).join(', ') || 'none'}`,
       ''
     );
+
+    // Script errors, TSS's own logged errors and failed requests on this page (raw snapshots only).
+    if (raw) {
+      let got = null;
+      const on = (e) => { got = typeof e.detail === 'string' ? e.detail : null; };
+      document.addEventListener('tssplus:errors', on);
+      try {
+        document.dispatchEvent(new CustomEvent('tssplus:read-errors'));
+      } finally {
+        document.removeEventListener('tssplus:errors', on);
+      }
+      let errors = null;
+      try { errors = got ? JSON.parse(got) : null; } catch (_) { errors = null; }
+      if (errors && errors.length) {
+        lines.push(`Errors on this page (${errors.length}), oldest first:`);
+        for (const e of errors) {
+          lines.push(`  ${new Date(e.at).toISOString().slice(11, 19)} ${e.kind}: ${e.msg}`);
+          if (e.where) lines.push(...String(e.where).split('\n').filter(Boolean).slice(0, 8).map((l) => `      ${l.trim()}`));
+        }
+        lines.push('');
+      } else if (errors) {
+        lines.push('Errors on this page: none', '');
+      }
+    }
 
     // What the class planner can read from UI5 calendars (My Timetable). Masked: only the field names.
     const planner = ctx.features.planner;
