@@ -18,6 +18,7 @@
     cleanCalendar: true, // home page calendar: fills the card, dots for class days
     autoHideHeader: true, // phones: the top bar slides away while scrolling down
     tidyEmpty: true, // drop big illustrations from empty widgets
+    compactProfile: true, // phones: the home page's profile card becomes a name + TSN bar
     textScale: 100, // percent
     focusRings: true, // clearer keyboard focus outlines
 

@@ -404,7 +404,7 @@ await ctx.close();
   await p.waitForFunction(() => window.__ovpReady && document.documentElement.classList.contains('tssp-ovpflow') && document.querySelector('#card01 [data-tssp-grid]'), null, { timeout: 12000 }).catch(() => {});
   const home = await p.evaluate(() => {
     const vis = (id) => getComputedStyle(document.getElementById(id)).display !== 'none';
-    const order = ['card01', 'card03', 'card05', 'card08', 'card12'];
+    const order = ['card08', 'card01', 'card03', 'card05', 'card12']; // the profile bar goes first
     const rects = order.map((id) => document.getElementById(id).getBoundingClientRect());
     const gaps = rects.slice(1).map((r, i) => Math.round(r.top - rects[i].bottom));
     return { alumni: vis('card00'), des: vis('card02'), gaps, ordered: gaps.every((g) => g >= -1), maxGap: Math.max(...gaps) };
@@ -413,6 +413,35 @@ await ctx.close();
   check('phone: main campus mode hides the Extended Studies card', !home.des);
   check('phone: cards keep their on-screen order with no overlaps', home.ordered, JSON.stringify(home.gaps));
   check('phone: hidden cards leave no holes', home.maxGap < 30, JSON.stringify(home.gaps));
+  // The profile card is a slim bar with name and TSN; tapping it shows the photo, email and address.
+  const me = () => p.evaluate(() => {
+    const card = document.getElementById('card08');
+    const bar = card.querySelector('.tssp-me');
+    const shown = (id) => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; };
+    return { bar: bar && bar.textContent, expanded: bar && bar.getAttribute('aria-expanded'), h: Math.round(card.getBoundingClientRect().height),
+      mail: shown('me-mail'), addr: shown('me-addr'), dupName: shown('me-name') };
+  });
+  const closed = await me();
+  check('phone: the profile is a slim bar with name and TSN', closed.bar === 'Jordan QuillTSN A12345678⌄' && closed.h < 90 && !closed.mail && !closed.addr, JSON.stringify(closed));
+  if (shots) await p.screenshot({ path: path.join(shots, 'phone-profile-closed.png') });
+  await p.locator('#card08 .tssp-me').tap();
+  await p.waitForTimeout(200);
+  const opened = await me();
+  check('phone: tapping the bar shows the rest of the card, without the name twice', opened.mail && opened.addr && !opened.dupName && opened.expanded === 'true', JSON.stringify(opened));
+  if (shots) await p.screenshot({ path: path.join(shots, 'phone-profile-open.png') });
+  await p.locator('#card08 .tssp-me').tap();
+  await p.waitForTimeout(200);
+  check('phone: tapping again folds it back', !(await me()).mail);
+  const setPhone = (patch) => phone.serviceWorkers()[0].evaluate(async (pt) => {
+    const cur = (await chrome.storage.sync.get('settings')).settings || {};
+    await chrome.storage.sync.set({ settings: Object.assign(cur, pt) });
+  }, patch);
+  await setPhone({ compactProfile: false });
+  await p.waitForTimeout(500);
+  const plain = await me();
+  check('phone: turning the profile bar off brings back TSS\'s card', !plain.bar && plain.mail && plain.dupName, JSON.stringify(plain));
+  await setPhone({ compactProfile: true });
+  await p.waitForTimeout(500);
   const grid = await p.evaluate(() => {
     const ul = document.querySelector('#card01 ul');
     const tiles = [...ul.querySelectorAll('[data-tssp-tile]')];

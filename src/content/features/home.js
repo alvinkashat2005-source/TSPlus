@@ -5,6 +5,9 @@
  *  - App grid: on phones, turns long link lists ("TSS Apps", "More Links")
  *    into a grid of icons, like a phone's home screen
  *  - Empty widgets: drops big "nothing here" illustrations
+ *  - Profile: on phones, the big card with your photo, email and address
+ *    becomes a slim bar at the top with your name and TSN; tap it to see
+ *    the rest (TSS's own card, unchanged)
  *  - Marks each section so dark mode can outline it
  *
  * The real TSS home page (#YStudent-Overview) is a SAP Fiori "Overview Page":
@@ -30,7 +33,7 @@
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
   const VOLATILE = /^(sapMFocus|sapMLIBFocus|sapUiFocus|sapMPressed|sapMActive|sapMHover|tssp-)/;
   const MARKS = ['data-tssp-section', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
-    'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat'];
+    'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat', 'data-tssp-me'];
   const PHONE = '(max-width: 640px)';
 
   const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -79,6 +82,16 @@
     });
     const n = walker.nextNode();
     return n ? n.parentElement : null;
+  }
+
+  /** The profile card's name and TSN (the avatar row of its quick view), or null when it is not that card. */
+  function profileOf(card) {
+    const qv = card.querySelector('.sapMQuickViewCard');
+    const row = qv && qv.querySelector('.sapUiHLayout');
+    const name = row && row.querySelector('.sapMLnk, .sapMTitle, .sapMText');
+    if (!name) return null;
+    const id = [...row.querySelectorAll('.sapMText, .sapMLabel')].find((el) => el !== name && /\d/.test(el.textContent));
+    return { name: text(name), id: id ? text(id) : '' };
   }
 
   /** Marks a list of icon + label rows so CSS can lay it out as a grid. */
@@ -159,6 +172,7 @@
       html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow');
       html.style.removeProperty('--tssp-ovp-pull');
       document.querySelectorAll(OVP_CARD).forEach((c) => c.style.removeProperty('order'));
+      document.querySelectorAll('.tssp-me').forEach((b) => b.remove());
       for (const m of MARKS) document.querySelectorAll(`[${m}]`).forEach((el) => el.removeAttribute(m));
       this.ctx.unhideAll('campus');
       this.ctx.unhideAll('empty');
@@ -190,7 +204,7 @@
       }
     },
     /** Puts Overview Page cards into normal flow on phones, keeping their on-screen order. */
-    flowCards(cards) {
+    flowCards(cards, s) {
       const html = document.documentElement;
       const known = (c) => this.order.has(c) || c.hasAttribute('data-tssp-hide');
       if (!cards.every(known)) {
@@ -201,6 +215,8 @@
       }
       html.classList.add('tssp-ovpflow');
       const sorted = cards.filter((c) => this.order.has(c)).sort((a, b) => this.order.get(a) - this.order.get(b));
+      const me = s.compactProfile && sorted.find((c) => profileOf(c));
+      if (me) sorted.unshift(...sorted.splice(sorted.indexOf(me), 1)); // the profile bar goes first
       sorted.forEach((c, i) => {
         if (c.style.getPropertyValue('order') !== String(i)) c.style.setProperty('order', String(i), 'important');
       });
@@ -223,7 +239,7 @@
     applyOverview(s) {
       const cards = [...document.querySelectorAll(OVP_CARD)];
       const flow = cards.length > 0 && this.phone.matches;
-      if (flow) this.flowCards(cards);
+      if (flow) this.flowCards(cards, s);
       else if (document.documentElement.classList.contains('tssp-ovpflow')) {
         document.documentElement.classList.remove('tssp-ovpflow');
         cards.forEach((c) => c.style.removeProperty('order'));
@@ -239,9 +255,39 @@
           continue;
         }
         if (card.getAttribute('data-tssp-hide') === 'campus') this.ctx.unhideEl(card);
+        this.profileBar(card, flow && s.compactProfile);
         if (s.appGrid && !card.querySelector('[data-tssp-grid]')) gridify(card);
         if (s.tidyEmpty) tidyEmpty(card, this.ctx);
       }
+    },
+
+    /** On phones, the profile card shows only a bar with name and TSN until it is tapped. */
+    profileBar(card, on) {
+      const bar = card.querySelector('.tssp-me');
+      const who = on && profileOf(card);
+      if (!who) {
+        if (bar) bar.remove();
+        if (card.hasAttribute('data-tssp-me')) card.removeAttribute('data-tssp-me');
+        return;
+      }
+      const state = this.meOpen ? 'open' : 'closed';
+      if (card.getAttribute('data-tssp-me') !== state) card.setAttribute('data-tssp-me', state);
+      const label = `${who.name}|${who.id}`;
+      if (bar && bar.dataset.who === label) return;
+      const { h } = this.ctx;
+      const next = h('button', { type: 'button', class: 'tssp-me', 'data-who': label, 'aria-expanded': String(Boolean(this.meOpen)),
+        onclick: () => {
+          this.meOpen = !this.meOpen;
+          next.setAttribute('aria-expanded', String(this.meOpen));
+          card.setAttribute('data-tssp-me', this.meOpen ? 'open' : 'closed');
+        } },
+      h('span', { class: 'tssp-me-text' },
+        h('span', { class: 'tssp-me-name' }, who.name),
+        who.id ? h('span', { class: 'tssp-me-id' }, `TSN ${who.id}`) : null),
+      h('span', { class: 'tssp-me-chev', 'aria-hidden': 'true' }, '⌄'));
+      const top = card.querySelector('.sapOvpBaseCard') || card;
+      if (bar) bar.replaceWith(next);
+      else top.prepend(next);
     },
 
     stop() {
