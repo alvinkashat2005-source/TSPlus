@@ -301,3 +301,26 @@ test('professorQuery and pickProfessor match TSS names to RateMyProfessors', () 
   assert.equal(P.pickProfessor('Mary Smith-Jones', [{ firstName: 'Mary', lastName: 'Smith-Jones', numRatings: 1 }]).lastName, 'Smith-Jones');
   assert.equal(P.pickProfessor('Riley Stone', c), null);
 });
+
+test('timetableWeek lays out one week of My Timetable for a phone list', () => {
+  const at = (m, d, h, mi) => +new Date(2026, m - 1, d, h, mi);
+  const appts = [
+    { start: at(12, 24, 0, 0), end: at(12, 24, 0, 0), title: 'Christmas Eve', type: 'Type03' },
+    { start: at(12, 25, 0, 0), end: at(12, 26, 0, 0), title: 'Christmas Day     (guaranteed)', type: 'Type03' },
+    { start: at(12, 21, 10, 0), end: at(12, 21, 10, 50), title: 'ABC-125-SE (003-000)' },
+    { start: at(12, 21, 10, 0), end: at(12, 21, 10, 50), title: 'ABC-125-SE (003-000)' }, // listed twice by TSS
+    { start: at(12, 21, 8, 0), end: at(12, 21, 9, 20), title: 'DEF-124-PR (001-001)' },
+    { start: at(12, 22, 8, 0), end: at(12, 22, 10, 59), title: 'ABC-125-SE (003-000)' },
+    { start: at(12, 28, 9, 0), end: at(12, 28, 9, 50), title: 'GHI-100B-LE (001-000)' }
+  ];
+  const days = P.timetableWeek(appts, '2026-12-21');
+  assert.deepEqual(days.map((d) => d.iso), ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+  assert.deepEqual(days[0].items.map((i) => `${i.code} ${i.typeName} ${i.section} ${i.start}`), ['DEF 124 Practicum 001-001 480', 'ABC 125 Seminar 003-000 600']);
+  assert.equal(days[1].items[0].kind, 'final');
+  assert.equal(days[1].items[0].typeName, 'Final exam');
+  assert.deepEqual(days[3].items.map((i) => [i.kind, i.allDay, i.title]), [['holiday', true, 'Christmas Eve']]);
+  assert.deepEqual(days[4].items.map((i) => i.title), ['Christmas Day (guaranteed)']);
+  assert.equal(days[5].items.length, 0);
+  assert.equal(P.nextClassWeek(appts, '2026-12-21'), '2026-12-28');
+  assert.equal(P.nextClassWeek(appts, '2026-12-28'), '');
+});

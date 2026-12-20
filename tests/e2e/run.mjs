@@ -507,6 +507,33 @@ await ctx.close();
   check('phone: planner shows a day picker', (await pl(`return s.querySelectorAll('.day-picker button').length`)) === 5);
   check('phone: planner tabs and buttons are at least 40px tall', (await pl(`return Math.min(...[...s.querySelectorAll('.seg button, .inpage-body .btn:not(.small)')].map((b) => b.getBoundingClientRect().height))`)) >= 40);
   if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
+
+  // Timetable tab on a phone: a list of days in place of TSS's 7-column grid.
+  await pl(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Timetable').click()`);
+  await p.waitForTimeout(400);
+  const ttList = await pl(`return { nav: !!s.querySelector('.tt-nav'), gridHidden: getComputedStyle(document.getElementById('timetable')).display === 'none', label: s.querySelector('.tt-range small')?.textContent }`);
+  check('phone: Timetable shows a week list in place of TSS\'s grid', ttList.nav && ttList.gridHidden && ttList.label === 'This week', JSON.stringify(ttList));
+  // The made-up classes are in the week of Mon Jan 11 2027: walk there with the arrows.
+  const mondayNow = new Date(); mondayNow.setHours(12, 0, 0, 0); mondayNow.setDate(mondayNow.getDate() - ((mondayNow.getDay() + 6) % 7));
+  const steps = Math.round((new Date(2027, 0, 11, 12) - mondayNow) / (7 * 864e5));
+  if (steps > 0) {
+    check('phone: an empty week offers the next week with classes', /Next classes: week of Jan 11/.test(await pl(`return s.querySelector('.tt-empty')?.textContent || ''`)));
+  }
+  for (let i = 0; i < Math.abs(steps); i++) await pl(`s.querySelector('[aria-label="${steps > 0 ? 'Next' : 'Previous'} week"]').click()`);
+  await p.waitForTimeout(200);
+  const week = await pl(`return { range: s.querySelector('.tt-range').firstChild.textContent, days: [...s.querySelectorAll('.tt-day')].map((d) => d.querySelector('.tt-day-head').firstChild.textContent + ': ' + [...d.querySelectorAll('.tt-item')].map((i) => i.querySelector('.tt-time').firstChild.textContent + ' ' + i.querySelector('.tt-what b').textContent + (i.classList.contains('final') ? ' final' : '')).join(', ')) }`);
+  check('phone: the week list shows each day with its classes, in time order', week.range === 'Jan 11 to 17' && week.days[0] === 'Mon, Jan 11: 10:00a CSE 12, 10:00a MATH 20C' && week.days[1] === 'Tue, Jan 12: 2:00p COGS 108, 5:00p CSE 12', JSON.stringify(week));
+  check('phone: the final shows as a final, and an empty Sunday is left out', week.days.includes('Sat, Jan 16: 8:00a CSE 12 final') && week.days.length === 6, JSON.stringify(week.days));
+  await pl(`[...s.querySelectorAll('.tt-switch .btn')].find((b) => b.textContent === "Show TSS's grid").click()`);
+  await p.waitForTimeout(400);
+  const ttGrid = await pl(`return { shown: getComputedStyle(document.getElementById('timetable')).display !== 'none', list: !!s.querySelector('.tt-nav'), back: s.querySelector('.tt-switch .btn')?.textContent }`);
+  check('phone: "Show TSS\'s grid" brings TSS\'s calendar back, with a way to the list', ttGrid.shown && !ttGrid.list && ttGrid.back === "Show as a list", JSON.stringify(ttGrid));
+  await pl(`s.querySelector('.tt-switch .btn').click()`);
+  await p.waitForTimeout(300);
+  check('phone: "Show as a list" goes back to the list', await pl(`return !!s.querySelector('.tt-nav') && getComputedStyle(document.getElementById('timetable')).display === 'none'`));
+  if (shots) await p.screenshot({ path: path.join(shots, 'phone-timetable.png') });
+  await pl(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Class planner').click()`);
+  await p.waitForTimeout(200);
   await p.evaluate(() => { location.hash = '#Shell-home'; });
   await p.waitForTimeout(300);
   // The real home page on a phone: script-placed cards, as in the snapshot.

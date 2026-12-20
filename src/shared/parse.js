@@ -806,11 +806,83 @@
     return best;
   }
 
+  const TYPE_NAMES = { LE: 'Lecture', DI: 'Discussion', LA: 'Lab', SE: 'Seminar', ST: 'Studio', TU: 'Tutorial', PR: 'Practicum', IN: 'Independent study', FI: 'Final exam', MI: 'Midterm', RE: 'Review session', CO: 'Conference', IT: 'Internship', FW: 'Fieldwork', OT: 'Other' };
+
+  /**
+   * Everything on My Timetable for one week, by day, for a list a phone can read.
+   * TSS's entries are named like "POLI-145C-LE (001-000)" (course, meeting type,
+   * section), holidays are whole days named "Christmas Eve", and a final is a
+   * class's name on a 2:59 block (or one that says final, midterm or exam).
+   * `monday` is the week's Monday as YYYY-MM-DD.
+   * Returns [{ iso, items: [{ kind: 'class'|'final'|'holiday'|'event', allDay, start, end, code, type, typeName, section, title }] }]
+   * for Monday to Sunday, each day sorted (whole-day items first).
+   */
+  function timetableWeek(appts, monday) {
+    const [y, mo, d] = monday.split('-').map(Number);
+    const days = [];
+    for (let i = 0; i < 7; i++) days.push({ iso: isoDay(new Date(y, mo - 1, d + i)), items: [] });
+    const byIso = new Map(days.map((x) => [x.iso, x]));
+    const seen = new Set();
+    for (const a of appts || []) {
+      const s = new Date(a.start);
+      const e = new Date(a.end);
+      if (isNaN(s) || isNaN(e)) continue;
+      const title = String(a.title || '').replace(/\s+/g, ' ').trim();
+      if (!title) continue;
+      const midnight = (t) => t.getHours() === 0 && t.getMinutes() === 0;
+      const allDay = midnight(s) && (e <= s || midnight(e));
+      // A whole-day entry covers each day up to the midnight it ends on.
+      const dates = [];
+      if (allDay && e - s > 864e5) {
+        for (let t = new Date(s); t < e && dates.length < 31; t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) dates.push(isoDay(t));
+      } else {
+        dates.push(isoDay(s));
+      }
+      const courseish = plainValues(a.data, /module|course|subject|code|short|class|title|name/i);
+      const code = [title, ...courseish, a.text].filter(Boolean).map((t) => findCourseCode(String(t))).find(Boolean) || '';
+      const typed = title.match(SECTION_TITLE_RE) ||
+        [...plainValues(a.data, /type|category|kind|format/i), a.text || ''].map((t) => String(t).match(APPT_TYPE_RE)).find(Boolean);
+      const word = typed ? typed[1].toUpperCase() : '';
+      const type = TYPE_WORDS[word] || word.slice(0, 2);
+      // A name other than the code, when TSS gives one ("Calculus III").
+      const name = code && !findCourseCode(title) ? title : '';
+      const section = (title.match(/\((\d{3}-\d{3})\)/) || [])[1] || '';
+      const start = s.getHours() * 60 + s.getMinutes();
+      const end = allDay ? 24 * 60 : Math.max(start, e.toDateString() === s.toDateString() ? e.getHours() * 60 + e.getMinutes() : 24 * 60);
+      const named = title.replace(SECTION_TITLE_RE, '').replace(/\(\d{3}-\d{3}\)/, '');
+      const exam = /^(FI|MI)$/.test(type) || APPT_EXAM_RE.test(named) || APPT_EXAM_RE.test(String(a.text || ''));
+      const kind = !code ? (allDay ? 'holiday' : 'event') : exam || (!allDay && FINAL_MINUTES.includes(end - start)) ? 'final' : 'class';
+      const typeName = kind === 'final' ? (type === 'MI' ? 'Midterm' : 'Final exam') : TYPE_NAMES[type] || type;
+      for (const iso of dates) {
+        const day = byIso.get(iso);
+        if (!day) continue;
+        const key = `${iso}|${title}|${start}|${end}`;
+        if (seen.has(key)) continue; // TSS can list the same entry twice
+        seen.add(key);
+        day.items.push({ kind, allDay, start, end, code, type, typeName, section, title: code ? name : title });
+      }
+    }
+    for (const day of days) day.items.sort((a, b) => (b.allDay - a.allDay) || a.start - b.start || a.end - b.end);
+    return days;
+  }
+
+  /** The Monday (YYYY-MM-DD) of the first week after `monday` that has a class or final, or ''. */
+  function nextClassWeek(appts, monday) {
+    let best = '';
+    for (const a of appts || []) {
+      const s = new Date(a.start);
+      if (isNaN(s) || !findCourseCode(String(a.title || ''))) continue;
+      const w = weekOf(s);
+      if (w > monday && (!best || w < best)) best = w;
+    }
+    return best;
+  }
+
   const api = {
     summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments,
     formatEventSchedule, professorQuery, pickProfessor,
     to12h,
-    routeKey, planCapture,
+    routeKey, planCapture, timetableWeek, nextClassWeek, weekOf, isoDay, TYPE_NAMES,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
     formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,
     pacificClock, maintenanceState, DAY_ORDER

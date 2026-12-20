@@ -22,6 +22,7 @@
   const KEEP_DAYS = 7;
   const DATA_VERSION = 2; // 2: one quarter at a time, finals left out
   const TAB_KEY = 'plannerTab';
+  const TT_KEY = 'timetableView'; // 'list' (TS+'s readable week on phones) or 'grid' (TSS's own)
   const HIDE = 'planner'; // reason TSS's calendar is hidden while the planner shows
   // Extra styles for the planner inside the page (it shares the panel styles).
   const INPAGE_CSS = `
@@ -32,6 +33,30 @@
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--navy); color: #fff; box-shadow: inset 0 -3px 0 var(--gold); }
 .inpage-body > .section:first-child { margin-top: 0; }
+.tt-nav { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+.tt-nav .btn { min-width: 44px; min-height: 40px; font-size: 18px; line-height: 1; }
+.tt-nav .btn.today { font-size: 14px; }
+.tt-range { flex: 1; text-align: center; font-weight: 700; font-size: 15px; }
+.tt-range small { display: block; font-weight: 400; font-size: 12px; color: var(--fg-2); }
+.tt-day { padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.tt-day:first-of-type { border-top: 0; padding-top: 2px; }
+.tt-day-head { display: flex; align-items: baseline; gap: 8px; font-weight: 700; margin: 0 0 6px; }
+.tt-day.today .tt-day-head { color: var(--accent); }
+.tt-day-head .badge { font-weight: 600; }
+.tt-free { color: var(--fg-2); font-size: 13px; margin: -2px 0 4px; }
+.tt-item { display: flex; gap: 10px; align-items: stretch; padding: 8px 10px; margin: 0 0 6px; border-radius: 10px; background: var(--bg-2); border-left: 4px solid var(--accent); }
+.tt-time { flex: 0 0 58px; font-variant-numeric: tabular-nums; font-size: 13px; line-height: 1.35; }
+.tt-time span { display: block; color: var(--fg-2); }
+.tt-what { flex: 1; min-width: 0; }
+.tt-what b { font-size: 15px; }
+.tt-what .sub { color: var(--fg-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-item.final { border-left-color: var(--danger); }
+.tt-item.final .tag { color: var(--danger); font-weight: 700; }
+.tt-item.holiday { background: transparent; border: 1px dashed var(--line); border-left: 4px solid var(--gold); padding: 6px 10px; }
+.tt-empty { padding: 14px; text-align: center; color: var(--fg-2); background: var(--bg-2); border-radius: 10px; margin: 0 0 8px; }
+.tt-empty .btn { margin-top: 8px; }
+.tt-switch { display: flex; justify-content: center; margin: 8px 0 0; }
+.tt-switch .btn { font-size: 13px; }
 `;
 
   const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
@@ -112,15 +137,20 @@
       this.ctx = ctx;
       ctx.features.planner = this;
       this.tab = 'planner';
+      this.ttView = 'list';
       this.unsub = ctx.onMutations(() => this.watch());
       this.onHash = () => this.watch();
       window.addEventListener('hashchange', this.onHash);
       this.onResize = () => {
-        if (this.host && this.ctx.isNarrow() !== this.wasNarrow) this.paint();
+        if (this.host && this.ctx.isNarrow() !== this.wasNarrow) {
+          this.mount();
+          this.paint();
+        }
       };
       window.addEventListener('resize', this.onResize);
-      ctx.store.get(TAB_KEY, 'planner').then((t) => {
+      Promise.all([ctx.store.get(TAB_KEY, 'planner'), ctx.store.get(TT_KEY, 'list')]).then(([t, v]) => {
         this.tab = t === 'timetable' ? 'timetable' : 'planner';
+        this.ttView = v === 'grid' ? 'grid' : 'list';
         ctx.onReady(() => this.watch());
       });
     },
@@ -135,6 +165,7 @@
     },
     update() {
       this.watch();
+      if (this.host) this.paint();
     },
 
     readEntries,
@@ -178,6 +209,7 @@
       const before = JSON.stringify(data);
       if (document.querySelector(CALENDAR)) {
         const entries = readEntries();
+        if (this.keepEntries(entries) && this.listOn()) this.paint();
         if (entries && entries.length) {
           const found = P.classesFromAppointments(entries);
           if (found.courses.length) this.merge(data, found);
@@ -243,6 +275,21 @@
         last: kept && prev.last > found.last ? prev.last : found.last,
         at: Date.now()
       };
+    },
+
+    /** Keeps the timetable's entries for the week list; true when they changed. */
+    keepEntries(entries) {
+      if (!entries) return false;
+      const sig = entries.map((e) => `${e.start}-${e.end}-${e.title}`).join('|');
+      if (sig === this.ttSig) return false;
+      this.ttSig = sig;
+      this.ttEntries = entries;
+      return true;
+    },
+
+    /** On a phone, the Timetable tab shows TS+'s week list in place of TSS's 7-column grid. */
+    listOn() {
+      return this.tab === 'timetable' && this.ttView !== 'grid' && this.ctx.settings.readableTimetable !== false && this.ctx.isNarrow();
     },
 
     use(data) {
@@ -333,7 +380,7 @@
         b.setAttribute('aria-selected', String(on));
       }
       for (const el of document.querySelectorAll(`[data-tssp-hide="${HIDE}"]`)) if (el !== spot) this.ctx.unhideEl(el);
-      if (this.tab === 'planner') this.ctx.hideEl(spot, HIDE);
+      if (this.tab === 'planner' || this.listOn()) this.ctx.hideEl(spot, HIDE);
       else if (spot.getAttribute('data-tssp-hide') === HIDE) this.ctx.unhideEl(spot);
     },
 
@@ -383,6 +430,8 @@
       if (keep) body.style.minHeight = body.offsetHeight + 'px';
       body.replaceChildren();
       if (this.tab === 'planner') this.render(body);
+      else if (this.listOn()) this.renderTimetable(body);
+      else if (this.ctx.settings.readableTimetable !== false && this.ctx.isNarrow()) body.append(this.ttSwitch('Show as a list', 'list'));
       if (keep) {
         body.style.minHeight = '';
         this.restoreScroll(keep);
@@ -443,6 +492,96 @@
       const top = window.top;
       if (/\/fiori/.test(top.location.pathname)) top.location.hash = TIMETABLE_HASH;
       else top.location.href = `https://tss.ucsd.edu/fiori${TIMETABLE_HASH}`;
+    },
+
+    ttSwitch(label, view) {
+      const { h } = this.ctx;
+      return h('div', { class: 'tt-switch' }, h('button', {
+        type: 'button', class: 'btn small',
+        onclick: () => {
+          this.ttView = view;
+          this.ctx.store.set(TT_KEY, view);
+          this.mount();
+          this.paint();
+        }
+      }, label));
+    },
+
+    /** My Timetable as a list for one week: each day under the other, every class with its time, name and type. */
+    renderTimetable(body) {
+      const { h } = this.ctx;
+      const P = this.ctx.parse;
+      if (!this.ttEntries) this.keepEntries(readEntries());
+      const entries = this.ttEntries || [];
+      const thisWeek = P.weekOf(new Date());
+      if (!this.ttWeek) this.ttWeek = thisWeek;
+      const dateOf = (iso) => {
+        const [y, m, d] = iso.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      };
+      const goWeek = (iso) => {
+        this.ttWeek = iso;
+        this.paint();
+      };
+      const shift = (n) => {
+        const d = dateOf(this.ttWeek);
+        goWeek(P.isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * n)));
+      };
+      const days = P.timetableWeek(entries, this.ttWeek);
+      const first = dateOf(days[0].iso);
+      const last = dateOf(days[6].iso);
+      const month = (d) => d.toLocaleDateString('en-US', { month: 'short' });
+      const range = first.getMonth() === last.getMonth()
+        ? `${month(first)} ${first.getDate()} to ${last.getDate()}`
+        : `${month(first)} ${first.getDate()} to ${month(last)} ${last.getDate()}`;
+      const weeksAway = Math.round((first - dateOf(thisWeek)) / (7 * 864e5));
+      const when = weeksAway === 0 ? 'This week' : weeksAway === 1 ? 'Next week' : weeksAway === -1 ? 'Last week'
+        : weeksAway > 0 ? `In ${weeksAway} weeks` : `${-weeksAway} weeks ago`;
+      body.append(h('div', { class: 'tt-nav' },
+        h('button', { type: 'button', class: 'btn', 'aria-label': 'Previous week', onclick: () => shift(-1) }, '\u2039'),
+        h('div', { class: 'tt-range', 'aria-live': 'polite' }, range, h('small', {}, when)),
+        h('button', { type: 'button', class: 'btn', 'aria-label': 'Next week', onclick: () => shift(1) }, '\u203a'),
+        weeksAway ? h('button', { type: 'button', class: 'btn today', onclick: () => goWeek(thisWeek) }, 'Today') : null));
+
+      const today = P.isoDay(new Date());
+      const busy = days.some((d) => d.items.length);
+      if (!busy) {
+        const next = P.nextClassWeek(entries, this.ttWeek);
+        body.append(h('div', { class: 'tt-empty' },
+          entries.length ? 'Nothing on your timetable this week.' : 'Your timetable has nothing in it yet.',
+          next ? h('div', {}, h('button', { type: 'button', class: 'btn', onclick: () => goWeek(next) }, `Next classes: week of ${month(dateOf(next))} ${dateOf(next).getDate()}`)) : null));
+      } else {
+        for (const [i, day] of days.entries()) {
+          if (i >= 5 && !day.items.length) continue; // weekends only when something is on
+          const d = dateOf(day.iso);
+          const isToday = day.iso === today;
+          const box = h('section', { class: `tt-day${isToday ? ' today' : ''}`, 'aria-label': d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) },
+            h('div', { class: 'tt-day-head' }, d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), isToday ? h('span', { class: 'badge' }, 'Today') : null));
+          if (!day.items.length) box.append(h('div', { class: 'tt-free' }, 'No classes'));
+          for (const it of day.items) box.append(this.ttItem(it));
+          body.append(box);
+        }
+      }
+      body.append(this.ttSwitch('Show TSS\'s grid', 'grid'));
+    },
+
+    ttItem(it) {
+      const { h } = this.ctx;
+      const P = this.ctx.parse;
+      if (it.kind === 'holiday' || it.kind === 'event') {
+        return h('div', { class: `tt-item ${it.kind}` },
+          h('div', { class: 'tt-time' }, it.allDay ? 'All day' : P.formatMinutes(it.start), it.allDay ? null : h('span', {}, P.formatMinutes(it.end % 1440))),
+          h('div', { class: 'tt-what' }, h('b', {}, it.title), it.kind === 'holiday' ? h('div', { class: 'sub' }, 'Holiday') : null));
+      }
+      const course = (this.courses || []).find((c) => c.code === it.code);
+      const title = (course && course.title) || ((this.enrolled || []).find((e) => e.code === it.code) || {}).title || it.title || '';
+      const room = course && ((course.meetings || []).find((m) => m.type === it.type && m.location) || {}).location;
+      const sub = [title, room].filter(Boolean).join(' \u00b7 ');
+      return h('div', { class: `tt-item ${it.kind}`, style: course && it.kind === 'class' ? { borderLeftColor: course.color } : {} },
+        h('div', { class: 'tt-time' }, it.allDay ? 'All day' : P.formatMinutes(it.start), it.allDay ? null : h('span', {}, P.formatMinutes(it.end % 1440))),
+        h('div', { class: 'tt-what' },
+          h('div', {}, h('b', {}, it.code), ' ', h('span', { class: it.kind === 'final' ? 'tag' : '' }, it.typeName)),
+          sub ? h('div', { class: 'sub' }, sub) : null));
     },
 
     render(body) {

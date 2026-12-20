@@ -19,6 +19,7 @@
     autoHideHeader: true, // phones: the top bar slides away while scrolling down
     tidyEmpty: true, // drop big illustrations from empty widgets
     compactProfile: true, // phones: the home page's profile card becomes a name + TSN bar
+    readableTimetable: true, // phones: My Timetable as a list of days in place of TSS's 7-column grid
     mergeLinks: true, // phones: More Links joins TSS Apps (without Canvas, Class Planner, voter registration)
     textScale: 100, // percent
     focusRings: true, // clearer keyboard focus outlines

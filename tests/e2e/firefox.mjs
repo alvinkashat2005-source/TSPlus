@@ -179,7 +179,13 @@ try {
   await shot('ff-planner-phone.png');
   await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Timetable').click()`);
   await sleep(200);
-  check('"Timetable" brings TSS\'s calendar back', await exec(`return getComputedStyle(document.getElementById('timetable')).display !== 'none'`));
+  check('phone width: "Timetable" shows the week as a list', await plan(`return !!s.querySelector('.tt-nav') && getComputedStyle(document.getElementById('timetable')).display === 'none'`));
+  await shot('ff-timetable-list.png');
+  await plan(`s.querySelector('.tt-switch .btn').click()`);
+  await sleep(300);
+  check('"Show TSS\'s grid" brings TSS\'s calendar back', await exec(`return getComputedStyle(document.getElementById('timetable')).display !== 'none'`));
+  await plan(`s.querySelector('.tt-switch .btn').click()`);
+  await sleep(200);
   await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Class planner').click()`);
   await exec(`location.hash = '#Shell-home'`);
   await sleep(300);
