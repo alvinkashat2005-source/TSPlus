@@ -19,7 +19,7 @@
   const APP_SETTLE_MS = 5000; // an app can take a while to load on a phone, with My Home still up
   const ERROR_BOX = '.sapMDialogError, .sapMMessageDialog';
   const FAILED_RE = /component of the application could not be loaded|failed to load ui5 component/i;
-  const FAILED_SETTLE_MS = 1000;
+  const FAILED_SETTLE_MS = 200;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUshellLoadingDialog';
   const KEY = 'tssp-stuck-reloads';
   const WINDOW_MS = 2 * 60 * 1000;
@@ -32,7 +32,7 @@
     start(ctx) {
       this.ctx = ctx;
       this.since = 0;
-      this.timer = setInterval(() => this.check(), 500);
+      this.timer = setInterval(() => this.check(), 100); // often enough for the 0.2 s wait on the error box
     },
     stop() {
       clearInterval(this.timer);
