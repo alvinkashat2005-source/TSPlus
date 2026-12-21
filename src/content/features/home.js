@@ -259,7 +259,9 @@
     /** Removes the empty band between the top bar and the first card, leaving TOP_GAP. */
     trimTop(sorted) {
       const html = document.documentElement;
-      const first = sorted.find((c) => !c.hasAttribute('data-tssp-hide') && c.getBoundingClientRect().height);
+      // TS+'s pass card (pass.js) goes above the cards when it is there.
+      const mine = document.querySelector('.sapUshellEasyScanLayoutInner > .tssp-pass-card');
+      const first = mine || sorted.find((c) => !c.hasAttribute('data-tssp-hide') && c.getBoundingClientRect().height);
       const scroller = first && first.closest('.sapFDynamicPageContentWrapper');
       const box = first && (first.querySelector('.sapOvpBaseCard') || first);
       if (!scroller || !box) return;

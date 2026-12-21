@@ -36,8 +36,9 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days
 const mock = fs.readFileSync(path.join(here, 'mock-tss.html'));
 const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'));
 const mockShell = fs.readFileSync(path.join(here, 'mock-shell.html'));
+const mockPass = fs.readFileSync(path.join(here, 'mock-pass.html'));
 const server = https.createServer({ key: fs.readFileSync(path.join(tmp, 'key.pem')), cert: fs.readFileSync(path.join(tmp, 'cert.pem')) },
-  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url.startsWith('/pages') ? mockPages : req.url.startsWith('/shell') ? mockShell : mock); });
+  (req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url.startsWith('/passtest') ? mockPass : req.url.startsWith('/pages') ? mockPages : req.url.startsWith('/shell') ? mockShell : mock); });
 await new Promise((resolve, reject) => server.listen(443, '127.0.0.1', resolve).on('error', reject));
 
 // ---------- geckodriver / WebDriver helpers ----------
@@ -335,6 +336,22 @@ try {
   for (let i = 0; i < 20 && handles.includes(enrollTab); i++) { await sleep(200); handles = await wd('GET', `${S}/window/handles`); }
   check('back in a tab TSS opened, with nowhere to go: the tab closes', !handles.includes(enrollTab) && handles.includes(firstTab), JSON.stringify(handles.length));
   await wd('POST', `${S}/window`, { handle: firstTab });
+
+  // Pass enroll: Enroll on the home card presses TSS's button in a hidden frame and reports its answer.
+  await go(popupUrl);
+  await exec(`return chrome.storage.local.set({
+    passClasses: [{ key: '/Detail/EventPackage/SM/125/0/2026/3', hash: 'ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/125/0/2026/3/?', code: 'ABC-125', title: 'Example Studies 125', grading: 'Letter Grade', term: '2026/2027 winter' }],
+    passTimes: [{ term: '2026/2027 winter', name: 'Second Pass', opens: 1, closes: Date.now() + 864e5 }]
+  })`);
+  await go('https://tss.ucsd.edu/passtest#Shell-home');
+  for (let i = 0; i < 30 && !(await exec(`return !!document.querySelector('.tssp-pass-go')`)); i++) await sleep(200);
+  await exec(`document.querySelector('.tssp-pass-go').click()`);
+  let passState = '';
+  for (let i = 0; i < 60 && !/^(enrolled|fail|ask|noframe|noload|unknown)$/.test(passState); i++) { await sleep(250); passState = await exec(`return document.querySelector('.tssp-pass-row')?.getAttribute('data-state') || ''`); }
+  const passText = await exec(`return document.querySelector('.tssp-pass-row')?.textContent || ''`);
+  check('pass enroll: Enroll on the home card enrolls through a hidden frame, with TSS\'s answer', passState === 'enrolled' && /Your booking was successful/.test(passText) && (await exec(`return location.hash`)) === '#Shell-home', `${passState} ${passText}`);
+  await go(popupUrl);
+  await exec(`return chrome.storage.local.remove(['passClasses', 'passTimes'])`);
 
   // Theme through the UI5 bridge in the page's own world.
   await setSettings({ theme: 'sap_horizon_dark' });

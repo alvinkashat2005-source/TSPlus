@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- Made-up TSS pages for pass enroll (pass.js): home, My Appointment Times and
+     enrollment pages, shaped like collected snapshots of the real ones. The
+     event package number in the address picks what Enroll / Save does:
+     125 succeeds, 126 you are already in, 130 is full, 140 asks a question,
+     150 has no grading option. -->
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Triton Student System</title>
+<style>body { margin: 0; font: 14px Arial, sans-serif; } .sapMBtnDisabled { opacity: .5; }</style>
+</head>
+<body class="sapUiBody">
+<div id="app"></div>
+<script>
+  window.__pressed = 0;
+  const controls = {};
+  window.sap = { ui: {
+    require: () => null,
+    getCore: () => ({ isInitialized: () => true, byId: (id) => controls[id] || null,
+      getConfiguration: () => ({ getTheme: () => 'sap_horizon' }), applyTheme: () => {} })
+  } };
+  const app = document.getElementById('app');
+  const field = (label, value, cls) => `<div class="sapMVBox"><span class="sapMLabel"><bdi>${label}</bdi></span><div class="${cls || 'sapMObjStatus'}"><span class="sapMObjStatusText">${value}</span></div></div>`;
+  const card = (title) => `<div class="easyScanLayoutItemWrapper sapOvpDashboardLayoutItem" role="listitem"><div class="sapOvpBaseCard" style="padding:16px;height:120px"><span class="sapOvpCardTitle">${title}</span></div></div>`;
+
+  function enrollPage(n, enrolled) {
+    const grading = n === 150 ? '' : 'Letter Grade';
+    app.innerHTML = '<div class="sapUxAPObjectPageLayout" id="op">' +
+      '<div class="sapUxAPObjectPageHeaderContent"><h2 class="sapUxAPObjectPageHeaderIdentifierTitle"><span class="sapUxAPObjectPageHeaderTitleText">Example Studies ' + n + '</span></h2>' +
+      '<div class="sapMFlexBox" id="fields">' + field('Course', 'ABC-' + n) + field('Credits', '4 CRH') +
+      (enrolled ? field('Status', 'Enrolled') : '') + field('Grading Option', grading, 'sapMText') +
+      field('Academic Year &amp; Session', '2026/2027 - Winter Quarter') + field('Open Seats', '12') + '</div></div>' +
+      '<section class="sapUxAPObjectPageFooter"><div class="sapMTB"><button class="sapMBtnBase sapMBtn' + (enrolled ? ' sapMBtnDisabled' : '') + '" id="enroll-btn"><span class="sapMBtnInner"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button></div></section></div>';
+    const btn = document.getElementById('enroll-btn');
+    const go = () => {
+      if (btn.classList.contains('sapMBtnDisabled')) return;
+      window.__pressed++;
+      const busy = document.createElement('div');
+      busy.className = 'sapMDialog sapMBusyDialog';
+      busy.textContent = 'Processing your request. Please do not refresh or navigate away.';
+      document.body.append(busy);
+      setTimeout(() => {
+        busy.remove();
+        if (n === 130 || n === 140) {
+          const box = document.createElement('div');
+          box.className = 'sapMDialog sapMMessageBox ' + (n === 130 ? 'sapMMessageBoxError' : 'sapMMessageBoxQuestion');
+          box.setAttribute('role', 'alertdialog');
+          box.innerHTML = '<div class="sapMDialogScrollCont">' + (n === 130 ? 'Class is full.' : 'Do you want to join the waitlist?') + '</div><footer><button>' + (n === 130 ? 'Close' : 'Yes') + '</button>' + (n === 140 ? '<button>No</button>' : '') + '</footer>';
+          document.body.append(box);
+          return;
+        }
+        const toast = document.createElement('div');
+        toast.className = 'sapMMessageToast';
+        toast.textContent = 'Your booking was successful.';
+        document.body.append(toast);
+        setTimeout(() => toast.remove(), 3000);
+        enrollPage(n, true);
+      }, 800);
+    };
+    btn.addEventListener('click', go);
+    controls['enroll-btn'] = { isA: (t) => t === 'sap.m.Button', getEnabled: () => !btn.classList.contains('sapMBtnDisabled'), getVisible: () => true,
+      firePress: go, getDomRef: () => document.getElementById('enroll-btn') };
+  }
+
+  function render() {
+    const hash = location.hash;
+    const pkg = hash.match(/\/Detail\/EventPackage\/SM\/(\d+)/);
+    if (pkg) {
+      app.innerHTML = '<div class="sapUiLocalBusyIndicator">loading</div>';
+      setTimeout(() => enrollPage(Number(pkg[1]), pkg[1] === '126'), 700); // TSS takes a moment; 126 is a class you are already in
+    } else if (/^#YStudent-apptTimes/.test(hash)) {
+      const pass = (i, name, opens, closes) => `<div class="sapMVBox pass"><span id="application-YStudent-apptTimes-component---view--ay-__clone${i}">${name}</span>` +
+        `<span class="sapMLabel">Opens</span><span id="application-YStudent-apptTimes-component---view--bd-__clone${i}" class="sapMText">${opens}</span>` +
+        `<span class="sapMLabel">Closes</span><span id="application-YStudent-apptTimes-component---view--ed-__clone${i}" class="sapMText">${closes}</span></div>`;
+      app.innerHTML = '<input id="application-YStudent-apptTimes-component---view--academicYear-inner" value="2026/2027">' +
+        '<input id="application-YStudent-apptTimes-component---view--academicSession-inner" value="Winter Quarter">' +
+        pass(1, 'First Pass', '11/10/2020, 01:50:00 pm PT', '11/13/2020, 11:59:59 pm PT') +
+        pass(2, 'Second Pass', '11/17/2020, 01:50:00 pm PT', '01/03/2099, 11:59:59 pm PT');
+    } else {
+      app.innerHTML = '<div class="sapFDynamicPageContentWrapper" style="height:100vh;overflow:auto"><div class="sapUshellEasyScanLayout" id="ovp"><div class="sapUshellEasyScanLayoutInner" role="list">' +
+        card('Enrolled Courses') + card('Upcoming Classes') + '</div></div></div>';
+    }
+  }
+  window.addEventListener('hashchange', render);
+  render();
+</script>
+</body>
+</html>

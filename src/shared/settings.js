@@ -31,6 +31,7 @@
     courseCodeFix: true, // "cse 12" -> "CSE-012" in search boxes
     enrollTerms: false, // show "Enroll" instead of "Book"
     backClosesTab: true, // TSS's back button in a tab TSS opened (Go To Enrollment) closes it
+    passEnroll: true, // save classes on their enrollment page, enroll with one tap on the home page when the pass opens
 
     // Tools
     planner: true, // weekly calendar, conflicts, .ics export

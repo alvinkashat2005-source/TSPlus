@@ -331,3 +331,36 @@ test('timetableWeek lays out one week of My Timetable for a phone list', () => {
   assert.equal(P.nextClassWeek(appts, '2026-12-21'), '2026-12-28');
   assert.equal(P.nextClassWeek(appts, '2026-12-28'), '');
 });
+
+test('pacificTime', () => {
+  assert.equal(new Date(P.pacificTime('11/17/2026, 01:50:00 pm PT')).toISOString(), '2026-11-17T21:50:00.000Z'); // PST, UTC-8
+  assert.equal(new Date(P.pacificTime('01/03/2027, 11:59:59 pm PT')).toISOString(), '2027-01-04T07:59:59.000Z');
+  assert.equal(new Date(P.pacificTime('01/04/2027, 12:00:00 am PT')).toISOString(), '2027-01-04T08:00:00.000Z');
+  assert.equal(new Date(P.pacificTime('05/20/2027, 08:00:00 am PT')).toISOString(), '2027-05-20T15:00:00.000Z'); // PDT, UTC-7
+  assert.equal(new Date(P.pacificTime('05/20/2027, 12:30 pm')).toISOString(), '2027-05-20T19:30:00.000Z');
+  assert.ok(Number.isNaN(P.pacificTime('Not Allowed')));
+});
+
+test('termKey', () => {
+  assert.equal(P.termKey('2026/2027 - Winter Quarter'), '2026/2027 winter');
+  assert.equal(P.termKey('2026/2027', 'Winter Quarter'), '2026/2027 winter');
+  assert.equal(P.termKey('Fall Quarter 2026/2027'), '2026/2027 fall');
+  assert.equal(P.termKey('2026/2027', 'Summer Session I'), '2026/2027 summer i');
+  assert.equal(P.termKey('Main Campus All Courses (UN)'), '');
+});
+
+test('passFor', () => {
+  const t = '2026/2027 winter';
+  const passes = [
+    { term: t, name: 'First Pass', opens: 100, closes: 200 },
+    { term: t, name: 'Second Pass', opens: 300, closes: 400 },
+    { term: '2026/2027 spring', name: 'First Pass', opens: 150, closes: 500 }
+  ];
+  assert.equal(P.passFor(passes, t, 150).open.name, 'First Pass');
+  assert.equal(P.passFor(passes, t, 150).next.name, 'Second Pass');
+  assert.equal(P.passFor(passes, t, 250).open, null);
+  assert.equal(P.passFor(passes, t, 250).next.name, 'Second Pass');
+  assert.equal(P.passFor(passes, t, 450).open, null);
+  assert.equal(P.passFor(passes, t, 450).known, true);
+  assert.equal(P.passFor(passes, '2027/2028 fall', 150).known, false);
+});

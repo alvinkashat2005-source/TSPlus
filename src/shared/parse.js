@@ -362,6 +362,49 @@
     return { state: 'up', minutesLeft: until };
   }
 
+  // ---------- Pass enroll (classes saved for an enrollment pass) ----------
+
+  /**
+   * A time as TSS writes it on My Appointment Times, "11/17/2026, 01:50:00 pm PT"
+   * (Pacific time), as milliseconds since 1970; NaN when it is not one.
+   */
+  function pacificTime(textIn) {
+    const m = String(textIn || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?m\.?/i);
+    if (!m) return NaN;
+    let hour = Number(m[4]) % 12;
+    if (/p/i.test(m[7])) hour += 12;
+    const wall = Date.UTC(Number(m[3]), Number(m[1]) - 1, Number(m[2]), hour, Number(m[5]), Number(m[6] || 0));
+    // The Pacific offset at that moment: guess, then correct once (enough across a DST change).
+    const offsetAt = (t) => {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric',
+        hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(t));
+      const get = (type) => Number(parts.find((p) => p.type === type).value);
+      return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - t;
+    };
+    let t = wall - offsetAt(wall);
+    t = wall - offsetAt(t);
+    return t;
+  }
+
+  /**
+   * One name for a term, from the enrollment page ("2026/2027 - Winter Quarter")
+   * or My Appointment Times ("2026/2027" and "Winter Quarter"): "2026/2027 winter".
+   */
+  function termKey(year, session) {
+    const all = `${year || ''} ${session || ''}`;
+    const y = all.match(/\d{4}\s*\/\s*\d{4}/);
+    const q = all.match(/\b(fall|winter|spring|summer)\b/i);
+    if (!y || !q) return '';
+    const summer = /summer/i.test(q[1]) && (all.match(/session\s*(\w+)/i) || [])[1]; // Summer Session I, II...
+    return `${y[0].replace(/\s+/g, '')} ${q[1].toLowerCase()}${summer ? ` ${summer.toLowerCase()}` : ''}`;
+  }
+
+  /** The pass open now for a term ({ name, opens, closes }), the next one, or null. */
+  function passFor(passes, term, now = Date.now()) {
+    const mine = (passes || []).filter((p) => p.term === term && p.opens && p.closes).sort((a, b) => a.opens - b.opens);
+    return { open: mine.find((p) => p.opens <= now && now <= p.closes) || null, next: mine.find((p) => p.opens > now) || null, known: mine.length > 0 };
+  }
+
   // ---------- Collect mode (saving snapshots of many pages) ----------
 
   /**
@@ -893,7 +936,7 @@
     routeKey, planCapture, timetableWeek, nextClassWeek, weekOf, isoDay, TYPE_NAMES,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
     formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,
-    pacificClock, maintenanceState, DAY_ORDER
+    pacificClock, maintenanceState, DAY_ORDER, pacificTime, termKey, passFor
   };
   root.TSSPlusParse = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

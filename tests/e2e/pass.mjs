@@ -1,0 +1,182 @@
+// Pass enroll (src/content/features/pass.js) on made-up TSS pages (mock-pass.html):
+// save classes on their enrollment pages, learn the pass times, then enroll from the
+// home page through a hidden frame. Run after `npm run build`: node tests/e2e/pass.mjs
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const extPath = path.resolve(here, '../..');
+const mock = fs.readFileSync(path.join(here, 'mock-pass.html'), 'utf8');
+const shots = process.argv[2];
+
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-pass-')), {
+  channel: 'chromium',
+  headless: true,
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`]
+});
+await ctx.route('https://tss.ucsd.edu/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: mock }));
+
+let failures = 0;
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+  if (!ok) failures++;
+};
+let [sw] = ctx.serviceWorkers();
+if (!sw) sw = await ctx.waitForEvent('serviceworker');
+const stored = (key) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
+const setSettings = (patch) => sw.evaluate(async (p) => {
+  const cur = (await chrome.storage.sync.get('settings')).settings || {};
+  await chrome.storage.sync.set({ settings: Object.assign(cur, p) });
+}, patch);
+
+const page = await ctx.newPage();
+page.on('pageerror', (e) => { console.log('pageerror', e.message); failures++; });
+const pkg = (n) => `#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/${n}/00000000/0/0/2026/3/?`;
+const go = async (hash) => {
+  await page.evaluate((h) => { location.hash = h; }, hash);
+  await page.waitForTimeout(300);
+};
+await page.goto('https://tss.ucsd.edu/fiori#Shell-home');
+await page.waitForFunction(() => document.getElementById('ovp'));
+check('home: no card while nothing is saved', (await page.locator('.tssp-pass-card').count()) === 0);
+
+// Saving classes on their enrollment pages.
+await go(pkg(125));
+await page.waitForSelector('.tssp-pass-savebtn', { timeout: 8000 }).catch(() => {});
+const note = await page.locator('.tssp-pass-save').textContent().catch(() => '');
+check('enrollment page: "Save for my pass", with a note that pass times are not known yet', /Save for my pass/.test(note) && /One tap to enroll/.test(note), note);
+await page.locator('.tssp-pass-savebtn').tap();
+await page.waitForSelector('.tssp-pass-saved', { timeout: 3000 }).catch(() => {});
+const savedNote = await page.locator('.tssp-pass-save').textContent().catch(() => '');
+check('saving says so, and asks to open My Appointment Times once', /Saved for your pass/.test(savedNote) && /Open My Appointment Times once/.test(savedNote), savedNote);
+const first = ((await stored('passClasses')) || [])[0] || {};
+check('the saved class has its course, grading option, term and address (without TSS\'s app state)',
+  first.code === 'ABC-125' && first.title === 'Example Studies 125' && first.grading === 'Letter Grade' && first.term === '2026/2027 winter' &&
+  first.hash === pkg(125).slice(1) && first.key === '/Detail/EventPackage/SM/125/00000000/0/0/2026/3', JSON.stringify(first));
+if (shots) await page.screenshot({ path: path.join(shots, 'pass-save.png') });
+for (const n of [130, 140, 150]) {
+  await go(pkg(n));
+  await page.waitForFunction((x) => document.querySelector('.tssp-pass-savebtn') && /Example Studies/.test(document.querySelector('.sapUxAPObjectPageHeaderTitleText')?.textContent || '') && document.querySelector('.sapUxAPObjectPageHeaderTitleText').textContent.endsWith(String(x)), n, { timeout: 8000 }).catch(() => {});
+  await page.locator('.tssp-pass-savebtn').tap();
+  await page.waitForSelector('.tssp-pass-saved', { timeout: 3000 }).catch(() => {});
+}
+check('four classes saved', ((await stored('passClasses')) || []).length === 4, JSON.stringify(((await stored('passClasses')) || []).map((c) => c.code)));
+await page.locator('.tssp-pass-save .tssp-pass-link').tap(); // Remove (ABC-150)
+await page.waitForSelector('.tssp-pass-savebtn', { timeout: 3000 }).catch(() => {});
+check('"Remove" on the page takes the class off the list', ((await stored('passClasses')) || []).length === 3);
+
+// Pass times from My Appointment Times.
+await go('#YStudent-apptTimes');
+await page.waitForFunction(() => true);
+await page.waitForTimeout(800);
+const passes = (await stored('passTimes')) || [];
+check('My Appointment Times: both passes noted, in Pacific time', passes.length === 2 && passes[1].name === 'Second Pass' && passes[1].term === '2026/2027 winter' &&
+  new Date(passes[1].opens).toISOString() === '2020-11-17T21:50:00.000Z', JSON.stringify(passes));
+
+// The home card.
+await go('#Shell-home');
+await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
+const card = await page.evaluate(() => {
+  const c = document.querySelector('.tssp-pass-card');
+  const first = document.querySelector('.easyScanLayoutItemWrapper');
+  return c && { text: c.textContent, rows: c.querySelectorAll('.tssp-pass-row').length, above: c.getBoundingClientRect().bottom <= first.getBoundingClientRect().top + 1,
+    btn: c.querySelector('.tssp-pass-go').getBoundingClientRect().height };
+});
+check('home: "Your pass is open" card above the other cards, one row per class', card && /Your pass is open/.test(card.text) && /Second Pass, closes/.test(card.text) && card.rows === 3 && card.above, JSON.stringify(card));
+check('home: the Enroll buttons are big enough to tap', card && card.btn >= 44, String(card && card.btn));
+if (shots) await page.screenshot({ path: path.join(shots, 'pass-home.png') });
+
+const row = (code) => page.locator('.tssp-pass-row', { hasText: code });
+const waitState = (code, re, ms = 20000) => page.waitForFunction(([c, r]) => {
+  const el = [...document.querySelectorAll('.tssp-pass-row')].find((x) => x.textContent.includes(c));
+  return el && new RegExp(r).test(el.getAttribute('data-state'));
+}, [code, re], { timeout: ms }).catch(() => {});
+
+await row('ABC-125').locator('.tssp-pass-go').tap();
+await page.waitForTimeout(200);
+const during = await page.evaluate(() => ({ frame: Boolean(document.querySelector('iframe.tssp-pass-frame')), state: document.querySelector('.tssp-pass-row').getAttribute('data-state'), label: document.querySelector('.tssp-pass-go').textContent }));
+check('tapping Enroll works out of sight, in a hidden frame', during.frame && /queued|loading|pressed/.test(during.state), JSON.stringify(during));
+await waitState('ABC-125', '^enrolled$');
+const after = await page.evaluate(() => {
+  const r = [...document.querySelectorAll('.tssp-pass-row')].find((x) => x.textContent.includes('ABC-125'));
+  return { state: r.getAttribute('data-state'), text: r.textContent, hash: location.hash, pressedHere: window.__pressed };
+});
+check('ABC-125: enrolled, with TSS\'s own answer, and the home page never left', after.state === 'enrolled' && /Your booking was successful\./.test(after.text) && /Enrolled/.test(after.text) && after.hash === '#Shell-home' && after.pressedHere === 0, JSON.stringify(after));
+await page.waitForTimeout(1800);
+check('the hidden frame is gone once TSS has answered', (await page.locator('iframe.tssp-pass-frame').count()) === 0);
+check('enrolled is remembered', ((await stored('passClasses')) || []).find((c) => c.code === 'ABC-125')?.state === 'enrolled');
+
+await row('ABC-130').locator('.tssp-pass-go').tap();
+await waitState('ABC-130', '^fail$');
+const full = await row('ABC-130').textContent();
+check('ABC-130: TSS\'s error shown, with "Try again" and "Open and enroll"', /Class is full\./.test(full) && /Try again/.test(full) && /Open and enroll/.test(full), full);
+
+await row('ABC-140').locator('.tssp-pass-go').tap();
+await waitState('ABC-140', '^ask$');
+const ask = await row('ABC-140').textContent();
+check('ABC-140: a question from TSS is not answered for you; the button opens the page', /join the waitlist/.test(ask) && (await row('ABC-140').locator('.tssp-pass-go').textContent()) === 'Open', ask);
+if (shots) await page.screenshot({ path: path.join(shots, 'pass-results.png') });
+
+// "Open and enroll": the page opens in this tab and TS+ presses Enroll / Save once it loads.
+await row('ABC-130').locator('.tssp-pass-link', { hasText: 'Open and enroll' }).tap();
+await page.waitForFunction(() => window.__pressed === 1, null, { timeout: 10000 }).catch(() => {});
+await page.waitForFunction(() => /Class is full/.test(document.getElementById('tssplus-root')?.shadowRoot.querySelector('.toasts')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+const opened = await page.evaluate(() => ({ hash: location.hash, pressed: window.__pressed, toast: document.getElementById('tssplus-root')?.shadowRoot.querySelector('.toasts')?.textContent || '' }));
+check('"Open and enroll" opens the page, presses Enroll / Save once and shows TSS\'s answer', /EventPackage\/SM\/130\//.test(opened.hash) && opened.pressed === 1 && /ABC-130: Class is full\./.test(opened.toast), JSON.stringify(opened));
+await page.reload();
+await page.waitForTimeout(2500);
+check('...only once: coming back to the page later does not press it again', (await page.evaluate(() => window.__pressed)) === 0);
+
+await go('#Shell-home');
+await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
+await row('ABC-140').locator('.tssp-pass-link', { hasText: 'Remove' }).tap();
+await page.waitForTimeout(400);
+const left = await page.evaluate(() => [...document.querySelectorAll('.tssp-pass-row')].map((r) => `${r.querySelector('.tssp-pass-code').textContent}:${r.getAttribute('data-state')}`));
+check('"Remove" on the home card; an enrolled class stays marked enrolled after a reload', left.join() === 'ABC-125:enrolled,ABC-130:ready', JSON.stringify(left));
+
+await setSettings({ passEnroll: false });
+await page.waitForTimeout(500);
+check('turning the setting off removes the card', (await page.locator('.tssp-pass-card').count()) === 0);
+await setSettings({ passEnroll: true });
+await page.waitForSelector('.tssp-pass-card', { timeout: 3000 }).catch(() => {});
+check('and back on brings it back', (await page.locator('.tssp-pass-card').count()) === 1);
+
+// No pass open for the term: no card.
+await sw.evaluate(async () => {
+  const { passTimes } = await chrome.storage.local.get('passTimes');
+  await chrome.storage.local.set({ passTimes: passTimes.map((p) => ({ ...p, opens: Date.now() + 864e5, closes: Date.now() + 2 * 864e5 })) });
+});
+await page.waitForTimeout(800);
+check('before the pass opens, the home page has no card', (await page.locator('.tssp-pass-card').count()) === 0);
+await go(pkg(130));
+await page.waitForSelector('.tssp-pass-save', { timeout: 8000 }).catch(() => {});
+const upcoming = await page.locator('.tssp-pass-save').textContent().catch(() => '');
+check('...and the enrollment page says when it will show up', /Saved for your pass/.test(upcoming) && /when your pass opens, /.test(upcoming), upcoming);
+
+// Debug only: with collect mode on, a class you are already in can be saved, and Enroll only checks it.
+await sw.evaluate(async () => {
+  const { passTimes } = await chrome.storage.local.get('passTimes');
+  await chrome.storage.local.set({ collect: { on: true, startedAt: Date.now(), entries: [] }, passTimes: passTimes.map((p) => ({ ...p, opens: 1, closes: Date.now() + 864e5 })) });
+});
+await go(pkg(126));
+await page.waitForSelector('.tssp-pass-savebtn', { timeout: 8000 }).catch(() => {});
+const testNote = await page.locator('.tssp-pass-save').textContent().catch(() => '');
+check('collect mode on: a class you are already in can be saved, for a test that presses nothing', /Test \(collect mode is on\)/.test(testNote), testNote);
+await page.locator('.tssp-pass-savebtn').tap();
+await page.waitForSelector('.tssp-pass-saved', { timeout: 3000 }).catch(() => {});
+await go('#Shell-home');
+await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
+await row('ABC-126').locator('.tssp-pass-go').tap();
+await waitState('ABC-126', '^(done|enrolled|fail|ask)$');
+const checked = await row('ABC-126').textContent();
+check('...and Enroll then only reads the hidden page: "Already enrolled.", nothing pressed', /Already enrolled\./.test(checked) && (await row('ABC-126').getAttribute('data-state')) === 'done', checked);
+
+await ctx.close();
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+process.exit(failures ? 1 : 0);

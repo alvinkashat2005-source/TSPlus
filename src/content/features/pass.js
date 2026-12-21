@@ -1,0 +1,462 @@
+/*
+ * Pass enroll: save classes before your enrollment pass, then enroll in each
+ * with one tap on the home page once the pass opens.
+ *
+ * - On a class's enrollment page, "Save for my pass" keeps the page's address,
+ *   the course, its grading option and the term (in this browser only).
+ * - On My Appointment Times, TS+ notes when each pass opens and closes.
+ * - On the home page, while a pass is open for a saved class's term (or when
+ *   TS+ does not know the pass times yet), a card lists the saved classes, each
+ *   with a big Enroll button.
+ * - Enroll loads that class's enrollment page out of sight, in a hidden frame,
+ *   presses TSS's own "Enroll / Save" there and shows what TSS answered. TS+
+ *   never sends anything to TSS itself: it is TSS's page and TSS's button.
+ *   If TSS asks something (a dialog with a choice) or the hidden page does not
+ *   load, TS+ stops and offers to open the page, where it can press Enroll / Save
+ *   for you once it has loaded.
+ *
+ * Seen in collect mode on the real site (phone): Enroll / Save showed a
+ * "Processing your request. Please do not refresh or navigate away." dialog,
+ * then the toast "Your booking was successful." about two seconds later; the
+ * page then showed Status "Enrolled", Enroll / Save greyed out and a Drop
+ * button. No question was asked in between (one lecture, grading option
+ * already set).
+ */
+(function () {
+  const CLASSES = 'passClasses'; // [{ key, hash, code, title, grading, term, termLabel, savedAt, state? }]
+  const PASSES = 'passTimes'; // [{ term, name, opens, closes }]
+  const AUTO = 'passAuto'; // { key, at }: press Enroll / Save on this page once it loads (after "Open and enroll")
+  const RUN_NAME = 'tssp-pass-run:'; // the hidden frame's window name
+  const FOOTER = '.sapUxAPObjectPageFooter, .sapFDynamicPageActualFooterControl, .sapFDynamicPageFooter, .sapMPageFooter, .sapMFooter-CTX, footer';
+  const ENROLL_RE = /^(enrol|book(?!mark))/i;
+  const DONE_RE = /^(enrolled|wait ?listed|booked|registered)\b/i;
+  const BUSY_TEXT = /processing your request|please wait|do not refresh/i;
+  const LOAD_MS = 60000; // the hidden page has this long to show Enroll / Save
+  const GREY_MS = 10000; // Enroll / Save greyed out this long: TSS is not letting you
+  const ANSWER_MS = 45000; // TSS has this long to answer after the press
+  const HELLO_MS = 25000; // no word at all from the hidden page by then: it did not load
+  const AUTO_MS = 3 * 60000;
+  const isHome = (hash) => /^#?$/.test(hash) || /^#(Shell-home|YStudent-Overview)(?![\w-])/.test(hash);
+
+  const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
+  const pageKey = (hash) => {
+    const m = String(hash || '').match(/\/Detail\/EventPackage\/[^?#]*/);
+    return m ? m[0].replace(/\/+$/, '') : '';
+  };
+  const cleanHash = (hash) => String(hash || '').replace(/^#/, '').replace(/[?&]sap-iapp-state=[^&?]*/g, '');
+  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  /** Presses TSS's own button through UI5 (main-world.js); a plain click when UI5 is not there. */
+  function press(btn) {
+    if (btn.id) {
+      let pressed = false;
+      const mark = () => (pressed = true);
+      btn.addEventListener('tssplus-pressed', mark, { once: true });
+      document.dispatchEvent(new CustomEvent('tssplus:press', { detail: btn.id }));
+      btn.removeEventListener('tssplus-pressed', mark);
+      if (pressed) return;
+    }
+    btn.click();
+  }
+
+  /** The enrollment page as TS+ reads it: TSS's Enroll / Save button and the header fields. */
+  function readPage() {
+    const btn = [...document.querySelectorAll('button.sapMBtn')].find((b) => b.closest(FOOTER) && ENROLL_RE.test(text(b)));
+    if (!btn) return null;
+    const page = btn.closest('.sapUxAPObjectPageLayout') || document;
+    const head = page.querySelector('.sapUxAPObjectPageHeaderContent') || page.querySelector('.sapUxAPObjectPageHeaderDetails');
+    const fields = {};
+    if (head) {
+      for (const label of head.querySelectorAll('.sapMLabel')) {
+        let box = label.parentElement;
+        while (box && box !== head && !box.querySelector('.sapMObjStatus, .sapMText')) box = box.parentElement;
+        if (!box || box === head) continue;
+        const name = text(label).replace(/:$/, '');
+        if (!(name in fields)) fields[name] = text(box).slice(text(label).length).trim();
+      }
+    }
+    const field = (re) => Object.entries(fields).find(([k]) => re.test(k))?.[1] || '';
+    const titleEl = page.querySelector('.sapUxAPObjectPageHeaderTitleText, .sapUxAPObjectPageHeaderIdentifierTitle, .sapUxAPObjectPageHeaderContent h2');
+    return {
+      btn, head,
+      enabled: !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
+      code: field(/^course$/i), title: text(titleEl), grading: field(/^grading/i), hasGrading: Object.keys(fields).some((k) => /^grading/i.test(k)),
+      termLabel: field(/^academic year/i), status: field(/^status$/i)
+    };
+  }
+
+  /**
+   * Waits for Enroll / Save on this page, presses it and reports what TSS says:
+   * tell(state, text) with state loading | pressed | enrolled | waitlisted | done |
+   * fail | ask | choose | blocked | unknown.
+   */
+  function runHere(tell) {
+    const started = Date.now();
+    let greySince = 0;
+    let pressedAt = 0;
+    const seen = new WeakSet();
+    let finished = false;
+    const finish = (state, msg) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      tell(state, msg);
+    };
+    const visible = (el) => el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const answers = () => {
+      for (const t of document.querySelectorAll('.sapMMessageToast')) {
+        if (seen.has(t) || !text(t)) continue;
+        seen.add(t);
+        const msg = text(t);
+        if (/wait ?list/i.test(msg)) return finish('waitlisted', msg);
+        if (/success|enrolled|booked/i.test(msg)) return finish('enrolled', msg);
+        return finish('fail', msg);
+      }
+      for (const d of document.querySelectorAll('.sapMDialog, [role="alertdialog"]')) {
+        if (seen.has(d) || !visible(d) || d.classList.contains('sapMBusyDialog') || d.closest('#tssplus-root')) continue;
+        const msg = text(d.querySelector('.sapMDialogScrollCont, .sapMDialogSection, .sapMMsgBoxText') || d) || text(d);
+        if (!msg || BUSY_TEXT.test(msg)) continue;
+        seen.add(d);
+        const cls = d.className + ' ' + [...d.querySelectorAll('.sapUiIcon')].map((i) => i.getAttribute('data-sap-ui-icon-content') || '').join('');
+        if (/Error|Warning/.test(cls)) return finish('fail', msg);
+        if (/Success/.test(cls) || /success|enrolled|booked/i.test(msg)) return finish(/wait ?list/i.test(msg) ? 'waitlisted' : 'enrolled', msg);
+        return finish('ask', msg);
+      }
+      const now = readPage();
+      if (now && DONE_RE.test(now.status) && pressedAt) return finish(/wait/i.test(now.status) ? 'waitlisted' : 'enrolled', `Status: ${now.status}`);
+      return null;
+    };
+    const step = () => {
+      if (!/(^|\.)tss\.ucsd\.edu$/.test(location.hostname)) return finish('signin', 'TSS wants you to sign in again.');
+      if (pressedAt) {
+        answers();
+        if (!finished && Date.now() - pressedAt > ANSWER_MS) finish('unknown', 'TSS did not answer in time. Check My Courses before trying again.');
+        return;
+      }
+      const p = readPage();
+      if (!p) {
+        if (Date.now() - started > LOAD_MS) finish('noload', 'The enrollment page did not load.');
+        return;
+      }
+      if (DONE_RE.test(p.status)) return finish('done', `Already ${p.status.toLowerCase()}.`);
+      if (!p.enabled) {
+        greySince = greySince || Date.now();
+        if (Date.now() - greySince > GREY_MS) finish('blocked', 'Enroll / Save is greyed out on TSS\'s page.');
+        return;
+      }
+      if (p.hasGrading && !p.grading) return finish('choose', 'Pick a grading option on the page first.');
+      answers(); // something TSS said while loading (a hold, a closed pass)
+      if (finished) return;
+      pressedAt = Date.now();
+      tell('pressed', '');
+      press(p.btn);
+    };
+    const timer = setInterval(step, 250);
+    tell('loading', '');
+    return () => finish('stopped', '');
+  }
+
+  TSSPlus.register({
+    name: 'pass',
+    setting: 'passEnroll',
+    start(ctx) {
+      this.ctx = ctx;
+      // Inside the hidden frame: do the one job and nothing else.
+      if (!ctx.isTop) {
+        if (window.name.startsWith(RUN_NAME)) this.runner();
+        return;
+      }
+      this.classes = [];
+      this.passes = [];
+      this.runs = new Map(); // key -> { state, text }
+      this.queue = [];
+      this.load();
+      this.onStore = (changes, area) => {
+        if (area === 'local' && (changes[CLASSES] || changes[PASSES])) this.load();
+      };
+      chrome.storage.onChanged.addListener(this.onStore);
+      this.run = () => this.apply();
+      this.unsub = ctx.onMutations(this.run);
+      this.timer = setInterval(this.run, 15000); // a pass can open while the page is up
+      window.addEventListener('hashchange', this.run);
+      this.onHash = () => (this.autoChecked = null); // "Open and enroll" counts once per visit to the page
+      window.addEventListener('hashchange', this.onHash);
+      ctx.onReady(this.run);
+    },
+    stop() {
+      if (!this.ctx.isTop) return this.stopRun && this.stopRun();
+      chrome.storage.onChanged.removeListener(this.onStore);
+      this.unsub && this.unsub();
+      clearInterval(this.timer);
+      window.removeEventListener('hashchange', this.run);
+      window.removeEventListener('hashchange', this.onHash);
+      if (this.current) this.current.frame.remove();
+      this.current = null;
+      document.querySelectorAll('.tssp-pass-card, .tssp-pass-save').forEach((el) => el.remove());
+    },
+    update() {
+      this.apply();
+    },
+
+    async load() {
+      this.classes = await this.ctx.store.get(CLASSES, []);
+      this.passes = await this.ctx.store.get(PASSES, []);
+      this.loaded = true;
+      this.sig = null;
+      this.apply();
+    },
+    saveClasses(next) {
+      this.classes = next;
+      this.sig = null;
+      this.ctx.store.set(CLASSES, next);
+      this.apply();
+    },
+
+    apply() {
+      if (!this.loaded || !document.body) return;
+      const hash = location.hash;
+      if (/^#YStudent-apptTimes/i.test(hash)) this.readPasses();
+      if (pageKey(hash)) this.enrollPage(hash);
+      else document.querySelectorAll('.tssp-pass-save').forEach((el) => el.remove());
+      if (isHome(hash) && !pageKey(hash)) this.homeCard();
+      else document.querySelectorAll('.tssp-pass-card').forEach((el) => el.remove());
+    },
+
+    // ---------- My Appointment Times: when each pass opens and closes ----------
+
+    readPasses() {
+      const input = (re) => [...document.querySelectorAll('input')].find((i) => re.test(i.id))?.value || '';
+      const term = this.ctx.parse.termKey(input(/academicYea/i), input(/academicSes/i));
+      if (!term) return;
+      const found = [];
+      for (const nameEl of [...document.querySelectorAll('[id*="--ay-__clone"]')].filter((el) => !el.querySelector('[id*="--ay-__clone"]'))) {
+        let box = nameEl.parentElement;
+        while (box && !box.querySelector('[id*="--bd-__clone"]')) box = box.parentElement;
+        if (!box || box.querySelectorAll('[id*="--ay-__clone"]:not(:has([id*="--ay-__clone"]))').length !== 1) continue;
+        const opens = this.ctx.parse.pacificTime(text(box.querySelector('[id*="--bd-__clone"]')));
+        const closes = this.ctx.parse.pacificTime(text(box.querySelector('[id*="--ed-__clone"]')));
+        if (!isNaN(opens) && !isNaN(closes)) found.push({ term, name: text(nameEl), opens, closes });
+      }
+      if (!found.length) return;
+      const next = [...this.passes.filter((p) => p.term !== term), ...found];
+      if (JSON.stringify(next) === JSON.stringify(this.passes)) return;
+      this.passes = next;
+      this.sig = null;
+      this.ctx.store.set(PASSES, next);
+    },
+
+    // ---------- The enrollment page: "Save for my pass" ----------
+
+    enrollPage(hash) {
+      const p = readPage();
+      const key = pageKey(hash);
+      const old = document.querySelector('.tssp-pass-save');
+      if (!p || !p.head) return old && old.remove();
+      this.autoEnroll(key);
+      const saved = this.classes.find((c) => c.key === key);
+      // Enrolled since it was saved: remember it, so the home card says so.
+      // Debug only, while collect mode is on: a class you are already in can be saved, to try the hidden
+      // page on the real site without enrolling in anything (TS+ sees "Enrolled" there and presses nothing).
+      const test = DONE_RE.test(p.status) && Boolean(this.ctx.features.collect?.state?.on);
+      if (DONE_RE.test(p.status) && !test) {
+        if (saved && saved.state !== 'enrolled') this.saveClasses(this.classes.map((c) => (c.key === key ? { ...c, state: 'enrolled' } : c)));
+        return old && old.remove();
+      }
+      const term = this.ctx.parse.termKey(p.termLabel);
+      const pass = this.ctx.parse.passFor(this.passes, term);
+      const sig = `${key}|${Boolean(saved)}|${test}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
+      if (old && old.dataset.sig === sig && p.head.contains(old)) return;
+      const { h } = this.ctx;
+      let note;
+      if (test) note = 'Test (collect mode is on): you are already in this class, so Enroll on the home page only opens this page out of sight and presses nothing.';
+      else if (!saved) note = 'One tap to enroll from your home page when your pass opens.';
+      else if (pass.open) note = 'Your pass is open: it is on your home page now.';
+      else if (pass.next) note = `It will be on your home page when your pass opens, ${when(pass.next.opens)}.`;
+      else note = 'It is on your home page. Open My Appointment Times once so TS+ knows when your pass opens.';
+      const el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
+        saved
+          ? h('div', { class: 'tssp-pass-saved' }, h('span', { class: 'tssp-pass-tick', 'aria-hidden': 'true' }), 'Saved for your pass')
+          : h('button', { type: 'button', class: 'tssp-pass-savebtn', onclick: () => this.save(key, hash) }, 'Save for my pass'),
+        saved ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(key) }, 'Remove') : null,
+        h('div', { class: 'tssp-pass-note' }, note));
+      if (old) old.replaceWith(el);
+      else p.head.append(el);
+    },
+
+    save(key, hash) {
+      const p = readPage();
+      if (!p) return;
+      const item = { key, hash: cleanHash(hash), code: p.code, title: p.title, grading: p.grading,
+        termLabel: p.termLabel, term: this.ctx.parse.termKey(p.termLabel), savedAt: Date.now() };
+      this.saveClasses([...this.classes.filter((c) => c.key !== key), item]);
+    },
+    remove(key) {
+      this.runs.delete(key);
+      this.saveClasses(this.classes.filter((c) => c.key !== key));
+    },
+
+    /** After "Open and enroll": press Enroll / Save on this page once, as soon as it is ready. */
+    async autoEnroll(key) {
+      if (this.autoBusy || this.autoChecked === key) return;
+      this.autoBusy = true;
+      this.autoChecked = key;
+      const auto = await this.ctx.store.get(AUTO, null);
+      if (!auto || auto.key !== key || Date.now() - auto.at > AUTO_MS) { this.autoBusy = false; return; }
+      await this.ctx.store.set(AUTO, null);
+      const item = this.classes.find((c) => c.key === key) || {};
+      runHere((state, msg) => {
+        if (state === 'loading' || state === 'pressed') return;
+        this.finish(item, state, msg);
+        this.autoBusy = false;
+      });
+    },
+
+    // ---------- The home page card ----------
+
+    shown() {
+      const now = Date.now();
+      return this.classes.filter((c) => {
+        if (this.runs.has(c.key)) return true;
+        const pass = this.ctx.parse.passFor(this.passes, c.term, now);
+        return pass.open || !pass.known;
+      });
+    },
+
+    homeCard() {
+      const layout = document.querySelector('.sapUshellEasyScanLayout');
+      const old = document.querySelector('.tssp-pass-card');
+      const list = layout ? this.shown() : [];
+      if (!list.length) return old && old.remove();
+      const flow = document.documentElement.classList.contains('tssp-ovpflow');
+      const inner = layout.querySelector('.sapUshellEasyScanLayoutInner');
+      const parent = flow && inner ? inner : layout.parentElement;
+      const before = flow && inner ? inner.firstElementChild : layout;
+      const pass = list.map((c) => this.ctx.parse.passFor(this.passes, c.term).open).find(Boolean);
+      const sig = JSON.stringify([list, [...this.runs], pass, flow]);
+      if (old && old.parentElement === parent && this.sig === sig) return;
+      this.sig = sig;
+      const { h } = this.ctx;
+      const card = h('section', { class: 'tssp-pass-card', 'aria-label': 'Enroll for your pass' },
+        h('div', { class: 'tssp-pass-head' },
+          h('div', { class: 'tssp-pass-title' }, pass ? 'Your pass is open' : 'Saved for your pass'),
+          h('div', { class: 'tssp-pass-sub' }, pass ? `${pass.name}, closes ${when(pass.closes)}`
+            : 'TS+ does not know your pass times. Open My Appointment Times once.')),
+        list.map((c) => this.row(c)));
+      if (old) old.remove();
+      if (before && before.parentElement === parent) parent.insertBefore(card, before);
+      else parent.prepend(card);
+    },
+
+    row(c) {
+      const { h } = this.ctx;
+      const run = this.runs.get(c.key);
+      const state = run ? run.state : c.state === 'enrolled' ? 'enrolled' : '';
+      const busy = ['queued', 'loading', 'pressed'].includes(state);
+      const ok = ['enrolled', 'waitlisted', 'done'].includes(state);
+      // TSS asked something, wants a grading option picked or a new sign-in, or its answer is unknown:
+      // trying again out of sight would not help, so the big button opens the page.
+      const openPress = state === 'ask';
+      const openOnly = ['choose', 'signin', 'unknown'].includes(state);
+      const retry = ['fail', 'blocked', 'noload', 'noframe', 'stopped'].includes(state);
+      const label = { queued: 'Waiting...', loading: 'Opening...', pressed: 'Enrolling...', waitlisted: 'Waitlisted' }[state] ||
+        (ok ? 'Enrolled' : openPress || openOnly ? 'Open' : retry ? 'Try again' : 'Enroll');
+      const said = run && run.text;
+      return h('div', { class: 'tssp-pass-row', 'data-state': state || 'ready' },
+        h('div', { class: 'tssp-pass-info' },
+          h('div', { class: 'tssp-pass-code' }, c.code || 'Class'),
+          c.title ? h('div', { class: 'tssp-pass-name' }, c.title) : null,
+          c.grading ? h('div', { class: 'tssp-pass-meta' }, c.grading) : null,
+          said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said) : null,
+          h('div', { class: 'tssp-pass-links' },
+            retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
+            busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key) }, ok ? 'Done' : 'Remove'))),
+        h('button', { type: 'button', class: 'tssp-pass-go', disabled: busy || ok, 'aria-busy': String(busy),
+          onclick: () => (openPress || openOnly ? this.open(c, openPress) : this.enroll(c)) },
+        busy ? h('span', { class: 'tssp-pass-spin', 'aria-hidden': 'true' }) : null, label));
+    },
+
+    /** Opens the class's enrollment page in this tab; with `andPress`, TS+ presses Enroll / Save there once it loads. */
+    async open(c, andPress) {
+      if (andPress) await this.ctx.store.set(AUTO, { key: c.key, at: Date.now() });
+      this.runs.delete(c.key);
+      location.hash = c.hash;
+    },
+
+    setRun(key, state, msg) {
+      this.runs.set(key, { state, text: msg || '' });
+      this.sig = null;
+      this.apply();
+    },
+
+    enroll(c) {
+      if (this.runs.has(c.key) && ['queued', 'loading', 'pressed'].includes(this.runs.get(c.key).state)) return;
+      this.queue.push(c);
+      this.setRun(c.key, 'queued');
+      this.next();
+    },
+
+    /** One class at a time: each in its own hidden frame, removed once TSS has answered. */
+    next() {
+      if (this.current || !this.queue.length) return;
+      const c = this.queue.shift();
+      const id = this.ctx.uid();
+      const frame = this.ctx.h('iframe', { name: RUN_NAME + id, title: 'TS+ enrolling', 'aria-hidden': 'true', tabindex: '-1', class: 'tssp-pass-frame',
+        src: `${location.origin}${location.pathname}${location.search}#${c.hash}` });
+      const done = (state, msg) => {
+        if (this.current !== run) return;
+        clearTimeout(hello);
+        clearTimeout(limit);
+        window.removeEventListener('message', onMsg);
+        setTimeout(() => frame.remove(), 1500);
+        this.current = null;
+        this.finish(c, state, msg);
+        this.next();
+      };
+      const onMsg = (e) => {
+        if (e.source !== frame.contentWindow || !e.data || e.data.tsspPass !== id) return;
+        clearTimeout(hello);
+        const { state, text: msg } = e.data;
+        if (state === 'loading' || state === 'pressed') this.setRun(c.key, state, '');
+        else done(state, msg);
+      };
+      const run = { c, frame };
+      this.current = run;
+      window.addEventListener('message', onMsg);
+      const hello = setTimeout(() => done('noframe', 'TS+ could not open the page in the background.'), HELLO_MS);
+      const limit = setTimeout(() => done('unknown', 'TSS did not answer in time. Check My Courses before trying again.'), LOAD_MS + ANSWER_MS + 10000);
+      this.setRun(c.key, 'loading', '');
+      document.body.append(frame);
+    },
+
+    finish(c, state, msg) {
+      const ok = ['enrolled', 'waitlisted', 'done'].includes(state);
+      if (ok && c.key) this.classes = this.classes.map((x) => (x.key === c.key ? { ...x, state: 'enrolled' } : x));
+      if (ok && c.key) this.ctx.store.set(CLASSES, this.classes);
+      if (c.key) this.setRun(c.key, state, msg);
+      const card = document.querySelector('.tssp-pass-card');
+      if (!card || !this.ctx.isVisible(card)) {
+        const name = c.code || 'Your class';
+        this.ctx.toast(ok ? `${name}: ${msg || 'enrolled'}` : `${name}: ${msg || 'not enrolled'}`, { id: `pass-${c.key}`, timeout: ok ? 6000 : 0 });
+      }
+    },
+
+    // ---------- Inside the hidden frame ----------
+
+    runner() {
+      const id = window.name.slice(RUN_NAME.length);
+      const tell = (state, msg) => {
+        try {
+          window.parent.postMessage({ tsspPass: id, state, text: msg || '' }, 'https://tss.ucsd.edu');
+        } catch (_) {
+          /* the home page is gone */
+        }
+      };
+      this.ctx.onReady(() => {
+        this.stopRun = runHere(tell);
+      });
+    }
+  });
+
+  // Exposed for tests.
+  globalThis.TSSPlusPass = { pageKey, cleanHash };
+})();

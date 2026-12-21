@@ -208,7 +208,8 @@
     };
     XHR.send = function (body) {
       const info = this.__tssp;
-      if (info && /\/sap\/(opu|bc)\//.test(info.url)) {
+      // Left out: HEAD (security token checks) and the launchpad's own bookkeeping.
+      if (info && info.method !== 'HEAD' && /\/sap\/(opu|bc)\//.test(info.url) && !/\/UI2\/INTEROP\/|ysd_fiori_utils/i.test(info.url)) {
         const parts = typeof body === 'string' ? [...body.matchAll(/^(POST|PUT|PATCH|MERGE|DELETE) (\S+)/gm)].map((m) => `${m[1]} ${m[2].split('?')[0]}`) : [];
         const changes = info.method !== 'GET' && (!/\$batch/.test(info.url) || parts.length);
         this.addEventListener('loadend', () => {

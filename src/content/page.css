@@ -989,3 +989,63 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
     display: none !important;
   }
 }
+
+/* Pass enroll (pass.js): the home page card with an Enroll button per saved class,
+   and "Save for my pass" on a class's enrollment page. Shaped like TSS's own
+   cards and buttons; the Enroll button is TSS's emphasized navy. */
+html { --tssp-pass-btn: #27367b; --tssp-pass-btn-text: #fff; }
+html.tssp-dark, html.sapUiTheme-sap_horizon_dark, html.sapUiTheme-sap_horizon_hcb { --tssp-pass-btn: #4db1ff; --tssp-pass-btn-text: #1d232a; }
+.tssp-pass-card {
+  box-sizing: border-box; margin: 8px; padding: 14px 16px 6px; border-radius: 16px;
+  background: var(--tssp-card); color: var(--tssp-text); font: 14px/1.35 var(--tssp-font);
+  box-shadow: 0 0 2px rgba(34, 53, 72, .15), 0 2px 8px rgba(34, 53, 72, .15);
+}
+html.tssp-dark .tssp-pass-card { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
+html.tssp-ovpflow .sapUshellEasyScanLayoutInner > .tssp-pass-card { order: -1; }
+.tssp-pass-title { font-size: 17px; font-weight: 700; }
+.tssp-pass-sub { color: var(--tssp-label); font-size: 13px; margin-top: 2px; }
+.tssp-pass-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--tssp-line); }
+.tssp-pass-row:last-child { border-bottom: 0; }
+.tssp-pass-info { flex: 1; min-width: 0; }
+.tssp-pass-code { font-weight: 700; font-size: 15px; }
+.tssp-pass-name { overflow-wrap: anywhere; }
+.tssp-pass-meta { color: var(--tssp-label); font-size: 13px; }
+.tssp-pass-said { margin-top: 4px; font-size: 13px; color: var(--tssp-neg); overflow-wrap: anywhere; }
+.tssp-pass-row:is([data-state="enrolled"], [data-state="waitlisted"], [data-state="done"]) .tssp-pass-said { color: var(--tssp-pos); }
+.tssp-pass-links { display: flex; gap: 16px; }
+.tssp-pass-links:empty { display: none; }
+.tssp-pass-link {
+  padding: 6px 0; border: 0; background: none; color: var(--tssp-link);
+  font: 600 13px var(--tssp-font); cursor: pointer;
+}
+.tssp-pass-go {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 112px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px;
+  background: var(--tssp-pass-btn); color: var(--tssp-pass-btn-text);
+  font: 700 17px var(--tssp-font); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.tssp-pass-go:disabled { cursor: default; opacity: .75; }
+.tssp-pass-row:is([data-state="enrolled"], [data-state="waitlisted"], [data-state="done"]) .tssp-pass-go {
+  background: transparent; color: var(--tssp-pos); box-shadow: inset 0 0 0 2px currentColor; opacity: 1;
+}
+.tssp-pass-spin {
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  animation: tssp-pass-spin .8s linear infinite;
+}
+@keyframes tssp-pass-spin { to { transform: rotate(360deg); } }
+.tssp-pass-frame {
+  position: fixed !important; left: -10000px !important; top: 0 !important; width: 400px !important; height: 800px !important;
+  border: 0 !important; opacity: 0 !important; pointer-events: none !important;
+}
+.tssp-pass-save {
+  clear: both; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 0 4px;
+  color: var(--tssp-text); font: 14px/1.35 var(--tssp-font);
+}
+.tssp-pass-savebtn {
+  min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--tssp-pass-btn);
+  background: transparent; color: var(--tssp-pass-btn); font: 700 15px var(--tssp-font); cursor: pointer;
+}
+html.tssp-dark .tssp-pass-savebtn { border-color: var(--tssp-link); color: var(--tssp-link); }
+.tssp-pass-saved { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--tssp-pos); }
+.tssp-pass-tick { width: 6px; height: 11px; margin: 0 3px 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.tssp-pass-note { flex-basis: 100%; color: var(--tssp-label); font-size: 13px; }
