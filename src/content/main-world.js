@@ -254,6 +254,12 @@
   let wanted = null;
   let waitTimer = null;
 
+  /** A UI5 control by id, or null. */
+  function byId(id) {
+    const Element = sap.ui.require && sap.ui.require('sap/ui/core/Element');
+    return (Element && Element.getElementById ? Element.getElementById(id) : null) || sap.ui.getCore().byId(id) || null;
+  }
+
   function ui5Ready() {
     return window.sap && sap.ui && typeof sap.ui.getCore === 'function' && sap.ui.getCore().isInitialized?.() !== false;
   }
@@ -384,8 +390,7 @@
     try {
       const id = String(e.detail || '');
       if (!id || !ui5Ready()) return;
-      const Element = sap.ui.require && sap.ui.require('sap/ui/core/Element');
-      const ctl = (Element && Element.getElementById ? Element.getElementById(id) : null) || sap.ui.getCore().byId(id);
+      const ctl = byId(id);
       if (!ctl || !ctl.isA || !ctl.isA('sap.m.Button')) return;
       if (ctl.getEnabled && !ctl.getEnabled()) return;
       if (ctl.getVisible && !ctl.getVisible()) return;
@@ -407,8 +412,6 @@
     try {
       const { list, item } = JSON.parse(String(e.detail || '{}'));
       if (!list || !item || !ui5Ready()) return;
-      const Element = sap.ui.require && sap.ui.require('sap/ui/core/Element');
-      const byId = (id) => (Element && Element.getElementById ? Element.getElementById(id) : null) || sap.ui.getCore().byId(id);
       const ctl = byId(list);
       const it = byId(item);
       if (!ctl || !it || !ctl.isA || !ctl.isA('sap.m.ListBase')) return;
@@ -418,6 +421,36 @@
     } catch (_) {
       /* not a UI5 list: nothing to do */
     }
+  });
+
+  /*
+   * What some TSS buttons are (pass.js: the star on the enrollment page, TSS's
+   * wishlist). detail: JSON array of button ids; answers tssplus:buttons with
+   * JSON { id: { icon, tooltip, toggle, pressed, type } }. The icon is all a
+   * page shows of an icon-only button; the star's is "favorite" or "unfavorite".
+   */
+  document.addEventListener('tssplus:read-buttons', (e) => {
+    const out = {};
+    try {
+      const ids = JSON.parse(String(e.detail || '[]'));
+      if (ui5Ready()) {
+        for (const id of ids) {
+          const c = byId(id);
+          if (!c || !c.isA || !c.isA('sap.m.Button')) continue;
+          const tip = c.getTooltip ? c.getTooltip() : '';
+          out[id] = {
+            icon: c.getIcon ? String(c.getIcon() || '') : '',
+            tooltip: typeof tip === 'string' ? tip : tip && tip.getText ? String(tip.getText()) : '',
+            toggle: c.isA('sap.m.ToggleButton'),
+            pressed: c.getPressed ? Boolean(c.getPressed()) : false,
+            type: c.getType ? String(c.getType()) : ''
+          };
+        }
+      }
+    } catch (_) {
+      /* answer with what there is */
+    }
+    document.dispatchEvent(new CustomEvent('tssplus:buttons', { detail: JSON.stringify(out) }));
   });
 
   // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.

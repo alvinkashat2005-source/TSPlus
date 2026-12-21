@@ -197,6 +197,38 @@ await waitState('ABC-126', '^(done|enrolled|fail|ask)$');
 const checked = await row('ABC-126').textContent();
 check('...and Enroll then only reads the hidden page: "Already enrolled.", nothing pressed', /Already enrolled\./.test(checked) && (await row('ABC-126').getAttribute('data-state')) === 'done', checked);
 
+// TSS's star is the wishlist: starring a class puts it on the home card, unstarring takes it off.
+await go(pkg(160));
+await page.waitForSelector('#star-btn', { timeout: 8000 }).catch(() => {});
+await page.waitForSelector('.tssp-pass-save', { timeout: 3000 }).catch(() => {});
+const hint = await page.locator('.tssp-pass-save').textContent().catch(() => '');
+check('a page with TSS\'s star: no TS+ button, a hint to tap the star', /Tap the star to wishlist/.test(hint) && (await page.locator('.tssp-pass-savebtn').count()) === 0, hint);
+const listed = async () => ((await stored('passClasses')) || []).map((c) => c.code);
+await page.locator('#star-btn').tap();
+await page.waitForFunction(() => /Wishlisted, so it is on your home page/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+check('starring the class puts it on the list', (await listed()).includes('ABC-160') && /Wishlisted, so it is on your home page now/.test(await page.locator('.tssp-pass-save').textContent()), JSON.stringify(await listed()));
+await page.locator('#star-btn').tap();
+await page.waitForFunction(() => /Tap the star/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+check('unstarring takes it off', !(await listed()).includes('ABC-160'), JSON.stringify(await listed()));
+await page.locator('#star-btn').tap();
+await page.waitForTimeout(1200);
+await page.evaluate(() => { const w = JSON.parse(localStorage.getItem('mockWish') || '[]'); w.push(170); localStorage.setItem('mockWish', JSON.stringify(w)); }); // starred before TS+ was there
+await go(pkg(170));
+await page.waitForFunction(() => /Wishlisted/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+check('a class starred earlier joins the list when its page is opened', (await listed()).includes('ABC-160') && (await listed()).includes('ABC-170'), JSON.stringify(await listed()));
+await go('#Shell-home');
+await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
+check('both starred classes are on the home card', /ABC-160/.test(await page.locator('.tssp-pass-card').textContent()) && /ABC-170/.test(await page.locator('.tssp-pass-card').textContent()));
+await row('ABC-170').locator('.tssp-pass-link', { hasText: 'Remove' }).tap();
+await page.waitForTimeout(400);
+await go(pkg(170));
+await page.waitForFunction(() => /taken off your home page/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+check('a class removed from the home card does not come back by itself while still starred', !(await listed()).includes('ABC-170') && /Put it back/.test(await page.locator('.tssp-pass-save').textContent()), JSON.stringify(await listed()));
+await page.locator('.tssp-pass-save .tssp-pass-link').tap();
+await page.waitForTimeout(500);
+check('..."Put it back" does', (await listed()).includes('ABC-170'), JSON.stringify(await listed()));
+if (shots) await page.screenshot({ path: path.join(shots, 'pass-star.png') });
+
 await ctx.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

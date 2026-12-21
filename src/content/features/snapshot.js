@@ -145,6 +145,24 @@
       if (apps.length) {
         lines.push(`TSS apps open in this tab: ${apps.map((el) => `${el.id} (${el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' ? 'shown' : 'hidden'})`).join(', ')}`, '');
       }
+      // Icon-only buttons at the foot of the page (the enrollment page's star is TSS's wishlist), as UI5 has them.
+      const footBtns = [...document.querySelectorAll('.sapUxAPObjectPageFooter button.sapMBtn, .sapFDynamicPageFooter button.sapMBtn')].filter((b) => b.id && !b.textContent.trim());
+      if (footBtns.length) {
+        let info = '{}';
+        const onBtns = (e) => { info = typeof e.detail === 'string' ? e.detail : '{}'; };
+        document.addEventListener('tssplus:buttons', onBtns);
+        try {
+          document.dispatchEvent(new CustomEvent('tssplus:read-buttons', { detail: JSON.stringify(footBtns.map((b) => b.id)) }));
+        } finally {
+          document.removeEventListener('tssplus:buttons', onBtns);
+        }
+        let parsed = {};
+        try { parsed = JSON.parse(info) || {}; } catch (_) { /* none */ }
+        lines.push('Icon buttons at the foot of the page:', ...footBtns.map((b) => {
+          const i = parsed[b.id];
+          return `  ${b.id}: ${i ? `icon=${i.icon || '-'} tooltip=${i.tooltip || '-'} type=${i.type || '-'}${i.toggle ? ` toggle pressed=${i.pressed}` : ''}` : 'not a UI5 button'}`;
+        }), '');
+      }
       const broken = document.documentElement.getAttribute('data-tssp-flp-broken');
       if (broken) lines.push(`TSS's launchpad failed to close an app at ${new Date(Number(broken)).toISOString().slice(11, 19)}`, '');
     }

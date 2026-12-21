@@ -1,9 +1,12 @@
 /*
- * Pass enroll: save classes before your enrollment pass, then enroll in each
- * with one tap on the home page once the pass opens.
+ * Pass enroll: wishlist classes before your enrollment pass, then enroll in
+ * each with one tap on the home page once the pass opens.
  *
- * - On a class's enrollment page, "Save for my pass" keeps the page's address,
- *   the course, its grading option and the term (in this browser only).
+ * - TSS's star beside Enroll / Save is its wishlist. Starring a class on its
+ *   enrollment page puts it on TS+'s list (the page's address, the course, its
+ *   grading option and the term, in this browser only); unstarring takes it
+ *   off; a class starred earlier joins when you open its page. Where TS+ cannot
+ *   read a star, its own "Save for my pass" button does the same.
  * - On My Appointment Times, TS+ notes when each pass opens and closes.
  * - On the home page, while a pass is open for a saved class's term (or when
  *   TS+ does not know the pass times yet), a card lists the saved classes, each
@@ -26,6 +29,7 @@
   const CLASSES = 'passClasses'; // [{ key, hash, code, title, grading, term, termLabel, savedAt, state? }]
   const PASSES = 'passTimes'; // [{ term, name, opens, closes }]
   const AUTO = 'passAuto'; // { key, at }: press Enroll / Save on this page once it loads (after "Open and enroll")
+  const DISMISSED = 'passDismissed'; // [key]: taken off the home card while still starred; not put back until starred again
   const RUN_NAME = 'tssp-pass-run:'; // the hidden frame's window name
   const FOOTER = '.sapUxAPObjectPageFooter, .sapFDynamicPageActualFooterControl, .sapFDynamicPageFooter, .sapMPageFooter, .sapMFooter-CTX, footer';
   const ENROLL_RE = /^(enrol|book(?!mark))/i;
@@ -103,6 +107,38 @@
     document.dispatchEvent(new CustomEvent('tssplus:select-item', { detail: JSON.stringify({ list: list.id, item: li.id }) }));
     li.removeEventListener('tssplus-selected', mark);
     return ok;
+  }
+
+  /** What TSS's icon-only buttons are (main-world.js): { id: { icon, tooltip, toggle, pressed } }. */
+  function readButtons(btns) {
+    let got = '{}';
+    const on = (e) => { got = typeof e.detail === 'string' ? e.detail : '{}'; };
+    document.addEventListener('tssplus:buttons', on);
+    try {
+      document.dispatchEvent(new CustomEvent('tssplus:read-buttons', { detail: JSON.stringify(btns.map((b) => b.id).filter(Boolean)) }));
+    } finally {
+      document.removeEventListener('tssplus:buttons', on);
+    }
+    try { return JSON.parse(got) || {}; } catch (_) { return {}; }
+  }
+
+  /**
+   * The star beside Enroll / Save: TSS's wishlist ("Wishlisted" is a filter in
+   * Schedule of Classes). An outline star ("unfavorite") is off, a filled one
+   * ("favorite") on. null when there is no star TS+ can read.
+   */
+  function starOf(p) {
+    const bar = p.btn.closest('.sapMTB, .sapMIBar, .sapMBar') || p.btn.closest(FOOTER);
+    const btns = bar ? [...bar.querySelectorAll('button.sapMBtn')].filter((b) => b !== p.btn && b.id && !text(b) && !b.classList.contains('sapMTBHiddenElement')) : [];
+    if (!btns.length) return null;
+    const info = readButtons(btns);
+    for (const b of btns) {
+      const i = info[b.id];
+      if (!i || !(/favou?rite|wish|star/i.test(i.icon) || /wish|favou?rite/i.test(i.tooltip))) continue;
+      const on = i.toggle ? i.pressed : /^sap-icon:\/\/favou?rite$/i.test(i.icon) || /remove|un-?wish|unfavou?rite/i.test(i.tooltip);
+      return { btn: b, on, info: i };
+    }
+    return null;
   }
 
   /**
@@ -257,7 +293,7 @@
       this.queue = [];
       this.load();
       this.onStore = (changes, area) => {
-        if (area === 'local' && (changes[CLASSES] || changes[PASSES])) this.load();
+        if (area === 'local' && (changes[CLASSES] || changes[PASSES] || changes[DISMISSED])) this.load();
       };
       chrome.storage.onChanged.addListener(this.onStore);
       this.run = () => this.apply();
@@ -286,6 +322,7 @@
     async load() {
       this.classes = await this.ctx.store.get(CLASSES, []);
       this.passes = await this.ctx.store.get(PASSES, []);
+      this.dismissed = await this.ctx.store.get(DISMISSED, []);
       this.loaded = true;
       this.sig = null;
       this.apply();
@@ -339,31 +376,58 @@
       if (!p || !p.head) return old && old.remove();
       this.autoEnroll(key);
       const saved = this.classes.find((c) => c.key === key);
-      // Enrolled since it was saved: remember it, so the home card says so.
       // Debug only, while collect mode is on: a class you are already in can be saved, to try the hidden
       // page on the real site without enrolling in anything (TS+ sees "Enrolled" there and presses nothing).
       const test = DONE_RE.test(p.status) && Boolean(this.ctx.features.collect?.state?.on);
       if (DONE_RE.test(p.status) && !test) {
+        // Enrolled since it was saved: remember it, so the home card says so.
         if (saved && saved.state !== 'enrolled') this.saveClasses(this.classes.map((c) => (c.key === key ? { ...c, state: 'enrolled' } : c)));
         return old && old.remove();
       }
+      // TSS's star is the list: starring a class puts it on the home card, unstarring takes it off.
+      const star = test ? null : starOf(p);
+      const prev = this.starSeen && this.starSeen.key === key ? this.starSeen.on : null;
+      if (star) {
+        this.starSeen = { key, on: star.on };
+        const dismissed = this.dismissed.includes(key);
+        if (star.on && prev === false) { // starred just now
+          if (dismissed) this.setDismissed(key, false);
+          if (!saved) return this.save(key, hash);
+        } else if (star.on && !saved && !dismissed) {
+          return this.save(key, hash); // starred before (here or elsewhere in TSS)
+        } else if (!star.on && prev === true && saved) {
+          return this.remove(key); // unstarred just now
+        }
+      }
       const term = this.ctx.parse.termKey(p.termLabel);
       const pass = this.ctx.parse.passFor(this.passes, term);
-      const sig = `${key}|${Boolean(saved)}|${test}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
+      const sig = `${key}|${Boolean(saved)}|${test}|${star ? star.on : 'none'}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
       if (old && old.dataset.sig === sig && p.head.contains(old)) return;
       const { h } = this.ctx;
-      let note;
-      if (test) note = 'Test (collect mode is on): you are already in this class, so Enroll on the home page only opens this page out of sight and presses nothing.';
-      else if (!saved) note = 'One tap to enroll from your home page when your pass opens.';
-      else if (pass.open) note = 'Your pass is open: it is on your home page now.';
-      else if (pass.next) note = `It will be on your home page when your pass opens, ${when(pass.next.opens)}.`;
-      else note = 'It is on your home page. Open My Appointment Times once so TS+ knows when your pass opens.';
-      const el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
-        saved
-          ? h('div', { class: 'tssp-pass-saved' }, h('span', { class: 'tssp-pass-tick', 'aria-hidden': 'true' }), 'Saved for your pass')
-          : h('button', { type: 'button', class: 'tssp-pass-savebtn', onclick: () => this.save(key, hash) }, 'Save for my pass'),
-        saved ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(key) }, 'Remove') : null,
-        h('div', { class: 'tssp-pass-note' }, note));
+      const where = pass.open ? 'on your home page now: your pass is open.'
+        : pass.next ? `on your home page when your pass opens, ${when(pass.next.opens)}.`
+          : 'on your home page. Open My Appointment Times once so TS+ knows when your pass opens.';
+      let el;
+      if (star) {
+        el = saved
+          ? h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, `Wishlisted, so it is ${where}`))
+          : star.on
+            ? h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, 'Wishlisted, but taken off your home page. ',
+              h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => { this.setDismissed(key, false); this.save(key, hash); } }, 'Put it back')))
+            : h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, 'Tap the star to wishlist this class: when your pass opens, it is on your home page with an Enroll button.'));
+      } else {
+        // No star TS+ can read: its own button does the same.
+        let note;
+        if (test) note = 'Test (collect mode is on): you are already in this class, so Enroll on the home page only opens this page out of sight and presses nothing.';
+        else if (!saved) note = 'One tap to enroll from your home page when your pass opens.';
+        else note = `It is ${where}`;
+        el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
+          saved
+            ? h('div', { class: 'tssp-pass-saved' }, h('span', { class: 'tssp-pass-tick', 'aria-hidden': 'true' }), 'Saved for your pass')
+            : h('button', { type: 'button', class: 'tssp-pass-savebtn', onclick: () => this.save(key, hash) }, 'Save for my pass'),
+          saved ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(key) }, 'Remove') : null,
+          h('div', { class: 'tssp-pass-note' }, note));
+      }
       if (old) old.replaceWith(el);
       else p.head.append(el);
     },
@@ -375,9 +439,17 @@
         termLabel: p.termLabel, term: this.ctx.parse.termKey(p.termLabel), savedAt: Date.now() };
       this.saveClasses([...this.classes.filter((c) => c.key !== key), item]);
     },
-    remove(key) {
+    /** Takes a class off the list; `dismiss` (from the home card) keeps a still-starred class from coming back by itself. */
+    remove(key, dismiss) {
       this.runs.delete(key);
+      if (dismiss) this.setDismissed(key, true);
       this.saveClasses(this.classes.filter((c) => c.key !== key));
+    },
+    setDismissed(key, on) {
+      const next = this.dismissed.filter((k) => k !== key);
+      if (on) next.push(key);
+      this.dismissed = next.slice(-100);
+      this.ctx.store.set(DISMISSED, this.dismissed);
     },
 
     /** After "Open and enroll": press Enroll / Save on this page once, as soon as it is ready. */
@@ -457,7 +529,7 @@
         said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said) : null,
         h('div', { class: 'tssp-pass-links' },
           retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
-          busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key) }, ok ? 'Done' : 'Remove')));
+          busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key, true) }, ok ? 'Done' : 'Remove')));
     },
 
     /** Opens the class's enrollment page in this tab; with `andPress`, TS+ presses Enroll / Save there once it loads. */

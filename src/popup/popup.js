@@ -37,7 +37,7 @@ const GROUPS = [
       { key: 'launcher', label: 'Floating TS+ button' },
       { key: 'courseCodeFix', label: 'Smart course search', help: 'Type "cse 12"; TS+ searches "CSE-012".' },
       { key: 'enrollTerms', label: 'Say "Enroll" instead of "Book"', help: 'Swaps SAP\'s booking wording for familiar words.' },
-      { key: 'passEnroll', label: 'Enroll from the home page', help: 'Save classes on their enrollment page ("Save for my pass"). When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
+      { key: 'passEnroll', label: 'Enroll from the home page', help: 'Star (wishlist) classes on their enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
       { key: 'backClosesTab', label: 'Back button in new tabs', help: '"Go To Enrollment" opens a new tab, where TSS\'s back button does nothing. TS+ closes that tab instead, taking you back to where you were.' }
     ]
   },
