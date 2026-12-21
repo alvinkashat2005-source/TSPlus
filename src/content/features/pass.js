@@ -65,14 +65,21 @@
     btn.click();
   }
 
+  /** The first sentence of a TSS note ("This section requires department approval to enroll."). */
+  const firstSentence = (t) => (String(t || '').match(/^.*?[.!](?=\s|$)/) || [String(t || '')])[0].slice(0, 160).trim();
+
   /** A grading option as TSS writes it, for comparing: "Letter Grade", "Pass/No Pass". */
   const gradeKey = (t) => String(t || '').replace(/arrow-?down$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
   /** The enrollment page as TS+ reads it: TSS's Enroll / Save button and the header fields. */
   function readPage() {
-    const btn = [...document.querySelectorAll('button.sapMBtn')].find((b) => b.closest(FOOTER) && ENROLL_RE.test(text(b)));
-    if (!btn) return null;
-    const page = btn.closest('.sapUxAPObjectPageLayout') || document;
+    const btn = [...document.querySelectorAll('button.sapMBtn')].find((b) => b.closest(FOOTER) && ENROLL_RE.test(text(b))) || null;
+    // A class that needs department approval has no Enroll / Save at all (seen on the real site: only the
+    // star, and a red note), so the page is also found by its header with a Course field.
+    const page = btn ? btn.closest('.sapUxAPObjectPageLayout') || document
+      : [...document.querySelectorAll('.sapUxAPObjectPageLayout')].find((op) => op.getClientRects().length &&
+        [...op.querySelectorAll('.sapUxAPObjectPageHeaderContent .sapMLabel')].some((l) => /^course:?$/i.test(text(l))));
+    if (!page) return null;
     const head = page.querySelector('.sapUxAPObjectPageHeaderContent') || page.querySelector('.sapUxAPObjectPageHeaderDetails');
     const fields = {};
     if (head) {
@@ -89,9 +96,16 @@
     const field = (re) => Object.entries(fields).find(([k]) => re.test(k))?.[1];
     const grading = field(/^grading/i);
     const titleEl = page.querySelector('.sapUxAPObjectPageHeaderTitleText, .sapUxAPObjectPageHeaderIdentifierTitle, .sapUxAPObjectPageHeaderContent h2');
+    // TSS's red notes on the page ("This section requires department approval to enroll..."), without their hidden "Message Strip Error" label.
+    const notes = [...page.querySelectorAll('.sapMMsgStripError, .sapMMsgStripWarning')].map((m) => {
+      const c = m.cloneNode(true);
+      c.querySelectorAll('.sapUiPseudoInvisibleText, button').forEach((x) => x.remove());
+      return text(c);
+    }).filter(Boolean);
     return {
-      btn, head,
-      enabled: !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
+      btn, head, page, foot: page.querySelector(FOOTER),
+      enabled: Boolean(btn) && !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
+      blockedBy: notes.join(' '),
       code: field(/^course$/i)?.value || '', title: text(titleEl), termLabel: field(/^academic year/i)?.value || '', status: field(/^status$/i)?.value || '',
       grading: grading ? grading.value : '', hasGrading: Boolean(grading),
       // TSS's arrow beside Grading Option, which opens "Select Grading Option".
@@ -128,7 +142,7 @@
    * ("favorite") on. null when there is no star TS+ can read.
    */
   function starOf(p) {
-    const bar = p.btn.closest('.sapMTB, .sapMIBar, .sapMBar') || p.btn.closest(FOOTER);
+    const bar = p.btn ? p.btn.closest('.sapMTB, .sapMIBar, .sapMBar') || p.btn.closest(FOOTER) : p.foot;
     const btns = bar ? [...bar.querySelectorAll('button.sapMBtn')].filter((b) => b !== p.btn && b.id && !text(b) && !b.classList.contains('sapMTBHiddenElement')) : [];
     if (!btns.length) return null;
     const info = readButtons(btns);
@@ -258,7 +272,12 @@
       if (DONE_RE.test(p.status)) return finish('done', `Already ${p.status.toLowerCase()}.`);
       if (!p.enabled) {
         greySince = greySince || Date.now();
-        if (Date.now() - greySince > GREY_MS) finish('blocked', 'Enroll / Save is greyed out on TSS\'s page.');
+        const waited = Date.now() - greySince;
+        // No Enroll / Save and a red note from TSS (a class needing department approval): TSS's note says why.
+        if (!p.btn && p.blockedBy && waited > 3000) return finish('blocked', p.blockedBy);
+        if (waited > GREY_MS) {
+          finish('blocked', p.blockedBy || (p.btn ? 'Enroll / Save is greyed out on TSS\'s page.' : 'TSS does not offer Enroll / Save for this class yet.'));
+        }
         return;
       }
       answers(); // something TSS said while loading (a hold, a closed pass)
@@ -384,6 +403,11 @@
         if (saved && saved.state !== 'enrolled') this.saveClasses(this.classes.map((c) => (c.key === key ? { ...c, state: 'enrolled' } : c)));
         return old && old.remove();
       }
+      // What keeps you from enrolling (department approval...), kept up to date on each visit for the home card.
+      const blocked = firstSentence(p.btn ? '' : p.blockedBy);
+      if (saved && (saved.blocked || '') !== blocked && p.code) {
+        return this.saveClasses(this.classes.map((c) => (c.key === key ? { ...c, blocked } : c)));
+      }
       // TSS's star is the list: starring a class puts it on the home card, unstarring takes it off.
       const star = test ? null : starOf(p);
       const prev = this.starSeen && this.starSeen.key === key ? this.starSeen.on : null;
@@ -401,12 +425,13 @@
       }
       const term = this.ctx.parse.termKey(p.termLabel);
       const pass = this.ctx.parse.passFor(this.passes, term);
-      const sig = `${key}|${Boolean(saved)}|${test}|${star ? star.on : 'none'}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
+      const sig = `${key}|${Boolean(saved)}|${test}|${star ? star.on : 'none'}|${blocked}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
       if (old && old.dataset.sig === sig && p.head.contains(old)) return;
       const { h } = this.ctx;
-      const where = pass.open ? 'on your home page now: your pass is open.'
+      const where = (pass.open ? 'on your home page now: your pass is open.'
         : pass.next ? `on your home page when your pass opens, ${when(pass.next.opens)}.`
-          : 'on your home page. Open My Appointment Times once so TS+ knows when your pass opens.';
+          : 'on your home page. Open My Appointment Times once so TS+ knows when your pass opens.') +
+        (blocked ? ' TSS does not offer Enroll / Save here yet (see its note); Enroll on the home page works once it does.' : '');
       let el;
       if (star) {
         el = saved
@@ -435,7 +460,7 @@
     save(key, hash) {
       const p = readPage();
       if (!p) return;
-      const item = { key, hash: cleanHash(hash), code: p.code, title: p.title, grading: p.grading,
+      const item = { key, hash: cleanHash(hash), code: p.code, title: p.title, grading: p.grading, blocked: firstSentence(p.btn ? '' : p.blockedBy),
         termLabel: p.termLabel, term: this.ctx.parse.termKey(p.termLabel), savedAt: Date.now() };
       this.saveClasses([...this.classes.filter((c) => c.key !== key), item]);
     },
@@ -526,7 +551,8 @@
         h('button', { type: 'button', class: 'tssp-pass-go', disabled: busy || ok, 'aria-busy': String(busy),
           onclick: () => (openPress || openOnly ? this.open(c, openPress) : this.enroll(c)) },
         busy ? h('span', { class: 'tssp-pass-spin', 'aria-hidden': 'true' }) : null, label),
-        said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said) : null,
+        said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said)
+          : c.blocked && !ok ? h('div', { class: 'tssp-pass-blocked' }, `Last checked: ${c.blocked}`) : null,
         h('div', { class: 'tssp-pass-links' },
           retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
           busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key, true) }, ok ? 'Done' : 'Remove')));

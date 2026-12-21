@@ -1018,7 +1018,8 @@ html.tssp-ovpflow .sapUshellEasyScanLayoutInner > .tssp-pass-card { order: -1; }
   font-size: 13px; color: var(--tssp-text); overflow: hidden; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.tssp-pass-said, .tssp-pass-links { grid-column: 1 / -1; }
+.tssp-pass-said, .tssp-pass-blocked, .tssp-pass-links { grid-column: 1 / -1; }
+.tssp-pass-blocked { font-size: 13px; color: var(--tssp-crit); overflow-wrap: anywhere; }
 .tssp-pass-said { font-size: 13px; color: var(--tssp-neg); overflow-wrap: anywhere; }
 .tssp-pass-row:is([data-state="enrolled"], [data-state="waitlisted"], [data-state="done"]) .tssp-pass-said { color: var(--tssp-pos); }
 .tssp-pass-links { display: flex; gap: 16px; margin-top: -2px; }

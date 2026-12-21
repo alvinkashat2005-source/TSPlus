@@ -229,6 +229,24 @@ await page.waitForTimeout(500);
 check('..."Put it back" does', (await listed()).includes('ABC-170'), JSON.stringify(await listed()));
 if (shots) await page.screenshot({ path: path.join(shots, 'pass-star.png') });
 
+// A class that needs department approval: no Enroll / Save on its page, only the star and TSS's red note.
+await go(pkg(180));
+await page.waitForSelector('#star-btn', { timeout: 8000 }).catch(() => {});
+await page.waitForSelector('.tssp-pass-save', { timeout: 3000 }).catch(() => {});
+check('approval needed: the page without Enroll / Save still offers the star', /Tap the star/.test(await page.locator('.tssp-pass-save').textContent().catch(() => '')));
+await page.locator('#star-btn').tap();
+await page.waitForFunction(() => /Wishlisted/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+const appr = ((await stored('passClasses')) || []).find((c) => c.code === 'ABC-180') || {};
+check('...starring it lists it, noting what TSS says', appr.blocked === 'This section requires department approval to enroll.' && /does not offer Enroll \/ Save here yet/.test(await page.locator('.tssp-pass-save').textContent()), JSON.stringify(appr));
+await go('#Shell-home');
+await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
+check('...the home card says so before you tap', /Last checked: This section requires department approval to enroll\./.test(await row('ABC-180').textContent()));
+const t0 = Date.now();
+await row('ABC-180').locator('.tssp-pass-go').tap();
+await waitState('ABC-180', '^(blocked|fail|noload|unknown)$', 20000);
+const blockedRow = await row('ABC-180').textContent();
+check('...and Enroll comes back quickly with TSS\'s note, nothing pressed', (await row('ABC-180').getAttribute('data-state')) === 'blocked' && /requires department approval/.test(blockedRow) && Date.now() - t0 < 9000, `${Date.now() - t0}ms ${blockedRow}`);
+
 await ctx.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);
