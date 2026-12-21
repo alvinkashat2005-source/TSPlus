@@ -15,6 +15,10 @@ const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'), 'utf8');
 const mockShell = fs.readFileSync(path.join(here, 'mock-shell.html'), 'utf8');
 const serve = (route) => {
   const url = route.request().url();
+  if (url.includes('/sap/opu/')) { // a made-up enroll reply, for collect mode's request log
+    const body = '--b\r\nContent-Type: application/http\r\n\r\nHTTP/1.1 201 Created\r\nsap-message: {"severity":"success","message":"Enrolled in ABC 125","details":[]}\r\n\r\n{}\r\n--b--';
+    return route.fulfill({ status: 200, contentType: 'multipart/mixed; boundary=b', body });
+  }
   return route.fulfill({ status: 200, contentType: 'text/html', body: url.includes('/pages') ? mockPages : url.includes('/shell') ? mockShell : mock });
 };
 const shots = process.argv[2];
@@ -182,6 +186,14 @@ check('collect mode saves My Timetable, class planner included', await waitColle
 await page.evaluate(() => {
   location.hash = '#ZUSModule-display&/Detail/EventPackage/SM/1';
   setTimeout(() => { throw new Error('test failure from the page'); }); // an error the snapshot should name
+  const x = new XMLHttpRequest(); // a change sent to the server, and its answer
+  x.open('POST', '/sap/opu/odata4/sap/zenroll/srvd/v0001/$batch?sap-client=100');
+  x.send('--b\r\nContent-Type: application/http\r\n\r\nPOST Packages(\'1\')/Enroll HTTP/1.1\r\n\r\n{}\r\n--b--');
+  const t = document.createElement('div'); // a toast that is gone well before the view is saved
+  t.className = 'sapMMessageToast';
+  t.textContent = 'Your changes were saved';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 300);
   document.body.insertAdjacentHTML('beforeend', '<div id="stuck-dots" class="sapMBusyIndicator" style="width:40px;height:16px"></div>');
 });
 check('collect mode saves a page whose loading dots never go away', await waitCollected(5, 15000));
@@ -198,6 +210,7 @@ const all = fs.readFileSync(await (await colDl).path(), 'utf8');
 check('combined file lists every view', /Views: 5 from 4 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
 check('the saved My Timetable view has the planner\'s contents and state', /Class planner on this page, showing: planner/.test(all) && /Planner settings: plannerSync=true/.test(all) && /#tssp-planner[^\n]*\n\s*#shadow-root[\s\S]*Add a course/.test(all), all.slice(all.indexOf('Class planner on this page'), all.indexOf('Class planner on this page') + 400));
 check('saved views list the page\'s errors and the changed settings', /Errors on this page \(\d+\), oldest first:/.test(all) && /\n  [\d:]+ script error: [^\n]*test failure from the page/.test(all) && /Settings changed from the defaults: /.test(all), (all.match(/.*test failure from the page.*/) || ['no error line'])[0]);
+check('saved views keep a toast that was gone before the save, and what was sent and answered', /What TSS showed and sent in this tab \(\d+, oldest first\):/.test(all) && /[\d:]+ toast: Your changes were saved/.test(all) && /request 200: POST \/sap\/opu\/odata4\/sap\/zenroll\/srvd\/v0001\/\$batch\n\s+sent: POST Packages\('1'\)\/Enroll\n\s+answers: 201 Created\n\s+says: success Enrolled in ABC 125/.test(all), (all.match(/What TSS showed[\s\S]{0,500}/) || ['none'])[0]);
 check('saved views list address changes in the tab', /Navigation in this tab \(\d+, latest last\):\n  [\d:]+ address changed: #[^\n]*->/.test(all), (all.match(/Navigation in this tab[^\n]*\n[^\n]*/) || ['none'])[0]);
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
 check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);

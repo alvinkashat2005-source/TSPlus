@@ -150,9 +150,103 @@
     }
   }, 500);
 
+  /*
+   * What TSS told you and what it sent, for collect mode (debug only; it stays
+   * in this tab): toasts and dialogs as they appear (a toast is gone in about
+   * three seconds, often before a view is saved), and the server's replies to
+   * requests that change something (enroll, drop, save), with any messages
+   * the server attached. Plain reads are left out.
+   */
+  const said = [];
+  const noteSaid = (kind, msg, where) => {
+    said.push({ at: Date.now(), kind, msg: String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 500), where: String(where || '').slice(0, 900) });
+    if (said.length > 60) said.shift();
+  };
+  const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  try {
+    new MutationObserver((records) => {
+      for (const r of records) {
+        for (const n of r.addedNodes) {
+          if (n.nodeType !== 1 || typeof n.className !== 'string') continue;
+          if (/\bsapMMessageToast\b/.test(n.className)) noteSaid('toast', textOf(n));
+          else if (/\bsapM(Dialog|MessageBox)\b/.test(n.className) || /dialog/.test(n.getAttribute('role') || '')) {
+            setTimeout(() => { if (n.isConnected) noteSaid('dialog', textOf(n) || '(empty)'); }, 400); // UI5 fills it after adding it
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  } catch (_) {
+    /* no observer, no log */
+  }
+
+  // The server's own messages in a reply: sap-message headers (also inside $batch parts) and error texts.
+  function serverMessages(xhr, text) {
+    const out = [];
+    const add = (s) => { s = String(s || '').trim(); if (s && !out.includes(s) && out.length < 8) out.push(s.slice(0, 300)); };
+    const fromHeader = (h) => {
+      try {
+        const m = JSON.parse(h);
+        add(`${m.severity || ''} ${m.message || ''}`);
+        for (const d of m.details || []) add(`${d.severity || ''} ${d.message || ''}`);
+      } catch (_) { add(h); }
+    };
+    try { const h = xhr.getResponseHeader('sap-message'); if (h) fromHeader(h); } catch (_) { /* not readable */ }
+    if (text) {
+      for (const m of text.matchAll(/^sap-message:\s*(.+)$/gim)) fromHeader(m[1]);
+      for (const m of text.matchAll(/"message"\s*:\s*(?:\{[^{}]*?"value"\s*:\s*)?"((?:[^"\\]|\\.){1,300})"/g)) add(m[1].replace(/\\(.)/g, '$1'));
+      for (const m of text.matchAll(/<message[^>]*>([^<]{1,300})<\/message>/g)) add(m[1]);
+    }
+    return out;
+  }
+  try {
+    const XHR = XMLHttpRequest.prototype;
+    const open = XHR.open;
+    const send = XHR.send;
+    XHR.open = function (method, url) {
+      this.__tssp = { method: String(method || 'GET').toUpperCase(), url: String(url || '') };
+      return open.apply(this, arguments);
+    };
+    XHR.send = function (body) {
+      const info = this.__tssp;
+      if (info && /\/sap\/(opu|bc)\//.test(info.url)) {
+        const parts = typeof body === 'string' ? [...body.matchAll(/^(POST|PUT|PATCH|MERGE|DELETE) (\S+)/gm)].map((m) => `${m[1]} ${m[2].split('?')[0]}`) : [];
+        const changes = info.method !== 'GET' && (!/\$batch/.test(info.url) || parts.length);
+        this.addEventListener('loadend', () => {
+          let text = '';
+          try { if (!this.responseType || this.responseType === 'text') text = String(this.responseText || '').slice(0, 200000); } catch (_) { /* binary */ }
+          if (!changes && this.status < 400 && !text.includes('sap-message')) text = ''; // a plain read: only its header is checked
+          const msgs = serverMessages(this, text);
+          if (!changes && this.status < 400 && !msgs.length) return;
+          const statuses = [...text.matchAll(/^HTTP\/1\.1 (\d{3}[^\r\n]*)/gm)].map((m) => m[1].trim());
+          const where = [
+            parts.length ? `sent: ${parts.slice(0, 6).join(', ')}` : '',
+            statuses.length ? `answers: ${statuses.slice(0, 8).join(', ')}` : '',
+            ...msgs.map((m) => `says: ${m}`)
+          ].filter(Boolean).join('\n');
+          noteSaid(`request ${this.status || 'failed'}`, `${info.method} ${info.url.split('?')[0].replace(/^https?:\/\/[^/]+/, '').slice(0, 200)}`, where);
+        });
+      }
+      return send.apply(this, arguments);
+    };
+  } catch (_) {
+    /* leave requests alone */
+  }
+
+  // TSS's current message list (the messages button in its apps), read when a view is saved.
+  function messageList() {
+    try {
+      const Messaging = sap.ui.require && sap.ui.require('sap/ui/core/Messaging');
+      const data = Messaging && Messaging.getMessageModel && Messaging.getMessageModel().getData();
+      return (data || []).slice(-20).map((m) => `${m.type || ''} ${m.message || ''}${m.description ? ` (${String(m.description).slice(0, 200)})` : ''}`.trim().slice(0, 400));
+    } catch (_) {
+      return [];
+    }
+  }
+
   document.addEventListener('tssplus:read-errors', () => {
     const errors = [...pageErrors, ...(ui5Ready() ? ui5Log() : []), ...failedRequests()].sort((a, b) => a.at - b.at);
-    document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify({ errors, nav }) }));
+    const messages = ui5Ready() ? messageList() : [];
+    document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify({ errors, nav, said, messages }) }));
   });
 
   let originalTheme = null;

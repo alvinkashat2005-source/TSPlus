@@ -109,11 +109,24 @@
       }
       let errors = null;
       let nav = [];
+      let said = [];
+      let messages = [];
       try {
         const parsed = got ? JSON.parse(got) : null;
         errors = Array.isArray(parsed) ? parsed : parsed && parsed.errors;
         nav = (parsed && parsed.nav) || [];
+        said = (parsed && parsed.said) || [];
+        messages = (parsed && parsed.messages) || [];
       } catch (_) { errors = null; }
+      if (said.length) {
+        lines.push(`What TSS showed and sent in this tab (${said.length}, oldest first):`);
+        for (const s of said) {
+          lines.push(`  ${new Date(s.at).toISOString().slice(11, 19)} ${s.kind}: ${s.msg}`);
+          if (s.where) lines.push(...String(s.where).split('\n').filter(Boolean).slice(0, 12).map((l) => `      ${l.trim()}`));
+        }
+        lines.push('');
+      }
+      if (messages.length) lines.push(`TSS's message list now (${messages.length}):`, ...messages.map((m) => `  ${m}`), '');
       if (errors && errors.length) {
         lines.push(`Errors on this page (${errors.length}), oldest first:`);
         for (const e of errors) {
