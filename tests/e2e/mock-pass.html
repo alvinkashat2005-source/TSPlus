@@ -22,18 +22,51 @@
   const field = (label, value, cls) => `<div class="sapMVBox"><span class="sapMLabel"><bdi>${label}</bdi></span><div class="${cls || 'sapMObjStatus'}"><span class="sapMObjStatusText">${value}</span></div></div>`;
   const card = (title) => `<div class="easyScanLayoutItemWrapper sapOvpDashboardLayoutItem" role="listitem"><div class="sapOvpBaseCard" style="padding:16px;height:120px"><span class="sapOvpCardTitle">${title}</span></div></div>`;
 
+  // Like the real page: Grading Option shows a value, but Enroll / Save is refused until one is picked
+  // in "Select Grading Option" (opened with the arrow beside it); the picker stays open until Close.
+  let picked = '';
+  function gradingDialog(onPick) {
+    const options = ['Letter Grade', 'Pass/No Pass'];
+    const d = document.createElement('div');
+    d.className = 'sapMDialog sapMDialogOpen';
+    d.setAttribute('role', 'dialog');
+    d.innerHTML = '<header><h1 class="sapMTitle sapMDialogTitle">Select Grading Option</h1></header><section class="sapMDialogSection"><div id="gradingScaleSelectList" class="sapMList"><ul class="sapMListUl">' +
+      options.map((o, i) => `<li id="grade-${i}" class="sapMLIB sapMSLI">${o}</li>`).join('') + '</ul></div></section>' +
+      '<footer class="sapMDialogFooter"><button class="sapMBtnBase sapMBtn" id="grade-close"><bdi>Close</bdi></button></footer>';
+    document.body.append(d);
+    d.querySelector('#grade-close').addEventListener('click', () => { d.remove(); delete controls.gradingScaleSelectList; });
+    controls.gradingScaleSelectList = { isA: (t) => t === 'sap.m.ListBase', setSelectedItem: (item, sel, fire) => { if (fire) { window.__selected = (window.__selected || 0) + 1; onPick(item.text); } } };
+    options.forEach((o, i) => { controls['grade-' + i] = { text: o, getDomRef: () => document.getElementById('grade-' + i) }; });
+  }
+
   function enrollPage(n, enrolled) {
-    const grading = n === 150 ? '' : 'Letter Grade';
+    const grading = n === 150 ? '' : picked || 'Letter Grade';
     app.innerHTML = '<div class="sapUxAPObjectPageLayout" id="op">' +
       '<div class="sapUxAPObjectPageHeaderContent"><h2 class="sapUxAPObjectPageHeaderIdentifierTitle"><span class="sapUxAPObjectPageHeaderTitleText">Example Studies ' + n + '</span></h2>' +
       '<div class="sapMFlexBox" id="fields">' + field('Course', 'ABC-' + n) + field('Credits', '4 CRH') +
-      (enrolled ? field('Status', 'Enrolled') : '') + field('Grading Option', grading, 'sapMText') +
+      (enrolled ? field('Status', 'Enrolled') : '') +
+      '<div class="sapMVBox"><span class="sapMLabel"><bdi>Grading Option</bdi></span><div class="sapMHBox"><div class="sapMObjStatus"><span class="sapMObjStatusText">' + grading + '</span></div>' +
+      (enrolled ? '' : '<button class="sapMBtnBase sapMBtn customEditBtn" id="grade-btn"><span class="sapUiIcon">arrow-down</span></button>') + '</div></div>' +
       field('Academic Year &amp; Session', '2026/2027 - Winter Quarter') + field('Open Seats', '12') + '</div></div>' +
       '<section class="sapUxAPObjectPageFooter"><div class="sapMTB"><button class="sapMBtnBase sapMBtn' + (enrolled ? ' sapMBtnDisabled' : '') + '" id="enroll-btn"><span class="sapMBtnInner"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button></div></section></div>';
     const btn = document.getElementById('enroll-btn');
+    const gradeBtn = document.getElementById('grade-btn');
+    if (gradeBtn) {
+      const open = () => gradingDialog((o) => { picked = o; document.querySelector('#fields .sapMHBox .sapMObjStatusText').textContent = o; });
+      gradeBtn.addEventListener('click', open);
+      controls['grade-btn'] = { isA: (t) => t === 'sap.m.Button', getEnabled: () => true, getVisible: () => true, firePress: open, getDomRef: () => document.getElementById('grade-btn') };
+    }
     const go = () => {
       if (btn.classList.contains('sapMBtnDisabled')) return;
       window.__pressed++;
+      if (!picked) {
+        const box = document.createElement('div');
+        box.className = 'sapMDialog sapMMessageBox sapMMessageBoxError';
+        box.setAttribute('role', 'alertdialog');
+        box.innerHTML = '<div class="sapMDialogScrollCont">Error You must select a valid grading option before enrolling in this course. If the required grading option cannot be selected, the request cannot be processed.</div><footer><button>OK</button></footer>';
+        document.body.append(box);
+        return;
+      }
       const busy = document.createElement('div');
       busy.className = 'sapMDialog sapMBusyDialog';
       busy.textContent = 'Processing your request. Please do not refresh or navigate away.';
@@ -65,6 +98,7 @@
     const hash = location.hash;
     const pkg = hash.match(/\/Detail\/EventPackage\/SM\/(\d+)/);
     if (pkg) {
+      picked = '';
       app.innerHTML = '<div class="sapUiLocalBusyIndicator">loading</div>';
       setTimeout(() => enrollPage(Number(pkg[1]), pkg[1] === '126'), 700); // TSS takes a moment; 126 is a class you are already in
     } else if (/^#YStudent-apptTimes/.test(hash)) {

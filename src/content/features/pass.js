@@ -36,6 +36,7 @@
   const ANSWER_MS = 45000; // TSS has this long to answer after the press
   const HELLO_MS = 25000; // no word at all from the hidden page by then: it did not load
   const AUTO_MS = 3 * 60000;
+  const BUSY_STATES = ['loading', 'grading', 'pressed']; // a run still going
   const isHome = (hash) => /^#?$/.test(hash) || /^#(Shell-home|YStudent-Overview)(?![\w-])/.test(hash);
 
   const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
@@ -44,7 +45,8 @@
     return m ? m[0].replace(/\/+$/, '') : '';
   };
   const cleanHash = (hash) => String(hash || '').replace(/^#/, '').replace(/[?&]sap-iapp-state=[^&?]*/g, '');
-  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  // Pacific time, as TSS gives it (a phone set to another time zone would show another day).
+  const when = (t) => `${new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} PT`;
 
   /** Presses TSS's own button through UI5 (main-world.js); a plain click when UI5 is not there. */
   function press(btn) {
@@ -59,6 +61,9 @@
     btn.click();
   }
 
+  /** A grading option as TSS writes it, for comparing: "Letter Grade", "Pass/No Pass". */
+  const gradeKey = (t) => String(t || '').replace(/arrow-?down$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
   /** The enrollment page as TS+ reads it: TSS's Enroll / Save button and the header fields. */
   function readPage() {
     const btn = [...document.querySelectorAll('button.sapMBtn')].find((b) => b.closest(FOOTER) && ENROLL_RE.test(text(b)));
@@ -72,28 +77,53 @@
         while (box && box !== head && !box.querySelector('.sapMObjStatus, .sapMText')) box = box.parentElement;
         if (!box || box === head) continue;
         const name = text(label).replace(/:$/, '');
-        if (!(name in fields)) fields[name] = text(box).slice(text(label).length).trim();
+        // The value is the status or text beside the label; the change button's icon has text of its own ("arrow-down").
+        const value = [...box.querySelectorAll('.sapMObjStatusText, .sapMText')].filter((el) => !label.contains(el)).map(text).filter(Boolean)[0] || '';
+        if (!(name in fields)) fields[name] = { value, box };
       }
     }
-    const field = (re) => Object.entries(fields).find(([k]) => re.test(k))?.[1] || '';
+    const field = (re) => Object.entries(fields).find(([k]) => re.test(k))?.[1];
+    const grading = field(/^grading/i);
     const titleEl = page.querySelector('.sapUxAPObjectPageHeaderTitleText, .sapUxAPObjectPageHeaderIdentifierTitle, .sapUxAPObjectPageHeaderContent h2');
     return {
       btn, head,
       enabled: !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
-      code: field(/^course$/i), title: text(titleEl), grading: field(/^grading/i), hasGrading: Object.keys(fields).some((k) => /^grading/i.test(k)),
-      termLabel: field(/^academic year/i), status: field(/^status$/i)
+      code: field(/^course$/i)?.value || '', title: text(titleEl), termLabel: field(/^academic year/i)?.value || '', status: field(/^status$/i)?.value || '',
+      grading: grading ? grading.value : '', hasGrading: Boolean(grading),
+      // TSS's arrow beside Grading Option, which opens "Select Grading Option".
+      gradingBtn: grading ? [...grading.box.querySelectorAll('button.sapMBtn')].find((b) => !b.classList.contains('sapMBtnDisabled')) : null
     };
   }
 
+  /** Picks an item in a UI5 list through UI5 (main-world.js), as a tap does; true when it went through. */
+  function selectItem(list, li) {
+    let ok = false;
+    const mark = () => (ok = true);
+    li.addEventListener('tssplus-selected', mark, { once: true });
+    document.dispatchEvent(new CustomEvent('tssplus:select-item', { detail: JSON.stringify({ list: list.id, item: li.id }) }));
+    li.removeEventListener('tssplus-selected', mark);
+    return ok;
+  }
+
   /**
-   * Waits for Enroll / Save on this page, presses it and reports what TSS says:
-   * tell(state, text) with state loading | pressed | enrolled | waitlisted | done |
-   * fail | ask | choose | blocked | unknown.
+   * Waits for Enroll / Save on this page, picks the grading option, presses
+   * Enroll / Save and reports what TSS says: tell(state, text) with state
+   * loading | grading | pressed | enrolled | waitlisted | done | fail | ask |
+   * choose | blocked | noload | signin | unknown.
+   *
+   * TSS shows a grading option on the page but refuses to enroll until one is
+   * picked in its "Select Grading Option" dialog ("You must select a valid
+   * grading option before enrolling in this course", seen on the real site), so
+   * TS+ opens that dialog with TSS's arrow and picks the saved option (or the one
+   * the page shows) the way a tap would.
    */
-  function runHere(tell) {
+  function runHere(tell, { grading = '' } = {}) {
     const started = Date.now();
     let greySince = 0;
-    let pressedAt = 0;
+    let phase = 'load'; // load -> grading -> picked -> pressed
+    let phaseAt = 0;
+    let closePressed = false;
+    let want = gradeKey(grading);
     const seen = new WeakSet();
     let finished = false;
     const finish = (state, msg) => {
@@ -102,7 +132,17 @@
       clearInterval(timer);
       tell(state, msg);
     };
+    const to = (next) => {
+      phase = next;
+      phaseAt = Date.now();
+    };
     const visible = (el) => el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const gradingDialog = () => {
+      const list = document.getElementById('gradingScaleSelectList') ||
+        [...document.querySelectorAll('.sapMDialog .sapMList')].find((l) => /grading/i.test(text(l.closest('.sapMDialog').querySelector('.sapMDialogTitle'))));
+      const dialog = list && list.closest('.sapMDialog');
+      return dialog && visible(dialog) ? { list, dialog } : null;
+    };
     const answers = () => {
       for (const t of document.querySelectorAll('.sapMMessageToast')) {
         if (seen.has(t) || !text(t)) continue;
@@ -114,26 +154,67 @@
       }
       for (const d of document.querySelectorAll('.sapMDialog, [role="alertdialog"]')) {
         if (seen.has(d) || !visible(d) || d.classList.contains('sapMBusyDialog') || d.closest('#tssplus-root')) continue;
+        if (d.querySelector('#gradingScaleSelectList')) continue; // the grading picker is TS+'s own step
         const msg = text(d.querySelector('.sapMDialogScrollCont, .sapMDialogSection, .sapMMsgBoxText') || d) || text(d);
         if (!msg || BUSY_TEXT.test(msg)) continue;
         seen.add(d);
         const cls = d.className + ' ' + [...d.querySelectorAll('.sapUiIcon')].map((i) => i.getAttribute('data-sap-ui-icon-content') || '').join('');
+        if (/grading option/i.test(msg) && /select|valid/i.test(msg)) return finish('choose', msg);
         if (/Error|Warning/.test(cls)) return finish('fail', msg);
         if (/Success/.test(cls) || /success|enrolled|booked/i.test(msg)) return finish(/wait ?list/i.test(msg) ? 'waitlisted' : 'enrolled', msg);
         return finish('ask', msg);
       }
       const now = readPage();
-      if (now && DONE_RE.test(now.status) && pressedAt) return finish(/wait/i.test(now.status) ? 'waitlisted' : 'enrolled', `Status: ${now.status}`);
+      if (now && DONE_RE.test(now.status) && phase === 'pressed') return finish(/wait/i.test(now.status) ? 'waitlisted' : 'enrolled', `Status: ${now.status}`);
       return null;
+    };
+    const pressEnroll = (p) => {
+      to('pressed');
+      tell('pressed', '');
+      press(p.btn);
     };
     const step = () => {
       if (!/(^|\.)tss\.ucsd\.edu$/.test(location.hostname)) return finish('signin', 'TSS wants you to sign in again.');
-      if (pressedAt) {
+      const since = Date.now() - phaseAt;
+      if (phase === 'pressed') {
         answers();
-        if (!finished && Date.now() - pressedAt > ANSWER_MS) finish('unknown', 'TSS did not answer in time. Check My Courses before trying again.');
+        if (!finished && since > ANSWER_MS) finish('unknown', 'TSS did not answer in time. Check My Courses before trying again.');
         return;
       }
       const p = readPage();
+      if (phase === 'grading') {
+        const g = gradingDialog();
+        const items = g ? [...g.list.querySelectorAll('li.sapMLIB')].filter((li) => li.id && !li.classList.contains('sapMListNoData') && text(li)) : [];
+        if (!items.length) {
+          if (since > 12000) finish('choose', g ? 'TSS showed no grading options. Open the page and pick one.' : 'TSS\'s grading options did not open. Open the page and pick one.');
+          return;
+        }
+        const pick = items.find((li) => gradeKey(text(li)) === want) || items.find((li) => want && gradeKey(text(li)).startsWith(want)) || (items.length === 1 ? items[0] : null);
+        if (!pick) return finish('choose', `Pick a grading option on the page (${items.map(text).join(', ')}).`);
+        if (!selectItem(g.list, pick)) return finish('choose', 'TS+ could not pick the grading option. Open the page and pick it.');
+        to('picked');
+        return;
+      }
+      if (phase === 'picked') {
+        const g = gradingDialog();
+        if (g) {
+          // TSS may close its picker by itself once you pick; if not, close it with its own button.
+          if (since > 800 && !closePressed) {
+            const btns = [...g.dialog.querySelectorAll('footer button.sapMBtn, .sapMDialogFooter button.sapMBtn')].filter((b) => !b.classList.contains('sapMBtnDisabled') && visible(b));
+            const btn = btns.find((b) => /^(ok|select|confirm|save|apply|done)$/i.test(text(b))) || btns.find((b) => /^(close|cancel)$/i.test(text(b)));
+            if (btn) press(btn);
+            closePressed = true;
+          }
+          if (since > 6000) finish('choose', 'TSS\'s grading picker did not close. Open the page and check it.');
+          return;
+        }
+        if (since < 400) return; // let TSS update the page
+        answers(); // TSS may say something about the pick
+        if (finished) return;
+        if (!p || !p.enabled) return;
+        return pressEnroll(p);
+      }
+      // phase 'load'
       if (!p) {
         if (Date.now() - started > LOAD_MS) finish('noload', 'The enrollment page did not load.');
         return;
@@ -144,12 +225,16 @@
         if (Date.now() - greySince > GREY_MS) finish('blocked', 'Enroll / Save is greyed out on TSS\'s page.');
         return;
       }
-      if (p.hasGrading && !p.grading) return finish('choose', 'Pick a grading option on the page first.');
       answers(); // something TSS said while loading (a hold, a closed pass)
       if (finished) return;
-      pressedAt = Date.now();
-      tell('pressed', '');
-      press(p.btn);
+      if (p.gradingBtn) {
+        want = want || gradeKey(p.grading);
+        to('grading');
+        tell('grading', '');
+        press(p.gradingBtn);
+        return;
+      }
+      pressEnroll(p);
     };
     const timer = setInterval(step, 250);
     tell('loading', '');
@@ -305,10 +390,10 @@
       await this.ctx.store.set(AUTO, null);
       const item = this.classes.find((c) => c.key === key) || {};
       runHere((state, msg) => {
-        if (state === 'loading' || state === 'pressed') return;
+        if (BUSY_STATES.includes(state)) return;
         this.finish(item, state, msg);
         this.autoBusy = false;
-      });
+      }, { grading: item.grading });
     },
 
     // ---------- The home page card ----------
@@ -351,28 +436,28 @@
       const { h } = this.ctx;
       const run = this.runs.get(c.key);
       const state = run ? run.state : c.state === 'enrolled' ? 'enrolled' : '';
-      const busy = ['queued', 'loading', 'pressed'].includes(state);
+      const busy = ['queued', ...BUSY_STATES].includes(state);
       const ok = ['enrolled', 'waitlisted', 'done'].includes(state);
       // TSS asked something, wants a grading option picked or a new sign-in, or its answer is unknown:
       // trying again out of sight would not help, so the big button opens the page.
       const openPress = state === 'ask';
       const openOnly = ['choose', 'signin', 'unknown'].includes(state);
       const retry = ['fail', 'blocked', 'noload', 'noframe', 'stopped'].includes(state);
-      const label = { queued: 'Waiting...', loading: 'Opening...', pressed: 'Enrolling...', waitlisted: 'Waitlisted' }[state] ||
+      const label = { queued: 'Waiting...', loading: 'Opening...', grading: 'Enrolling...', pressed: 'Enrolling...', waitlisted: 'Waitlisted' }[state] ||
         (ok ? 'Enrolled' : openPress || openOnly ? 'Open' : retry ? 'Try again' : 'Enroll');
       const said = run && run.text;
+      const grade = String(c.grading || '').replace(/arrow-?down$/i, '').trim();
       return h('div', { class: 'tssp-pass-row', 'data-state': state || 'ready' },
         h('div', { class: 'tssp-pass-info' },
-          h('div', { class: 'tssp-pass-code' }, c.code || 'Class'),
-          c.title ? h('div', { class: 'tssp-pass-name' }, c.title) : null,
-          c.grading ? h('div', { class: 'tssp-pass-meta' }, c.grading) : null,
-          said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said) : null,
-          h('div', { class: 'tssp-pass-links' },
-            retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
-            busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key) }, ok ? 'Done' : 'Remove'))),
+          h('div', { class: 'tssp-pass-code' }, c.code || 'Class', grade ? h('span', { class: 'tssp-pass-meta' }, ` \u00b7 ${grade}`) : null),
+          c.title ? h('div', { class: 'tssp-pass-name' }, c.title) : null),
         h('button', { type: 'button', class: 'tssp-pass-go', disabled: busy || ok, 'aria-busy': String(busy),
           onclick: () => (openPress || openOnly ? this.open(c, openPress) : this.enroll(c)) },
-        busy ? h('span', { class: 'tssp-pass-spin', 'aria-hidden': 'true' }) : null, label));
+        busy ? h('span', { class: 'tssp-pass-spin', 'aria-hidden': 'true' }) : null, label),
+        said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said) : null,
+        h('div', { class: 'tssp-pass-links' },
+          retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
+          busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key) }, ok ? 'Done' : 'Remove')));
     },
 
     /** Opens the class's enrollment page in this tab; with `andPress`, TS+ presses Enroll / Save there once it loads. */
@@ -389,7 +474,7 @@
     },
 
     enroll(c) {
-      if (this.runs.has(c.key) && ['queued', 'loading', 'pressed'].includes(this.runs.get(c.key).state)) return;
+      if (this.runs.has(c.key) && ['queued', ...BUSY_STATES].includes(this.runs.get(c.key).state)) return;
       this.queue.push(c);
       this.setRun(c.key, 'queued');
       this.next();
@@ -400,7 +485,8 @@
       if (this.current || !this.queue.length) return;
       const c = this.queue.shift();
       const id = this.ctx.uid();
-      const frame = this.ctx.h('iframe', { name: RUN_NAME + id, title: 'TS+ enrolling', 'aria-hidden': 'true', tabindex: '-1', class: 'tssp-pass-frame',
+      // The frame's name carries the job: which run it is, and the grading option to pick.
+      const frame = this.ctx.h('iframe', { name: `${RUN_NAME}${id}|${encodeURIComponent(c.grading || '')}`, title: 'TS+ enrolling', 'aria-hidden': 'true', tabindex: '-1', class: 'tssp-pass-frame',
         src: `${location.origin}${location.pathname}${location.search}#${c.hash}` });
       const done = (state, msg) => {
         if (this.current !== run) return;
@@ -416,7 +502,7 @@
         if (e.source !== frame.contentWindow || !e.data || e.data.tsspPass !== id) return;
         clearTimeout(hello);
         const { state, text: msg } = e.data;
-        if (state === 'loading' || state === 'pressed') this.setRun(c.key, state, '');
+        if (BUSY_STATES.includes(state)) this.setRun(c.key, state, '');
         else done(state, msg);
       };
       const run = { c, frame };
@@ -443,7 +529,7 @@
     // ---------- Inside the hidden frame ----------
 
     runner() {
-      const id = window.name.slice(RUN_NAME.length);
+      const [id, grading] = window.name.slice(RUN_NAME.length).split('|');
       const tell = (state, msg) => {
         try {
           window.parent.postMessage({ tsspPass: id, state, text: msg || '' }, 'https://tss.ucsd.edu');
@@ -452,7 +538,7 @@
         }
       };
       this.ctx.onReady(() => {
-        this.stopRun = runHere(tell);
+        this.stopRun = runHere(tell, { grading: decodeURIComponent(grading || '') });
       });
     }
   });

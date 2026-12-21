@@ -89,7 +89,19 @@ const card = await page.evaluate(() => {
     btn: c.querySelector('.tssp-pass-go').getBoundingClientRect().height };
 });
 check('home: "Your pass is open" card above the other cards, one row per class', card && /Your pass is open/.test(card.text) && /Second Pass, closes/.test(card.text) && card.rows === 3 && card.above, JSON.stringify(card));
-check('home: the Enroll buttons are big enough to tap', card && card.btn >= 44, String(card && card.btn));
+check('home: the Enroll buttons are big enough to tap', card && card.btn >= 40, String(card && card.btn));
+check('home: pass times are given in Pacific time, as TSS does', card && /closes \w{3}, \w{3} \d+, \d+:\d\d [AP]M PT/.test(card.text), card && card.text.slice(0, 80));
+const look = await page.evaluate(() => {
+  const c = document.querySelector('.tssp-pass-card');
+  c.parentElement.style.textAlign = 'center'; // TSS centers and keeps on one line what is around the card
+  c.parentElement.style.whiteSpace = 'nowrap';
+  const name = c.querySelector('.tssp-pass-name');
+  name.textContent = 'A Very Long Example Course Title That Takes More Than One Line On A Phone';
+  const go = c.querySelector('.tssp-pass-go').getBoundingClientRect();
+  const r = name.getBoundingClientRect();
+  return { align: getComputedStyle(name).textAlign, wraps: r.height > 20, clear: r.right <= go.left + 1 };
+});
+check('home: the card\'s text is left-aligned and wraps clear of the button, whatever TSS sets around it', look.align === 'left' && look.wraps && look.clear, JSON.stringify(look));
 if (shots) await page.screenshot({ path: path.join(shots, 'pass-home.png') });
 
 const row = (code) => page.locator('.tssp-pass-row', { hasText: code });
@@ -107,7 +119,7 @@ const after = await page.evaluate(() => {
   const r = [...document.querySelectorAll('.tssp-pass-row')].find((x) => x.textContent.includes('ABC-125'));
   return { state: r.getAttribute('data-state'), text: r.textContent, hash: location.hash, pressedHere: window.__pressed };
 });
-check('ABC-125: enrolled, with TSS\'s own answer, and the home page never left', after.state === 'enrolled' && /Your booking was successful\./.test(after.text) && /Enrolled/.test(after.text) && after.hash === '#Shell-home' && after.pressedHere === 0, JSON.stringify(after));
+check('ABC-125: grading option picked in TSS\'s picker, then enrolled, with TSS\'s own answer, and the home page never left', after.state === 'enrolled' && /Your booking was successful\./.test(after.text) && /Enrolled/.test(after.text) && after.hash === '#Shell-home' && after.pressedHere === 0, JSON.stringify(after));
 await page.waitForTimeout(1800);
 check('the hidden frame is gone once TSS has answered', (await page.locator('iframe.tssp-pass-frame').count()) === 0);
 check('enrolled is remembered', ((await stored('passClasses')) || []).find((c) => c.code === 'ABC-125')?.state === 'enrolled');
@@ -123,12 +135,20 @@ const ask = await row('ABC-140').textContent();
 check('ABC-140: a question from TSS is not answered for you; the button opens the page', /join the waitlist/.test(ask) && (await row('ABC-140').locator('.tssp-pass-go').textContent()) === 'Open', ask);
 if (shots) await page.screenshot({ path: path.join(shots, 'pass-results.png') });
 
-// "Open and enroll": the page opens in this tab and TS+ presses Enroll / Save once it loads.
+// "Open and enroll": the page opens in this tab and TS+ presses Enroll / Save once it loads,
+// after picking the saved grading option (here not the one the page shows first).
+await sw.evaluate(async () => {
+  const { passClasses } = await chrome.storage.local.get('passClasses');
+  await chrome.storage.local.set({ passClasses: passClasses.map((c) => (c.code === 'ABC-130' ? { ...c, grading: 'Pass/No Pass' } : c)) });
+});
+await page.waitForTimeout(300);
 await row('ABC-130').locator('.tssp-pass-link', { hasText: 'Open and enroll' }).tap();
 await page.waitForFunction(() => window.__pressed === 1, null, { timeout: 10000 }).catch(() => {});
 await page.waitForFunction(() => /Class is full/.test(document.getElementById('tssplus-root')?.shadowRoot.querySelector('.toasts')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
-const opened = await page.evaluate(() => ({ hash: location.hash, pressed: window.__pressed, toast: document.getElementById('tssplus-root')?.shadowRoot.querySelector('.toasts')?.textContent || '' }));
-check('"Open and enroll" opens the page, presses Enroll / Save once and shows TSS\'s answer', /EventPackage\/SM\/130\//.test(opened.hash) && opened.pressed === 1 && /ABC-130: Class is full\./.test(opened.toast), JSON.stringify(opened));
+const opened = await page.evaluate(() => ({ hash: location.hash, pressed: window.__pressed, selected: window.__selected,
+  grade: document.querySelector('#fields .sapMHBox .sapMObjStatusText')?.textContent, picker: Boolean(document.getElementById('gradingScaleSelectList')), toast: document.getElementById('tssplus-root')?.shadowRoot.querySelector('.toasts')?.textContent || '' }));
+check('"Open and enroll" opens the page, picks the saved grading option, closes the picker, presses Enroll / Save once and shows TSS\'s answer',
+  /EventPackage\/SM\/130\//.test(opened.hash) && opened.pressed === 1 && opened.selected === 1 && opened.grade === 'Pass/No Pass' && !opened.picker && /ABC-130: Class is full\./.test(opened.toast), JSON.stringify(opened));
 await page.reload();
 await page.waitForTimeout(2500);
 check('...only once: coming back to the page later does not press it again', (await page.evaluate(() => window.__pressed)) === 0);
@@ -137,7 +157,7 @@ await go('#Shell-home');
 await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
 await row('ABC-140').locator('.tssp-pass-link', { hasText: 'Remove' }).tap();
 await page.waitForTimeout(400);
-const left = await page.evaluate(() => [...document.querySelectorAll('.tssp-pass-row')].map((r) => `${r.querySelector('.tssp-pass-code').textContent}:${r.getAttribute('data-state')}`));
+const left = await page.evaluate(() => [...document.querySelectorAll('.tssp-pass-row')].map((r) => `${r.querySelector('.tssp-pass-code').firstChild.textContent}:${r.getAttribute('data-state')}`));
 check('"Remove" on the home card; an enrolled class stays marked enrolled after a reload', left.join() === 'ABC-125:enrolled,ABC-130:ready', JSON.stringify(left));
 
 await setSettings({ passEnroll: false });

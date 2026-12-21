@@ -397,6 +397,29 @@
     }
   });
 
+  /*
+   * Picks an item in a TSS list the way a tap does (pass.js: TSS's "Select
+   * Grading Option" dialog). detail: JSON { list, item }, both control ids (an
+   * item's id is its <li>'s). UI5 then tells TSS through the list's
+   * selectionChange event, as for a tap.
+   */
+  document.addEventListener('tssplus:select-item', (e) => {
+    try {
+      const { list, item } = JSON.parse(String(e.detail || '{}'));
+      if (!list || !item || !ui5Ready()) return;
+      const Element = sap.ui.require && sap.ui.require('sap/ui/core/Element');
+      const byId = (id) => (Element && Element.getElementById ? Element.getElementById(id) : null) || sap.ui.getCore().byId(id);
+      const ctl = byId(list);
+      const it = byId(item);
+      if (!ctl || !it || !ctl.isA || !ctl.isA('sap.m.ListBase')) return;
+      ctl.setSelectedItem(it, true, true);
+      const dom = it.getDomRef && it.getDomRef();
+      if (dom) dom.dispatchEvent(new Event('tssplus-selected')); // tells TS+ it went through
+    } catch (_) {
+      /* not a UI5 list: nothing to do */
+    }
+  });
+
   // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.
   document.addEventListener('tssplus:close-tab', () => {
     try {
