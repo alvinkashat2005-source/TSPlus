@@ -292,7 +292,9 @@
         }
         if (card.getAttribute('data-tssp-hide') === 'campus') this.ctx.unhideEl(card);
         this.profileBar(card, flow && s.compactProfile);
-        if (s.appGrid && !card.querySelector('[data-tssp-grid]')) gridify(card);
+        // Again when the grid has a row that is not a tile yet: a link copied from More Links after TSS redrew
+        // that card comes without the tile marks (seen on the real site: icon cut off, arrow, no name).
+        if (s.appGrid && (!card.querySelector('[data-tssp-grid]') || card.querySelector('[data-tssp-grid] > li:not([data-tssp-tile])'))) gridify(card);
         if (s.tidyEmpty) tidyEmpty(card, this.ctx);
       }
     },

@@ -690,6 +690,25 @@ await ctx.close();
   const picSharp = await pic('sharp');
   const picPlain = await pic('plain');
   check('phone: a moved link\'s picture follows TSS\'s, and falls back when the sharper file is missing', picSharp === 'https://tss.ucsd.edu/pics/aid.png' && picPlain === 'https://tss.ucsd.edu/pics/aid.png', JSON.stringify({ picSharp, picPlain }));
+  // Seen on the real site: TSS redraws More Links (fresh rows, without TS+'s tile marks) and the copies made
+  // from those rows were plain list rows in the grid (icon cut off, arrow showing, no name).
+  const redrawn = await p.evaluate(async () => {
+    document.querySelectorAll('[data-tssp-copy]').forEach((el) => el.remove());
+    const ul = document.querySelector('#card03 ul');
+    ul.replaceWith(ul.cloneNode(true));
+    for (const el of document.querySelectorAll('#card03 *')) {
+      for (const a of [...el.attributes]) if (/^data-tssp-(tile|flat|grid)/.test(a.name)) el.removeAttribute(a.name);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    const copies = [...document.querySelectorAll('#card01 [data-tssp-copy]')];
+    return {
+      copies: copies.length,
+      tiles: copies.filter((c) => c.hasAttribute('data-tssp-tile')).length,
+      named: copies.filter((c) => { const t = c.querySelector('[data-tssp-tile-text]'); return t && t.getBoundingClientRect().width > 20; }).length,
+      arrows: copies.filter((c) => [...c.querySelectorAll('.sapMLIBImgNav')].some((a) => getComputedStyle(a).display !== 'none')).length
+    };
+  });
+  check('phone: moved links stay grid tiles when TSS redraws More Links first', redrawn.copies === 6 && redrawn.tiles === 6 && redrawn.named === 6 && redrawn.arrows === 0, JSON.stringify(redrawn));
   // The enrollment page (an ObjectPage, shaped like a collected snapshot): a big "Enroll / Save" in TSS's
   // fixed 40px bottom strip, fields in two columns, tap-to-pick boxes, and the endless loading section put away.
   await p.evaluate(() => {
