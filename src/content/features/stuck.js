@@ -9,6 +9,9 @@
  * Student Overview app (#YStudent-Overview?sap-app-origin-hint=), and no app is loaded.
  * TSS can also fail to load an app outright and say so in an error box ("Failed to
  * load UI5 component for navigation intent #YStudent-Overview"); a reload fixes that too.
+ * And its launchpad can fail to close an app ("exception when trying to close sapui5
+ * application with id 'application-YStudent-Overview'"); the old app stays on the page,
+ * hidden, and My Home shows. So an app only counts as loading when it is on screen.
  *
  * To never loop, it reloads at most twice in two minutes; after that it only
  * offers a Reload button.
@@ -20,6 +23,8 @@
   const ERROR_BOX = '.sapMDialogError, .sapMMessageDialog';
   const FAILED_RE = /component of the application could not be loaded|failed to load ui5 component/i;
   const FAILED_SETTLE_MS = 200;
+  const BROKEN_SETTLE_MS = 1000; // My Home up after TSS's launchpad failed to close an app
+  const BROKEN_FRESH_MS = 60 * 1000;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUshellLoadingDialog';
   const KEY = 'tssp-stuck-reloads';
   const WINDOW_MS = 2 * 60 * 1000;
@@ -51,9 +56,15 @@
       if (/^#Launchpad-openFLPPage\b/.test(hash)) return /[?&]pageId=/.test(hash) ? SETTLE_MS : 0;
       const app = /^#([A-Za-z][\w]*-[A-Za-z][\w]*)/.exec(hash);
       if (!app || /^Shell-home$/i.test(app[1])) return 0; // My Home itself
-      // Still loading: the app has started to appear, or something on screen says it is busy.
-      if (document.querySelector(`[id^="application-${app[1]}"]`)) return 0;
-      if ([...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el))) return 0;
+      // TSS's launchpad failed to close an app (main-world.js notes it): it will not
+      // recover by itself, so do not wait for a loading app.
+      const broken = Number(document.documentElement.getAttribute('data-tssp-flp-broken') || 0);
+      if (broken && Date.now() - broken < BROKEN_FRESH_MS) return BROKEN_SETTLE_MS;
+      // Still loading: the app is on screen, or something on screen says it is busy.
+      // An app that is there but hidden is an old copy TSS kept (it did not open it again).
+      const shown = [...document.querySelectorAll(`[id^="application-${app[1]}"]`)].some((el) => this.ctx.isVisible(el));
+      if (shown) return 0;
+      if ([...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el) && !el.closest(MY_HOME))) return 0;
       return APP_SETTLE_MS;
     },
 

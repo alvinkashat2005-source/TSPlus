@@ -111,9 +111,47 @@
     }
   }
 
+  // Address changes and taps on TSS's back button, for collect mode (to see why "back" did nothing).
+  const nav = [];
+  const noteNav = (kind, msg) => {
+    nav.push({ at: Date.now(), kind, msg: String(msg || '').slice(0, 300), where: '' });
+    if (nav.length > 40) nav.shift();
+  };
+  window.addEventListener('hashchange', (e) => noteNav('address changed', `${new URL(e.oldURL).hash.slice(0, 140)}  ->  ${location.hash.slice(0, 140)}`));
+  document.addEventListener('click', (e) => {
+    const back = e.target && e.target.closest && e.target.closest('#backBtn, .sapUshellShellHeadItm[id*="back" i], .sapMNavBack, .sapMBarChild.sapMBtnBack');
+    if (back) noteNav('back button tapped', `${back.id || back.className} on ${location.hash.slice(0, 140)}`);
+  }, true);
+
+  /*
+   * TSS's launchpad can fail to close an app ("exception when trying to close
+   * sapui5 application ... This error must be fixed in order for FLP to operate
+   * properly"). After that it shows the My Home screen in place of the app the
+   * address names. The time goes on <html> so TS+'s stuck-page fix can reload.
+   */
+  const FLP_BROKEN_RE = /exception when trying to close sapui5 application/i;
+  let logTries = 0;
+  const logWait = setInterval(() => {
+    if (++logTries > 240) return clearInterval(logWait); // two minutes
+    try {
+      const Log = sap.ui.require && sap.ui.require('sap/base/Log');
+      if (!Log || !Log.addLogListener) return;
+      clearInterval(logWait);
+      Log.addLogListener({
+        onLogEntry(entry) {
+          if (entry && FLP_BROKEN_RE.test(String(entry.message || ''))) {
+            document.documentElement.setAttribute('data-tssp-flp-broken', String(Date.now()));
+          }
+        }
+      });
+    } catch (_) {
+      /* UI5 not there yet */
+    }
+  }, 500);
+
   document.addEventListener('tssplus:read-errors', () => {
-    const all = [...pageErrors, ...(ui5Ready() ? ui5Log() : []), ...failedRequests()].sort((a, b) => a.at - b.at);
-    document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify(all) }));
+    const errors = [...pageErrors, ...(ui5Ready() ? ui5Log() : []), ...failedRequests()].sort((a, b) => a.at - b.at);
+    document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify({ errors, nav }) }));
   });
 
   let originalTheme = null;

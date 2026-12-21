@@ -198,6 +198,7 @@ const all = fs.readFileSync(await (await colDl).path(), 'utf8');
 check('combined file lists every view', /Views: 5 from 4 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
 check('the saved My Timetable view has the planner\'s contents and state', /Class planner on this page, showing: planner/.test(all) && /Planner settings: plannerSync=true/.test(all) && /#tssp-planner[^\n]*\n\s*#shadow-root[\s\S]*Add a course/.test(all), all.slice(all.indexOf('Class planner on this page'), all.indexOf('Class planner on this page') + 400));
 check('saved views list the page\'s errors and the changed settings', /Errors on this page \(\d+\), oldest first:/.test(all) && /\n  [\d:]+ script error: [^\n]*test failure from the page/.test(all) && /Settings changed from the defaults: /.test(all), (all.match(/.*test failure from the page.*/) || ['no error line'])[0]);
+check('saved views list address changes in the tab', /Navigation in this tab \(\d+, latest last\):\n  [\d:]+ address changed: #[^\n]*->/.test(all), (all.match(/Navigation in this tab[^\n]*\n[^\n]*/) || ['none'])[0]);
 check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
 check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
 check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');
@@ -492,6 +493,27 @@ if (shots) {
   await slow.waitForTimeout(6500);
   check('wrong-page glitch: an app still loading under My Home is left alone', await slow.evaluate(() => !!window.__notReloaded));
   await slow.close();
+
+  // TSS failed to close the Student Overview: its old copy stays on the page, hidden, and My Home shows.
+  const stale = await ctx.newPage();
+  await stale.goto('https://tss.ucsd.edu/fiori#YStudent-Overview?sap-app-origin-hint=');
+  await stale.waitForFunction(() => document.getElementById('tssplus-root'));
+  await showHome(stale, '<div id="application-YStudent-Overview-component" style="display:none;height:300px">old copy</div>');
+  await stale.waitForFunction(() => !window.__notReloaded, null, { timeout: 10000 }).catch(() => {});
+  check('wrong-page glitch: an old hidden copy of the app does not count as loading', await stale.evaluate(() => !window.__notReloaded));
+  await stale.close();
+
+  // "exception when trying to close sapui5 application": no waiting for a loading app.
+  const broken = await ctx.newPage();
+  await broken.goto('https://tss.ucsd.edu/fiori#YStudent-Overview?sap-app-origin-hint=');
+  await broken.waitForFunction(() => document.getElementById('tssplus-root'));
+  await showHome(broken, '<div id="application-YStudent-Overview-component" style="height:10px"></div>');
+  const brokenAt = Date.now();
+  await broken.evaluate(() => document.documentElement.setAttribute('data-tssp-flp-broken', String(Date.now())));
+  await broken.waitForFunction(() => !window.__notReloaded, null, { timeout: 6000 }).catch(() => {});
+  const brokenMs = Date.now() - brokenAt;
+  check('wrong-page glitch: after TSS fails to close an app, TS+ reloads within about 2 seconds', await broken.evaluate(() => !window.__notReloaded) && brokenMs < 3000, String(brokenMs));
+  await broken.close();
 
   const home = await ctx.newPage();
   await home.goto('https://tss.ucsd.edu/fiori#Shell-home');

@@ -107,7 +107,12 @@
         document.removeEventListener('tssplus:errors', on);
       }
       let errors = null;
-      try { errors = got ? JSON.parse(got) : null; } catch (_) { errors = null; }
+      let nav = [];
+      try {
+        const parsed = got ? JSON.parse(got) : null;
+        errors = Array.isArray(parsed) ? parsed : parsed && parsed.errors;
+        nav = (parsed && parsed.nav) || [];
+      } catch (_) { errors = null; }
       if (errors && errors.length) {
         lines.push(`Errors on this page (${errors.length}), oldest first:`);
         for (const e of errors) {
@@ -118,6 +123,16 @@
       } else if (errors) {
         lines.push('Errors on this page: none', '');
       }
+      if (nav.length) {
+        lines.push(`Navigation in this tab (${nav.length}, latest last):`, ...nav.map((n) => `  ${new Date(n.at).toISOString().slice(11, 19)} ${n.kind}: ${n.msg}`), '');
+      }
+      // TSS keeps opened apps around, hidden; which are there and which one shows.
+      const apps = [...document.querySelectorAll('[id^="application-"]')].filter((el) => /^application-[A-Za-z]\w*-[A-Za-z]\w*$/.test(el.id.replace(/-component.*$/, '')) && !el.parentElement.closest('[id^="application-"]'));
+      if (apps.length) {
+        lines.push(`TSS apps open in this tab: ${apps.map((el) => `${el.id} (${el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' ? 'shown' : 'hidden'})`).join(', ')}`, '');
+      }
+      const broken = document.documentElement.getAttribute('data-tssp-flp-broken');
+      if (broken) lines.push(`TSS's launchpad failed to close an app at ${new Date(Number(broken)).toISOString().slice(11, 19)}`, '');
     }
 
     // What the class planner can read from UI5 calendars (My Timetable). Masked: only the field names.
