@@ -31,6 +31,11 @@
   const AUTO = 'passAuto'; // { key, at }: press Enroll / Save on this page once it loads (after "Open and enroll")
   const DISMISSED = 'passDismissed'; // [key]: taken off the home card while still starred; not put back until starred again
   const RUN_NAME = 'tssp-pass-run:'; // the hidden frame's window name
+  const TIMES_NAME = 'tssp-pass-times:'; // the hidden frame that reads My Appointment Times
+  const TIMES_AT = 'passTimesAt'; // { at, ok }: the last time TS+ read the pass times out of sight
+  const TIMES_FRESH_MS = 6 * 3600e3; // pass times are read again after this long
+  const TIMES_RETRY_MS = 30 * 60e3; // ...or this long after a try that did not work
+  const TIMES_WAIT_MS = 60000; // the hidden page has this long to show the passes
   const FOOTER = '.sapUxAPObjectPageFooter, .sapFDynamicPageActualFooterControl, .sapFDynamicPageFooter, .sapMPageFooter, .sapMFooter-CTX, footer';
   const ENROLL_RE = /^(enrol|book(?!mark))/i;
   const DONE_RE = /^(enrolled|wait ?listed|booked|registered)\b/i;
@@ -296,6 +301,23 @@
     return () => finish('stopped', '');
   }
 
+  /** My Appointment Times as TS+ reads it: the term in its filter and each pass's times; null elsewhere. */
+  function findPasses(parse) {
+    const input = (re) => [...document.querySelectorAll('input')].find((i) => re.test(i.id))?.value || '';
+    const term = parse.termKey(input(/academicYea/i), input(/academicSes/i));
+    if (!term) return null;
+    const found = [];
+    for (const nameEl of [...document.querySelectorAll('[id*="--ay-__clone"]')].filter((el) => !el.querySelector('[id*="--ay-__clone"]'))) {
+      let box = nameEl.parentElement;
+      while (box && !box.querySelector('[id*="--bd-__clone"]')) box = box.parentElement;
+      if (!box || box.querySelectorAll('[id*="--ay-__clone"]:not(:has([id*="--ay-__clone"]))').length !== 1) continue;
+      const opens = parse.pacificTime(text(box.querySelector('[id*="--bd-__clone"]')));
+      const closes = parse.pacificTime(text(box.querySelector('[id*="--ed-__clone"]')));
+      if (!isNaN(opens) && !isNaN(closes)) found.push({ term, name: text(nameEl), opens, closes });
+    }
+    return { term, found };
+  }
+
   TSSPlus.register({
     name: 'pass',
     setting: 'passEnroll',
@@ -304,6 +326,7 @@
       // Inside the hidden frame: do the one job and nothing else.
       if (!ctx.isTop) {
         if (window.name.startsWith(RUN_NAME)) this.runner();
+        else if (window.name.startsWith(TIMES_NAME)) this.timesRunner();
         return;
       }
       this.classes = [];
@@ -331,6 +354,8 @@
       window.removeEventListener('hashchange', this.run);
       window.removeEventListener('hashchange', this.onHash);
       if (this.current) this.current.frame.remove();
+      if (this.timesFrame) this.timesFrame.remove();
+      this.timesFrame = null;
       this.current = null;
       document.querySelectorAll('.tssp-pass-card, .tssp-pass-save').forEach((el) => el.remove());
     },
@@ -357,6 +382,7 @@
       if (!this.loaded || !document.body) return;
       const hash = location.hash;
       if (/^#YStudent-apptTimes/i.test(hash)) this.readPasses();
+      else this.refreshPasses();
       if (pageKey(hash)) this.enrollPage(hash);
       else document.querySelectorAll('.tssp-pass-save').forEach((el) => el.remove());
       if (isHome(hash) && !pageKey(hash)) this.homeCard();
@@ -366,24 +392,86 @@
     // ---------- My Appointment Times: when each pass opens and closes ----------
 
     readPasses() {
-      const input = (re) => [...document.querySelectorAll('input')].find((i) => re.test(i.id))?.value || '';
-      const term = this.ctx.parse.termKey(input(/academicYea/i), input(/academicSes/i));
-      if (!term) return;
-      const found = [];
-      for (const nameEl of [...document.querySelectorAll('[id*="--ay-__clone"]')].filter((el) => !el.querySelector('[id*="--ay-__clone"]'))) {
-        let box = nameEl.parentElement;
-        while (box && !box.querySelector('[id*="--bd-__clone"]')) box = box.parentElement;
-        if (!box || box.querySelectorAll('[id*="--ay-__clone"]:not(:has([id*="--ay-__clone"]))').length !== 1) continue;
-        const opens = this.ctx.parse.pacificTime(text(box.querySelector('[id*="--bd-__clone"]')));
-        const closes = this.ctx.parse.pacificTime(text(box.querySelector('[id*="--ed-__clone"]')));
-        if (!isNaN(opens) && !isNaN(closes)) found.push({ term, name: text(nameEl), opens, closes });
-      }
-      if (!found.length) return;
+      const r = findPasses(this.ctx.parse);
+      if (r && r.found.length) this.mergePasses(r.term, r.found);
+    },
+    mergePasses(term, found) {
+      this.ctx.store.set(TIMES_AT, { at: Date.now(), ok: true });
       const next = [...this.passes.filter((p) => p.term !== term), ...found];
       if (JSON.stringify(next) === JSON.stringify(this.passes)) return;
       this.passes = next;
       this.sig = null;
       this.ctx.store.set(PASSES, next);
+    },
+
+    /**
+     * Reads the pass times out of sight, so you never have to open My Appointment
+     * Times: TSS's page in a hidden frame, as for Enroll, while there are saved
+     * classes and the times are unknown for their term or six hours old. The page
+     * shows the current term (its filter's first choice).
+     */
+    async refreshPasses() {
+      if (this.timesFrame || this.timesChecking || this.current || !this.classes.length || /^#YStudent-apptTimes/i.test(location.hash)) return;
+      if (performance.now() < 4000) return; // let TSS finish loading first
+      this.timesChecking = true;
+      try {
+        const now = Date.now();
+        const last = await this.ctx.store.get(TIMES_AT, null);
+        const unknown = this.classes.some((c) => c.term && !this.passes.some((p) => p.term === c.term));
+        // Read again after six hours; sooner (half an hour) after a try that failed or left a saved class's term unknown.
+        const wait = !last ? 0 : last.ok && !unknown ? TIMES_FRESH_MS : TIMES_RETRY_MS;
+        if (last && now - last.at < wait) return;
+        await this.ctx.store.set(TIMES_AT, { at: now, ok: false }); // one try at a time, across tabs too
+      } finally {
+        this.timesChecking = false;
+      }
+      if (this.timesFrame) return;
+      const id = this.ctx.uid();
+      const frame = this.ctx.h('iframe', { name: TIMES_NAME + id, title: 'TS+ reading pass times', 'aria-hidden': 'true', tabindex: '-1', class: 'tssp-pass-frame',
+        src: `${location.origin}${location.pathname}${location.search}#YStudent-apptTimes` });
+      const done = () => {
+        clearTimeout(limit);
+        window.removeEventListener('message', onMsg);
+        setTimeout(() => frame.remove(), 500);
+        this.timesFrame = null;
+        this.sig = null;
+        this.apply();
+      };
+      const onMsg = (e) => {
+        if (e.source !== frame.contentWindow || !e.data || e.data.tsspTimes !== id) return;
+        if (e.data.term && Array.isArray(e.data.found) && e.data.found.length) this.mergePasses(e.data.term, e.data.found);
+        done();
+      };
+      const limit = setTimeout(done, TIMES_WAIT_MS);
+      window.addEventListener('message', onMsg);
+      this.timesFrame = frame;
+      this.sig = null;
+      document.body.append(frame);
+    },
+
+    /** Inside the hidden My Appointment Times frame: send the passes back once TSS shows them. */
+    timesRunner() {
+      const id = window.name.slice(TIMES_NAME.length);
+      const tell = (data) => {
+        try {
+          window.parent.postMessage({ tsspTimes: id, ...data }, 'https://tss.ucsd.edu');
+        } catch (_) {
+          /* the page that asked is gone */
+        }
+      };
+      const started = Date.now();
+      const timer = setInterval(() => {
+        const r = /(^|\.)tss\.ucsd\.edu$/.test(location.hostname) ? findPasses(this.ctx.parse) : null;
+        if (r && r.found.length) {
+          clearInterval(timer);
+          // A moment more, in case TSS is still adding passes.
+          setTimeout(() => tell(findPasses(this.ctx.parse) || r), 800);
+        } else if (Date.now() - started > TIMES_WAIT_MS - 5000 || !/(^|\.)tss\.ucsd\.edu$/.test(location.hostname)) {
+          clearInterval(timer);
+          tell({ found: [] });
+        }
+      }, 500);
+      this.stopRun = () => clearInterval(timer);
     },
 
     // ---------- The enrollment page: "Save for my pass" ----------
@@ -430,7 +518,7 @@
       const { h } = this.ctx;
       const where = (pass.open ? 'on your home page now: your pass is open.'
         : pass.next ? `on your home page when your pass opens, ${when(pass.next.opens)}.`
-          : 'on your home page. Open My Appointment Times once so TS+ knows when your pass opens.') +
+          : 'on your home page.') +
         (blocked ? ' TSS does not offer Enroll / Save here yet (see its note); Enroll on the home page works once it does.' : '');
       let el;
       if (star) {
@@ -514,7 +602,7 @@
       const parent = flow && inner ? inner : layout.parentElement;
       const before = flow && inner ? inner.firstElementChild : layout;
       const pass = list.map((c) => this.ctx.parse.passFor(this.passes, c.term).open).find(Boolean);
-      const sig = JSON.stringify([list, [...this.runs], pass, flow]);
+      const sig = JSON.stringify([list, [...this.runs], pass, flow, Boolean(this.timesFrame)]);
       if (old && old.parentElement === parent && this.sig === sig) return;
       this.sig = sig;
       const { h } = this.ctx;
@@ -522,7 +610,8 @@
         h('div', { class: 'tssp-pass-head' },
           h('div', { class: 'tssp-pass-title' }, pass ? 'Your pass is open' : 'Saved for your pass'),
           h('div', { class: 'tssp-pass-sub' }, pass ? `${pass.name}, closes ${when(pass.closes)}`
-            : 'TS+ does not know your pass times. Open My Appointment Times once.')),
+            : this.timesFrame ? 'Checking your pass times...'
+              : ['TS+ could not read your pass times. ', h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => { location.hash = '#YStudent-apptTimes'; } }, 'Open My Appointment Times')])),
         list.map((c) => this.row(c)));
       if (old) old.remove();
       if (before && before.parentElement === parent) parent.insertBefore(card, before);

@@ -54,7 +54,7 @@ check('enrollment page: "Save for my pass", with a note that pass times are not 
 await page.locator('.tssp-pass-savebtn').tap();
 await page.waitForSelector('.tssp-pass-saved', { timeout: 3000 }).catch(() => {});
 const savedNote = await page.locator('.tssp-pass-save').textContent().catch(() => '');
-check('saving says so, and asks to open My Appointment Times once', /Saved for your pass/.test(savedNote) && /Open My Appointment Times once/.test(savedNote), savedNote);
+check('saving says so', /Saved for your pass/.test(savedNote) && /on your home page/.test(savedNote) && !/Appointment Times/.test(savedNote), savedNote);
 const first = ((await stored('passClasses')) || [])[0] || {};
 check('the saved class has its course, grading option, term and address (without TSS\'s app state)',
   first.code === 'ABC-125' && first.title === 'Example Studies 125' && first.grading === 'Letter Grade' && first.term === '2026/2027 winter' &&
@@ -71,7 +71,16 @@ await page.locator('.tssp-pass-save .tssp-pass-link').tap(); // Remove (ABC-150)
 await page.waitForSelector('.tssp-pass-savebtn', { timeout: 3000 }).catch(() => {});
 check('"Remove" on the page takes the class off the list', ((await stored('passClasses')) || []).length === 3);
 
-// Pass times from My Appointment Times.
+// Pass times, read out of sight from My Appointment Times (never opened in this tab).
+await page.waitForFunction(() => true);
+let bgPasses = [];
+for (let i = 0; i < 40 && bgPasses.length < 2; i++) { await page.waitForTimeout(500); bgPasses = (await stored('passTimes')) || []; }
+check('pass times are read out of sight, without opening My Appointment Times', bgPasses.length === 2 && bgPasses[1].name === 'Second Pass' && (await stored('passTimesAt'))?.ok === true &&
+  !(await page.evaluate(() => location.hash)).includes('apptTimes'), JSON.stringify(bgPasses));
+await page.waitForTimeout(800);
+check('...and the hidden page is gone after', (await page.locator('iframe.tssp-pass-frame').count()) === 0);
+// Opening My Appointment Times still updates them.
+await sw.evaluate(() => chrome.storage.local.remove('passTimes'));
 await go('#YStudent-apptTimes');
 await page.waitForFunction(() => true);
 await page.waitForTimeout(800);
