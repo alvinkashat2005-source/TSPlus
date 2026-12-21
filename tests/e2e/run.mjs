@@ -524,6 +524,46 @@ if (shots) {
   await home.close();
 }
 
+// "Go To Enrollment" opens a new tab; TSS's back button there has nowhere to go, so TS+ closes the tab.
+{
+  const addBack = (p) => p.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<a id="backBtn" class="sapUshellShellHeadItm" role="button" style="display:block;width:44px;height:44px">&lt;</a>'));
+  const soc = await ctx.newPage();
+  await soc.goto('https://tss.ucsd.edu/fiori#YSchedule-view');
+  await soc.waitForFunction(() => document.getElementById('tssplus-root'));
+  const [enrollTab] = await Promise.all([
+    soc.waitForEvent('popup'),
+    soc.evaluate(() => window.open('https://tss.ucsd.edu/fiori#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/1', '_blank'))
+  ]);
+  await enrollTab.waitForFunction(() => document.getElementById('tssplus-root'));
+  await addBack(enrollTab);
+  const closed = enrollTab.waitForEvent('close', { timeout: 4000 }).then(() => true).catch(() => false);
+  await enrollTab.click('#backBtn');
+  check('back button in a tab TSS opened, with nowhere to go: TS+ closes the tab', await closed);
+  check('and the tab it came from stays as it was', !soc.isClosed() && (await soc.evaluate(() => location.hash)) === '#YSchedule-view');
+
+  // A tab where back works, or one you opened yourself, is left alone.
+  const own = await ctx.newPage();
+  await own.goto('https://tss.ucsd.edu/fiori#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/1');
+  await own.waitForFunction(() => document.getElementById('tssplus-root'));
+  await addBack(own);
+  await own.click('#backBtn');
+  await own.waitForTimeout(1200);
+  check('a tab you opened yourself is never closed by the back button', !own.isClosed());
+  await own.close();
+  const [withHistory] = await Promise.all([
+    soc.waitForEvent('popup'),
+    soc.evaluate(() => window.open('https://tss.ucsd.edu/fiori#YSchedule-view', '_blank'))
+  ]);
+  await withHistory.waitForFunction(() => document.getElementById('tssplus-root'));
+  await withHistory.evaluate(() => { location.hash = '#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/1'; });
+  await addBack(withHistory);
+  await withHistory.click('#backBtn');
+  await withHistory.waitForTimeout(1200);
+  check('a tab with somewhere to go back to is left to TSS', !withHistory.isClosed());
+  await withHistory.close();
+  await soc.close();
+}
+
 // Popup renders
 const extId = sw.url().split('/')[2];
 const popup = await ctx.newPage();

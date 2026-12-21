@@ -68,6 +68,7 @@ const session = await wd('POST', '/session', {
           'network.proxy.type': 0,
           'network.trr.mode': 5,
           'network.dns.localDomains': 'tss.ucsd.edu,sis.ucsd.edu',
+          'dom.disable_open_during_load': false, // lets the test page open a tab, like "Go To Enrollment" does
           'extensions.webextensions.uuids': JSON.stringify({ [addonId]: ADDON_UUID })
         }
       }
@@ -317,6 +318,23 @@ try {
   await shadowClick('Clear saved pages');
   await sleep(200);
   await shadow(`s.querySelector('.panel-scrim').click()`);
+
+  // "Go To Enrollment" opens a new tab; there TSS's back button does nothing, so TS+ closes the tab.
+  await go('https://tss.ucsd.edu/fiori#YSchedule-view');
+  await sleep(800);
+  const firstTab = await wd('GET', `${S}/window`);
+  await exec(`window.open('https://tss.ucsd.edu/fiori#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/1', '_blank')`);
+  let handles = [];
+  for (let i = 0; i < 20 && handles.length < 2; i++) { await sleep(200); handles = await wd('GET', `${S}/window/handles`); }
+  const enrollTab = handles.find((hd) => hd !== firstTab);
+  await wd('POST', `${S}/window`, { handle: enrollTab });
+  for (let i = 0; i < 30 && !(await exec(`return !!document.getElementById('tssplus-root')`)); i++) await sleep(200);
+  await exec(`document.body.insertAdjacentHTML('afterbegin', '<a id="backBtn" role="button" style="display:block;width:44px;height:44px">&lt;</a>')`);
+  const backEl = Object.values(await wd('POST', `${S}/element`, { using: 'css selector', value: '#backBtn' }))[0];
+  await wd('POST', `${S}/element/${backEl}/click`, {});
+  for (let i = 0; i < 20 && handles.includes(enrollTab); i++) { await sleep(200); handles = await wd('GET', `${S}/window/handles`); }
+  check('back in a tab TSS opened, with nowhere to go: the tab closes', !handles.includes(enrollTab) && handles.includes(firstTab), JSON.stringify(handles.length));
+  await wd('POST', `${S}/window`, { handle: firstTab });
 
   // Theme through the UI5 bridge in the page's own world.
   await setSettings({ theme: 'sap_horizon_dark' });

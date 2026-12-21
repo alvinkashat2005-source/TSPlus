@@ -3,7 +3,8 @@
  * so it can talk to SAP UI5. It only answers TS+ events: the theme, the logo,
  * and, when asked, the entries of TSS calendars (My Timetable) for the weekly
  * planner. It can also press one of TSS's own buttons when TS+ asks (the
- * enrollment page's tap-to-pick boxes), and it fixes a Firefox-only crash in
+ * enrollment page's tap-to-pick boxes) or close a tab TSS opened (the back
+ * button fix), and it fixes a Firefox-only crash in
  * TSS's enrollment page (time zone names, below). Nothing is sent anywhere; the answers
  * stay in this tab.
  */
@@ -298,6 +299,15 @@
       if (dom) dom.dispatchEvent(new Event('tssplus-pressed')); // tells TS+ it went through
     } catch (_) {
       /* not a UI5 button: nothing to do */
+    }
+  });
+
+  // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.
+  document.addEventListener('tssplus:close-tab', () => {
+    try {
+      window.close();
+    } catch (_) {
+      /* the browser keeps it open; TS+ explains instead */
     }
   });
 
