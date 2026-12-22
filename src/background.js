@@ -74,7 +74,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   chrome.notifications.create(`open|${id}|${Date.now()}`, {
     type: 'basic',
     iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-    title: mins <= 1 ? `${r.label || 'Booking window'} opens in 1 minute` : `${r.label || 'Booking window'} opens in ${mins} minutes`,
+    title: mins <= 1 ? `${r.label || 'Enrollment window'} opens in 1 minute` : `${r.label || 'Enrollment window'} opens in ${mins} minutes`,
     message: 'Click to open TSS and sign in now so you are ready.',
     priority: 2,
     requireInteraction: mins <= 1

@@ -12,9 +12,9 @@ TSSPlus.register({
     this.media.addEventListener('change', this.onMedia);
     this.apply(ctx.settings);
     ctx.onReady(() => this.apply(ctx.settings));
-    // UI5 re-renders containers with sapUiSizeCozy, so keep compact mode applied.
+    // Compact density is TS+'s standard. UI5 re-renders containers with sapUiSizeCozy, so keep it applied.
     ctx.onMutations(() => {
-      if (this.ctx.settings.compact) this.applyCompact(true);
+      this.applyCompact();
       this.keepLogo();
     });
     // SAP's themes swap the UC San Diego logo for SAP's own. Remember the
@@ -61,33 +61,16 @@ TSSPlus.register({
     html.classList.toggle('tssp-dark', theme === 'invert' || /dark|hcb/.test(theme));
     html.classList.toggle('tssp-scaled', Number(s.textScale) !== 100);
     html.style.setProperty('--tssp-scale', String(Number(s.textScale) || 100));
-    this.applyCompact(!!s.compact);
+    this.applyCompact();
     // Hand the UI5 theme to the page's own world.
     const ui5Theme = theme === 'invert' ? 'default' : theme;
     document.dispatchEvent(new CustomEvent('tssplus:theme', { detail: ui5Theme }));
     this.keepLogo();
   },
-  applyCompact(on) {
-    const body = document.body;
-    if (!body) return;
-    if (on) {
-      body.classList.add('sapUiSizeCompact');
-      body.classList.remove('sapUiSizeCozy');
-      document.querySelectorAll('.sapUiSizeCozy').forEach((el) => {
-        el.classList.remove('sapUiSizeCozy');
-        el.classList.add('sapUiSizeCompact');
-        el.dataset.tsspWasCozy = '1';
-      });
-    } else if (body.classList.contains('sapUiSizeCompact') && this.compactApplied) {
-      body.classList.remove('sapUiSizeCompact');
-      body.classList.add('sapUiSizeCozy');
-      document.querySelectorAll('[data-tssp-was-cozy]').forEach((el) => {
-        el.classList.add('sapUiSizeCozy');
-        el.classList.remove('sapUiSizeCompact');
-        delete el.dataset.tsspWasCozy;
-      });
-    }
-    this.compactApplied = on;
+  applyCompact() {
+    if (!document.body) return;
+    document.body.classList.add('sapUiSizeCompact');
+    document.querySelectorAll('.sapUiSizeCozy').forEach((el) => el.classList.replace('sapUiSizeCozy', 'sapUiSizeCompact'));
   },
   stop() {}
 });

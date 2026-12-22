@@ -137,7 +137,7 @@ const snapDl = page.waitForEvent('download');
 await shadowClick('Download file');
 const snap = fs.readFileSync(await (await snapDl).path(), 'utf8');
 check('snapshot lists UI5 classes', snap.includes('div.sapMGT'));
-check('snapshot keeps interface labels', snap.includes('"Booked Modules"') && snap.includes('"Grade"'));
+check('snapshot keeps interface labels', snap.includes('"Enrolled Modules"') && snap.includes('"Grade"'));
 check('snapshot masks grades and names', !snap.includes('"B+"') && snap.includes('"X+"') && !snap.includes('Intro to Programming'));
 check('snapshot looks inside web components', snap.includes('#shadow-root') && snap.includes('title-text="Campus Links"') && snap.includes('li.ui5-li-root'));
 check('snapshot masks personal details shown in titles and labels', !/Jordan|Quill|01\/02\/2003|1234/.test(snap) && snap.includes('"Date of Birth: 00/00/0000"'));
@@ -366,7 +366,7 @@ await setSettings({ planner: true });
 await page.waitForTimeout(400);
 
 // Theme via UI5
-await setSettings({ theme: 'sap_horizon_dark', compact: true });
+await setSettings({ theme: 'sap_horizon_dark' });
 await page.waitForTimeout(400);
 check('dark theme applied through UI5', (await page.evaluate(() => window.__theme)) === 'sap_horizon_dark');
 await page.waitForTimeout(400);
@@ -374,13 +374,9 @@ check('dark theme keeps the UC San Diego logo', (await page.evaluate(() => docum
 check('compact density applied', await page.evaluate(() => document.body.classList.contains('sapUiSizeCompact') && !document.body.classList.contains('sapUiSizeCozy')));
 
 // Enroll wording
-await setSettings({ enrollTerms: true });
-await page.waitForTimeout(400);
 const para = await page.evaluate(() => document.querySelector('p').textContent);
-check('booking wording replaced', para.includes('Enroll in Courses') && para.includes('Enrollment window') && para.includes('Facebook'), para);
-await setSettings({ enrollTerms: false });
-await page.waitForTimeout(300);
-check('booking wording restored', (await page.evaluate(() => document.querySelector('p').textContent)).includes('Book Courses'));
+check('booking wording replaced', para.includes('Enroll in Courses') && para.includes('Enrollment window') && para.includes('Facebook') && para.includes('cannot enroll'), para);
+check('books that are books keep their name', para.includes('The Book of Nature, Comic Books'), para);
 
 // Loading watchdog
 await setSettings({ watchdogSeconds: 10 });
@@ -403,7 +399,7 @@ const last = await sw.evaluate(() => chrome.storage.local.get('lastLocation'));
 check('last page remembered', /YSchedule-view/.test(last.lastLocation?.href || ''), last.lastLocation?.href);
 
 if (shots) {
-  await setSettings({ theme: 'default', compact: false });
+  await setSettings({ theme: 'default' });
   await page.keyboard.press('Control+k');
   await page.keyboard.type('sched');
   await page.waitForTimeout(400);

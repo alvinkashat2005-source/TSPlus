@@ -11,7 +11,6 @@ const GROUPS = [
         ['invert', 'Dark (fallback filter)']
       ], help: 'Uses TSS\'s own theme engine. Try the fallback if Dark does not change anything.' },
       { key: 'tritonColors', label: 'UC San Diego colors', help: 'Navy and gold header and buttons.' },
-      { key: 'compact', label: 'Compact layout', help: 'Fits more rows on screen.' },
       { key: 'declutter', label: 'Hide things you never use', help: 'TS+ button > "Hide things on this page", then tap.' },
       { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and UCSD Alumni cards on phones. Turn off if you take DES courses.' },
       { key: 'appGrid', label: 'App grid on phones', help: 'Long link lists become a grid of icons.' },
@@ -36,7 +35,6 @@ const GROUPS = [
       { key: 'palette', label: 'Command palette (Ctrl/⌘+K)', help: 'Type to jump to any page, tile or link.' },
       { key: 'launcher', label: 'Floating TS+ button' },
       { key: 'courseCodeFix', label: 'Smart course search', help: 'Type "cse 12"; TS+ searches "CSE-012".' },
-      { key: 'enrollTerms', label: 'Say "Enroll" instead of "Book"', help: 'Swaps SAP\'s booking wording for familiar words.' },
       { key: 'passEnroll', label: 'Enroll from the home page', help: 'Star (wishlist) classes on their enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
       { key: 'backClosesTab', label: 'Back button in new tabs', help: '"Go To Enrollment" opens a new tab, where TSS\'s back button does nothing. TS+ closes that tab instead, taking you back to where you were.' }
     ]
@@ -62,7 +60,7 @@ const GROUPS = [
       { key: 'loadingWatchdog', label: 'Stuck-loading helper', help: 'Offers a reload when TSS spins too long.' },
       { key: 'watchdogSeconds', label: 'Offer reload after (seconds)', type: 'number', min: 10, max: 120, dependsOn: 'loadingWatchdog' },
       { key: 'maintenanceBanner', label: 'Maintenance warning', help: 'TSS is down nightly 11 p.m. to 7 a.m. PT.' },
-      { key: 'bookingReminders', label: 'Booking window reminders', needs: 'notifications' }
+      { key: 'bookingReminders', label: 'Enrollment window reminders', needs: 'notifications' }
     ]
   }
 ];
@@ -122,13 +120,13 @@ function renderReminders() {
   const ul = document.getElementById('reminders');
   const list = [...(settings.reminders || [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   ul.replaceChildren(...list.map((r) => el('li', {},
-    el('div', { class: 'grow' }, r.label || 'Booking window', el('small', {}, fmtWhen(r.at), Date.parse(r.at) < Date.now() ? ' (past)' : '')),
+    el('div', { class: 'grow' }, r.label || 'Enrollment window', el('small', {}, fmtWhen(r.at), Date.parse(r.at) < Date.now() ? ' (past)' : '')),
     el('button', { 'aria-label': 'Remove', onclick: () => save({ reminders: settings.reminders.filter((x) => x.id !== r.id) }) }, '×'))));
 
   const next = list.find((r) => Date.parse(r.at) > Date.now());
   const box = document.getElementById('next-window');
   box.hidden = !next;
-  if (next) box.replaceChildren(el('div', {}, 'Next: ', el('b', {}, next.label || 'Booking window'), ` in ${fmtLeft(Date.parse(next.at) - Date.now())}`), el('small', {}, fmtWhen(next.at)));
+  if (next) box.replaceChildren(el('div', {}, 'Next: ', el('b', {}, next.label || 'Enrollment window'), ` in ${fmtLeft(Date.parse(next.at) - Date.now())}`), el('small', {}, fmtWhen(next.at)));
 }
 
 async function save(patch) {

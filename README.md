@@ -52,7 +52,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Smart course search** | Type `cse 12` or `math20c`; TS+ searches `CSE-012` / `MATH-020C`, the only format TSS accepts. | Search fails unless you use hyphens and leading zeros. |
 | **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack), plus a filter-based dark fallback. UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
 | **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines (on computers), high contrast themes. | TSS team said accessibility is "not where we want it to be". |
-| **Compact layout** | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
+| **Compact layout** (always on) | UI5 compact density: more rows per screen. | Bloated, spread-out screens. |
 | **Main campus mode** | Hides the "Extended Studies (DES)" and "UCSD Alumni" home cards on phones. Turn off if you take DES courses. | Home page full of sections that do not apply. |
 | **App grid on phones** | Long link lists ("TSS Apps", "More Links") become a grid of icons, like a phone home screen. | Endless scrolling through full-width rows on mobile. |
 | **Compact tables on phones** | When TSS stacks a table's extra columns under each row (Academic History, Enrollments), TS+ lays them out three to a line instead of one per line. Long values get a full line. | A 30-course history that takes dozens of screens to scroll. |
@@ -70,8 +70,8 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Wrong-page fix** | When TSS opens its "My Home" screen (Pages, Apps, Favorites) in place of the page in the address, TS+ reloads by itself. At most twice in two minutes; after that it only offers a Reload button, so it can never loop. | A frequent TSS glitch on the home page that only a reload fixes. |
 | **Stuck-loading helper** | If TSS spins longer than a set time, offers a reload. | Endless "loading courses" during booking. |
 | **Maintenance warning** | Banner before and during the nightly 11 p.m. to 7 a.m. PT downtime. | Pages silently failing late at night. |
-| **Booking window reminders** | Desktop notifications 15 minutes and 1 minute before each enrollment window. Click to open TSS and sign in early. | Missing or being late to a booking window. |
-| **"Enroll" wording** (off by default) | Shows "Enroll" / "Enrolled" / "Drop" instead of SAP's "Book" / "Booked" / "Unbook". | Confusing new terminology. |
+| **Enrollment window reminders** | Desktop notifications 15 minutes and 1 minute before each enrollment window. Click to open TSS and sign in early. | Missing or being late to a booking window. |
+| **"Enroll" wording** (always on) | Shows "Enroll" / "Enrolled" / "Drop" instead of SAP's "Book" / "Booked" / "Unbook". | Confusing new terminology. |
 | **Simpler Schedule of Classes** | The course list shows each code with its title under it. A course page puts its facts on one line ("Upper Division · 4 units"), shows seats as one line ("25 of 196 seats open · 0 waitlisted"), makes "Go To Enrollment" a full-width button, splits meeting times into one line per meeting and exam, and hides internal ID numbers, "Location: UC San Diego" and "Status: Scheduled" (other statuses, like Cancelled, are highlighted). | Every course takes three rows, facts scroll sideways in cards, and the enrollment button is buried among pills and IDs. |
 | **RateMyProfessors ratings** | A colored rating chip next to each instructor. Tap it for the rating, difficulty, "would take again", tags and the latest reviews in a TS+ panel, without leaving TSS. Off until you allow ratemyprofessors.com in the settings. | No instructor info in TSS. |
 | **RateMyProfessors lookup** | Select an instructor's name, right click, "Look up on RateMyProfessors". | No instructor info in TSS. |

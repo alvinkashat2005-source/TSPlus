@@ -87,7 +87,7 @@
       `Viewport: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, touch=${ctx.isTouch()}`,
       `Browser: ${navigator.userAgent}`,
       `Tab: ${history.length} address${history.length === 1 ? '' : 'es'} in its history, ${(() => { try { return window.opener ? 'opened by another tab' : 'not opened by another tab'; } catch (_) { return 'opener unknown'; } })()}, came from ${document.referrer ? new URL(document.referrer).hostname : 'nowhere (typed, bookmark or new tab)'}`,
-      `Settings: theme=${s.theme} compact=${s.compact} textScale=${s.textScale} tritonColors=${s.tritonColors}`,
+      `Settings: theme=${s.theme} textScale=${s.textScale} tritonColors=${s.tritonColors}`,
       `Settings changed from the defaults: ${Object.entries(TSSPlusSettings.DEFAULTS).filter(([k, v]) => typeof v !== 'object' && s[k] !== v).map(([k]) => `${k}=${s[k]}`).join(' ') || 'none'}`,
       `<html> classes: ${document.documentElement.className}`,
       `<body> classes: ${document.body.className}`,

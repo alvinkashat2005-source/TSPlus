@@ -349,7 +349,7 @@ try {
   let passState = '';
   for (let i = 0; i < 60 && !/^(enrolled|fail|ask|noframe|noload|unknown)$/.test(passState); i++) { await sleep(250); passState = await exec(`return document.querySelector('.tssp-pass-row')?.getAttribute('data-state') || ''`); }
   const passText = await exec(`return document.querySelector('.tssp-pass-row')?.textContent || ''`);
-  check('pass enroll: Enroll on the home card enrolls through a hidden frame, with TSS\'s answer', passState === 'enrolled' && /Your booking was successful/.test(passText) && (await exec(`return location.hash`)) === '#Shell-home', `${passState} ${passText}`);
+  check('pass enroll: Enroll on the home card enrolls through a hidden frame, with TSS\'s answer', passState === 'enrolled' && /Your (booking|enrollment) was successful/.test(passText) && (await exec(`return location.hash`)) === '#Shell-home', `${passState} ${passText}`);
   await go(popupUrl);
   await exec(`return chrome.storage.local.remove(['passClasses', 'passTimes'])`);
 

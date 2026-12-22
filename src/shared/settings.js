@@ -7,7 +7,6 @@
     // Look and feel
     theme: 'default', // default | auto | sap_horizon | sap_horizon_dark | sap_horizon_hcb | sap_horizon_hcw
     tritonColors: true, // UCSD navy and gold shell
-    compact: false, // denser tables and lists
     declutter: true, // "Hide things on this page"
     mainCampusMode: true, // hide the Extended Studies (DES) and UCSD Alumni sections
     appGrid: true, // phones: link lists become a grid of icons
@@ -29,7 +28,6 @@
     palette: true, // Ctrl/Cmd+K command palette
     launcher: true, // floating TS+ button
     courseCodeFix: true, // "cse 12" -> "CSE-012" in search boxes
-    enrollTerms: false, // show "Enroll" instead of "Book"
     backClosesTab: true, // TSS's back button in a tab TSS opened (Go To Enrollment) closes it
     passEnroll: true, // star (wishlist) classes on their enrollment page, enroll with one tap on the home page when the pass opens
 

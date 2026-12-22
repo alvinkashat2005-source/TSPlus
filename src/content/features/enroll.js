@@ -28,7 +28,7 @@
 (function () {
   const FOOTER = '.sapUxAPObjectPageFooter, .sapFDynamicPageActualFooterControl, .sapFDynamicPageFooter, .sapMPageFooter, .sapMFooter-CTX, footer';
   const FOOT_ROOT = '.sapUxAPObjectPageFooter, .sapFDynamicPageFooter, .sapMPageFooter';
-  // "Enroll / Save", or SAP's own "Book / Save" when TS+'s Enroll wording is off.
+  // "Enroll / Save", or SAP's own "Book / Save" before TS+ rewords it.
   const ENROLL_RE = /^(enrol|book(?!mark))/i;
   const LOADING = '[id$="loadingSection"].sapUiLocalBusy, [id$="loadingSection"][aria-busy="true"]';
   const LOADING_GIVE_UP_MS = 4000;

@@ -1,19 +1,19 @@
 /*
- * Optional: show "Enroll" wording in place of SAP's "Book" wording
+ * Shows "Enroll" wording in place of SAP's "Book" wording
  * ("Book Courses" -> "Enroll in Courses", "Booked" -> "Enrolled").
- * Original text is remembered so turning this off restores it.
+ * The word "book" on its own changes only where it means enrolling: a course
+ * called "The Book of Nature" and a list of books stay as they are.
  */
 TSSPlus.register({
   name: 'terms',
-  setting: 'enrollTerms',
   RULES: [
-    [/\bBook Courses\b/g, 'Enroll in Courses'],
-    [/\bBook Course\b/g, 'Enroll in Course'],
+    [/\bBook (Courses?|Modules?|Classes|Class|Sections?|Event Packages?)\b/g, 'Enroll in $1'],
     [/\bUnbook(ed|ing)?\b/gi, (m, s) => matchCase(m, s === 'ed' ? 'dropped' : s === 'ing' ? 'dropping' : 'drop')],
     [/\bRebook(ed|ing)?\b/gi, (m, s) => matchCase(m, 're-enroll' + (s === 'ed' ? 'ed' : s === 'ing' ? 'ing' : ''))],
     [/\bBooking(s)?\b/gi, (m, s) => matchCase(m, 'enrollment' + (s || ''))],
     [/\bBooked\b/gi, (m) => matchCase(m, 'enrolled')],
-    [/\bBook(s)?\b/gi, (m, s) => matchCase(m, 'enroll' + (s || ''))]
+    [/^(\s*)Book(?=\s*(\/|$)| (Now|Selected)\b)/, '$1Enroll'], // a button: "Book", "Book / Save"
+    [/\b(cannot|can not|can't|could not|couldn't|can|may|must|unable to|able to|want to|try to) book\b/g, '$1 enroll']
   ],
   start(ctx) {
     this.originals = new Map();
