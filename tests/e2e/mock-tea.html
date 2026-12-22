@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- The TEA request form and list, shaped like the real ones (classes and widths from a snapshot; made-up data). -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TEA Request</title>
+<style>
+  body { margin: 0; font: 14px Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .sapMFlexBox { display: flex; } .sapMVBox { flex-direction: column; }
+  .sapMWizardStep { margin: 16px; padding: 16px; }
+  .sapMInputBase { display: inline-flex; } .sapMInputBase input, .sapMInputBase textarea { width: 100%; min-width: 0; }
+  .sapMWizardNextButtonVisible { position: fixed; bottom: 48px; left: 32px; }
+  .qnaAlignedBlock { width: 50%; }
+  .sapMTreeItemBase { display: flex; } .sapUiIcon { width: 16px; height: 16px; display: inline-block; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; } td, th { padding: 4px 8px; text-align: left; }
+  .sapMText { word-break: break-word; }
+  .sapMListTblSubCntRow { overflow: hidden; } .sapMListTblSubCntRowInline { display: flex; align-items: center; flex-wrap: wrap; }
+  .sapMLabel { white-space: nowrap; font-size: 14px; }
+</style></head><body class="sapUiBody sapUiSizeCompact">
+<table class="sapMListTbl sapMListUl" id="list"><tbody class="sapMListItems sapMListTblHasPopin">
+  <tr class="sapMListTblRow"><td class="sapMListTblCell"><span class="sapMText">TEA0000000001</span></td></tr>
+  <tr class="sapMListTblSubRow"><td><div class="sapMListTblSubCnt sapMListTblSubCntGridSmall" id="pop"></div></td></tr>
+</tbody></table>
+<div class="sapMWizard"><section class="sapMWizardStepContainer">
+  <div class="sapMWizardStep"><h3 class="sapMWizardStepTitle">Course Information</h3>
+    <div class="sapUiForm"><div class="sapUiFormResGridCont">
+      <div class="sapUiFormElementLbl"><label class="sapMLabel">Grade Option</label></div>
+      <div><div class="sapMInputBase sapMComboBox" id="grade" style="width: 30%"><input value="Pass/No Pass"></div></div>
+      <div><div class="sapMFlexBox sapMHBox"><div class="sapMFlexItem"><div class="sapMInputBase" id="year"><input value="2026/2027"></div></div><div class="sapMFlexItem"><div class="sapMInputBase" id="term"><input value="Winter Quarter"></div></div></div></div>
+      <div><div class="sapMList"><ul class="sapMListItems sapMListUl" role="tree" id="tree">
+        <li class="sapMLIB sapMCTI sapMTreeItemBase" role="treeitem"><span class="sapUiIcon sapMTreeItemBaseExpander"></span><div class="sapMLIBContent"><span class="sapMText">Overall Result</span></div></li>
+        <li class="sapMLIB sapMCTI sapMTreeItemBase" role="treeitem"><span class="sapUiIcon sapMTreeItemBaseExpander"></span><div class="sapMLIBContent"><span class="sapMText">Department Approval Required</span></div></li>
+        <li class="sapMLIB sapMCTI sapMTreeItemBase" role="treeitem"><span class="sapUiIcon sapMTreeItemBaseExpander"></span><div class="sapMLIBContent"><span class="sapMText">Allowed student classifications</span></div></li>
+      </ul></div></div>
+    </div></div></div>
+  <div class="sapMWizardStep"><h3 class="sapMWizardStepTitle">Questions &amp; Answers</h3>
+    <div class="sapMFlexBox sapMVBox" style="align-items: center"><div class="sapMFlexBox sapMVBox qnaAlignedBlock">
+      <div class="sapMFlexBox sapMHBox"><div class="sapMFlexItem">1. *</div><div class="sapMFlexBox sapMVBox sapMFlexItem"><strong>Proposed plan</strong><div class="sapMInputBase sapMTextArea" id="answer"><textarea></textarea></div></div></div>
+    </div></div></div>
+  <div class="sapMWizardStep"><h3 class="sapMWizardStepTitle">Attachments</h3>
+    <table class="sapMListTbl sapMListUl" id="files"><thead><tr class="sapMListTblHeader">
+      <th class="sapMListTblHeaderCell"><span class="sapMText">File Name</span></th><th class="sapMListTblHeaderCell" style="width: 10rem"><span class="sapMText">Download</span></th><th class="sapMListTblHeaderCell" style="width: 8rem"><span class="sapMText">Delete</span></th></tr></thead>
+      <tbody><tr class="sapMListTblRow"><td><span class="sapMText">Example Notes</span></td><td><a class="sapMLnk" href="#">Download</a></td><td>x</td></tr></tbody></table>
+    <button class="sapMBtn sapMWizardNextButtonVisible" id="next">Review</button></div>
+</section></div>
+<script>
+  document.getElementById('pop').innerHTML = [['Status Reason', ''], ['Request Type', 'Add'], ['Submission Date', '11/10/2026']].map(([l, v]) =>
+    `<div class="sapMListTblSubCntRow sapMListTblSubCntRowInline"><div class="sapMListTblSubCntHdr"><span class="sapMLabel"><span class="sapMLabelInner"><span class="sapMLabelTextWrapper"><bdi>${l}</bdi></span></span></span></div><div class="sapMListTblSubCntVal"><span class="sapMText">${v}</span></div></div>`).join('');
+</script></body></html>

@@ -22,7 +22,7 @@ const GROUPS = [
       { key: 'readableTimetable', label: 'Timetable as a list', help: 'Phones: My Timetable shows each day under the other, with times, course names, holidays and finals, in place of the cramped 7-column grid.' },
       { key: 'compactTables', label: 'Compact tables on phones', help: 'The extra details under each table row (like in Academic History) sit side by side instead of one per line.' },
       { key: 'compactFilters', label: 'Fewer filters on phones', help: 'Search, required and filled-in filters stay; the rest fold behind "More filters".' },
-      { key: 'phoneFit', label: 'Fit pages to phone screens', help: 'Smaller profile photos in page headers and a full-width timetable.' },
+      { key: 'phoneFit', label: 'Fit pages to phone screens', help: 'Smaller profile photos in page headers, a full-width timetable and full-width fields in forms (like the TEA request).' },
       { key: 'autoHideHeader', label: 'Hide the top bar while scrolling', help: 'On phones, the TSS header slides away as you scroll down and comes back when you scroll up.' },
       { key: 'clock12', label: '12-hour times', help: 'Shows class times like 7:00 PM instead of 19:00.' },
       { key: 'cleanCalendar', label: 'Cleaner calendar', help: 'The home page calendar fills its card, with dots for class days and no grey weekend boxes.' },

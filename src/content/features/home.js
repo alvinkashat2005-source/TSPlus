@@ -33,7 +33,8 @@
   const ROW_SEL = 'li, [role=listitem], .sapMLIB';
   const ICON_SEL = 'img, svg, .sapUiIcon, .sapMImg, .sapMAvatar, .sapFAvatar';
   const ROW_ARROW = '.sapMLIBType, .sapMLIBImgNav, .sapMLIBImgDet, .sapMLIBIconDet, .sapMLIBIconDel';
-  const DATA_ROW = '.sapMObjLItem, .sapMLIBTypeDetail, .sapMListTblRow';
+  const DATA_ROW = '.sapMObjLItem, .sapMLIBTypeDetail, .sapMListTblRow, .sapMTreeItemBase, [role=treeitem]';
+  const NOT_APPS = '.sapUiForm, .sapMWizard'; // lists inside a form are never app links
   const OVP_CARD = '.easyScanLayoutItemWrapper';
   const TOP_GAP = 8; // px between the top bar and the first home card on phones
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
@@ -132,7 +133,7 @@
       groups.set(r.parentElement, g);
     }
     const [list, items] = [...groups.entries()].sort((a, b) => b[1].length - a[1].length)[0] || [];
-    if (!list || items.length < 3) return;
+    if (!list || items.length < 3 || list.closest(NOT_APPS)) return;
     const tiles = [];
     for (const row of items) {
       // Data rows (My Courses and the like) are not app links, and a row's ">" arrow is not its icon.

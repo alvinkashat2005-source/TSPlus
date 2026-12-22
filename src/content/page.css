@@ -215,6 +215,7 @@ html.tssp-picking * {
   html.tssp-tables .sapMListTblSubCntRow {
     display: flex !important;
     flex-direction: column !important;
+    align-items: stretch !important; /* UI5 centers "inline" details, which only suits its own one-line layout */
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -233,11 +234,16 @@ html.tssp-picking * {
     gap: 2px 8px !important;
   }
   html.tssp-tables .sapMListTblSubCntHdr,
-  html.tssp-tables .sapMListTblSubCntHdr .sapMText {
+  html.tssp-tables .sapMListTblSubCntHdr :is(.sapMText, .sapMLabel) {
     margin: 0 !important;
     padding: 0 !important;
     font-size: 0.75rem !important;
     line-height: 1.25 !important;
+  }
+  /* Labels wrap instead of being cut off ("Submission Da"). */
+  html.tssp-tables .sapMListTblSubCntHdr :is(.sapMLabel, .sapMLabelInner, .sapMLabelTextWrapper, bdi) {
+    height: auto !important;
+    white-space: normal !important;
   }
   html.tssp-tables .sapMListTblSubCntSpr {
     display: none !important;
@@ -285,6 +291,51 @@ html.tssp-picking * {
   }
   html.tssp-phonefit .sapMListHdrTBar:has(> .sapMTitle):has(> .sapMSF) > .sapMTBSpacer {
     display: none !important;
+  }
+  /* Forms (the TEA request): TSS gives some fields a third of the width, which
+     cuts "Pass/No Pass" to "Pas". One field to a line gets the whole line;
+     fields that share a line share it evenly. */
+  html.tssp-phonefit .sapUiFormResGridCont > div > .sapMInputBase {
+    width: 100% !important;
+  }
+  html.tssp-phonefit .sapUiFormResGridCont > div > .sapMHBox > .sapMFlexItem:has(> .sapMInputBase) {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  html.tssp-phonefit .sapUiFormResGridCont > div > .sapMHBox > .sapMFlexItem > .sapMInputBase {
+    display: flex !important;
+    width: auto !important;
+  }
+  /* TEA questions: a centered block half the screen wide. */
+  html.tssp-phonefit .qnaAlignedBlock {
+    width: 100% !important;
+    max-width: none !important;
+  }
+  html.tssp-phonefit .qnaAlignedBlock .sapMHBox > .sapMVBox {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  html.tssp-phonefit .qnaAlignedBlock .sapMTextArea {
+    width: 100% !important;
+  }
+  /* The next-step button floats over the form; put it at the end of its step. */
+  html.tssp-phonefit .sapMWizardStep > .sapMWizardNextButtonVisible {
+    position: static !important;
+    margin: 16px 0 !important;
+  }
+  /* Tables marked by phone.js: columns as wide as what is in them. */
+  html.tssp-phonefit table[data-tssp-fit] {
+    table-layout: auto !important;
+  }
+  html.tssp-phonefit table[data-tssp-fit] > thead > tr > th.sapMListTblHeaderCell {
+    width: auto !important;
+  }
+  html.tssp-phonefit table[data-tssp-fit] > thead .sapMText {
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+  }
+  html.tssp-phonefit table[data-tssp-fit] > tbody .sapMText {
+    overflow-wrap: anywhere !important;
   }
 }
 

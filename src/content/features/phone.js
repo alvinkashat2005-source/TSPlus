@@ -11,6 +11,10 @@
  *    and the one you are typing in stay; the rest fold behind "More filters".
  *  - Fit to phone: page header photos shrink and the timetable uses the full
  *    screen width (CSS only, in page.css).
+ *  - Forms (the TEA request): fields with a fixed 30% width and the questions
+ *    block use the full width, the "Step 2" / "Review" button sits at the end
+ *    of its step instead of floating over it (CSS only), and tables whose
+ *    fixed columns leave another one a letter wide size to their content.
  *  - Top bar: TSS's header (#header-shellArea, 52px) slides away while you
  *    scroll down a page and comes back when you scroll up, reach the top or
  *    open another page. TSS pages scroll inside a panel, not the document,
@@ -19,6 +23,7 @@
 (function () {
   const PHONE = '(max-width: 640px)';
   const WIDE_TEXT = 22; // pop-in values longer than this get a row of their own
+  const THIN_COL = 40; // a named table column narrower than this shows one letter per line
   const REASON = 'filters';
   const HEAD_MOVE = 30; // px of scrolling in one direction before the top bar moves
   const HEAD_TOP = 60; // the bar always shows above this scroll position
@@ -70,6 +75,7 @@
         el.removeAttribute('data-tssp-pop');
         el.removeAttribute('data-tssp-wide');
       });
+      this.unfitTables();
     },
 
     apply() {
@@ -79,6 +85,8 @@
       html.classList.toggle('tssp-tables', !!s.compactTables);
       html.classList.toggle('tssp-phonefit', !!s.phoneFit);
       if (s.compactTables) this.markWideValues();
+      if (s.phoneFit && this.phone.matches) this.fitTables();
+      else this.unfitTables();
       if (s.compactFilters && this.phone.matches) this.foldFilters();
       else this.removeFilters();
       const head = document.getElementById('header-shellArea');
@@ -125,6 +133,23 @@
         const val = row.querySelector('.sapMListTblSubCntVal');
         if (val && val.textContent.trim().length > WIDE_TEXT) row.setAttribute('data-tssp-wide', '');
       }
+    },
+
+    /** Marks tables whose fixed column widths squeeze another column to about a letter (TEA attachments). */
+    fitTables() {
+      for (const table of document.querySelectorAll('table.sapMListTbl:not([data-tssp-fit])')) {
+        const heads = [...table.querySelectorAll(':scope > thead > tr > th.sapMListTblHeaderCell')];
+        if (!heads.some((th) => th.style.width)) continue;
+        const thin = (th) => {
+          const w = th.getBoundingClientRect().width;
+          return w > 0 && w < THIN_COL && th.textContent.trim().length > 3;
+        };
+        if (heads.some(thin)) table.setAttribute('data-tssp-fit', '');
+      }
+    },
+
+    unfitTables() {
+      document.querySelectorAll('[data-tssp-fit]').forEach((el) => el.removeAttribute('data-tssp-fit'));
     },
 
     foldFilters() {
