@@ -624,7 +624,28 @@
     document.dispatchEvent(new CustomEvent('tssplus:buttons', { detail: JSON.stringify(out) }));
   });
 
-  // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.
+  /*
+   * One TSS tab at a time (core.js, oneTab), with the browser's own locks. tssplus:lock asks for
+   * one (detail: JSON { id, name, ms }; ms: how long to wait, 0 for as long as it takes);
+   * tssplus:locked says whether it came (JSON { id, got }); tssplus:unlock (detail: id) ends it.
+   */
+  const held = new Map();
+  document.addEventListener('tssplus:lock', (e) => {
+    if (!navigator.locks || typeof AbortSignal.timeout !== 'function') return; // core.js goes on without
+    const { id, name, ms } = JSON.parse(String(e.detail || '{}'));
+    e.preventDefault();
+    const tell = (got) => document.dispatchEvent(new CustomEvent('tssplus:locked', { detail: JSON.stringify({ id, got }) }));
+    navigator.locks.request(name, ms ? { signal: AbortSignal.timeout(ms) } : {}, () => new Promise((free) => {
+      held.set(id, free);
+      tell(true);
+    })).catch(() => tell(false));
+  });
+  document.addEventListener('tssplus:unlock', (e) => {
+    const free = held.get(String(e.detail));
+    held.delete(String(e.detail));
+    if (free) free();
+  });
+
   /*
    * A "TS+" page in TSS's own Settings, through SAP's way for add-ons to have one
    * (addUserPreferencesEntry). It holds an empty box that header.js fills; TSS's
@@ -685,6 +706,7 @@
     }
   });
 
+  // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.
   document.addEventListener('tssplus:close-tab', () => {
     try {
       window.close();

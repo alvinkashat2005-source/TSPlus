@@ -177,19 +177,29 @@
 
   /**
    * Runs fn while no other TSS tab runs one of this name, until fn's promise settles; gives
-   * what it gives. The browser itself lets go when a tab closes. With `tooLong` ({ ms, run }):
-   * run() is called instead of fn when the wait takes longer than ms.
+   * what it gives. The browser's own lock does it, held by main-world.js: Firefox does not let
+   * an extension's side hold one. It lets go by itself when a tab closes. With `tooLong`
+   * ({ ms, run }): run() is called instead of fn when the wait takes longer than ms.
    */
   async function oneTab(name, fn, tooLong) {
-    let began = false;
+    const id = uid();
+    let on = null;
+    const answer = new Promise((resolve) => {
+      on = (e) => {
+        const a = JSON.parse(String(e.detail || '{}'));
+        if (a.id === id) resolve(a.got);
+      };
+    });
+    document.addEventListener('tssplus:locked', on);
+    // Not prevented: nobody there to hold it, so it runs without.
+    const alone = document.dispatchEvent(new CustomEvent('tssplus:lock', { cancelable: true, detail: JSON.stringify({ id, name, ms: tooLong ? tooLong.ms : 0 }) }));
+    const got = alone || await answer;
+    document.removeEventListener('tssplus:locked', on);
+    if (!got && tooLong) return tooLong.run();
     try {
-      return await navigator.locks.request(name, tooLong ? { signal: AbortSignal.timeout(tooLong.ms) } : {}, () => {
-        began = true;
-        return fn();
-      });
-    } catch (e) {
-      if (began) throw e;
-      return tooLong && e && e.name === 'TimeoutError' ? tooLong.run() : fn(); // or a browser without locks
+      return await fn();
+    } finally {
+      document.dispatchEvent(new CustomEvent('tssplus:unlock', { detail: id }));
     }
   }
 

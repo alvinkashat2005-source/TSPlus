@@ -299,6 +299,29 @@ try {
   for (let i = 0; i < 60 && !/^(enrolled|fail|ask|noframe|noload|unknown)$/.test(passState); i++) { await sleep(250); passState = await exec(`return document.querySelector('.tssp-pass-row')?.getAttribute('data-state') || ''`); }
   const passText = await exec(`return document.querySelector('.tssp-pass-row')?.textContent || ''`);
   check('pass enroll: Enroll on the home card enrolls through a hidden frame, with TSS\'s answer', passState === 'enrolled' && /Your (booking|enrollment) was successful/.test(passText) && (await exec(`return location.hash`)) === '#Shell-home', `${passState} ${passText}`);
+  // The same class in two tabs at once: one of them waits, and finds you enrolled.
+  await exec(`localStorage.clear(); localStorage.setItem('mockSay', JSON.stringify({ 125: { loadMs: 500, answerMs: 1500 } }))`);
+  await go(popupUrl);
+  await exec(`return chrome.storage.local.get('passClasses').then(({ passClasses }) => chrome.storage.local.set({ passClasses: passClasses.map((c) => ({ ...c, state: '' })) }))`);
+  await go('https://tss.ucsd.edu/passtest#Shell-home');
+  const tab1 = await wd('GET', `${S}/window`);
+  const { handle: tab2 } = await wd('POST', `${S}/window/new`, { type: 'tab' });
+  await wd('POST', `${S}/window`, { handle: tab2 });
+  await go('https://tss.ucsd.edu/passtest#Shell-home');
+  for (const t of [tab2, tab1]) {
+    await wd('POST', `${S}/window`, { handle: t });
+    for (let i = 0; i < 30 && !(await exec(`return !!document.querySelector('.tssp-pass-go')`)); i++) await sleep(200);
+    await exec(`document.querySelector('.tssp-pass-go').click()`);
+  }
+  const ended = {};
+  for (const t of [tab1, tab2]) {
+    await wd('POST', `${S}/window`, { handle: t });
+    for (let i = 0; i < 80 && !/^(enrolled|done|fail|ask|noframe|noload|unknown)$/.test(ended[t] || ''); i++) { await sleep(250); ended[t] = await exec(`return document.querySelector('.tssp-pass-row')?.getAttribute('data-state') || ''`); }
+  }
+  check('the same class enrolled from two tabs at once is pressed once', (await exec(`return localStorage.mockPressed`)) === '[125]' && Object.values(ended).every((x) => /^(enrolled|done)$/.test(x)), JSON.stringify([await exec(`return localStorage.mockPressed`), Object.values(ended)]));
+  await wd('POST', `${S}/window`, { handle: tab2 });
+  await wd('DELETE', `${S}/window`);
+  await wd('POST', `${S}/window`, { handle: tab1 });
   await go(popupUrl);
   await exec(`return chrome.storage.local.remove(['passClasses', 'passTimes'])`);
 

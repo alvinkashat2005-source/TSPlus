@@ -520,7 +520,4 @@
       this.clear();
     }
   });
-
-  // Exposed for tests.
-  globalThis.TSSPlusHome = { headings, sectionFor, ovpTitle };
 })();

@@ -53,6 +53,7 @@ TSSPlus.register({
         n.data = text;
       }
     }
+    for (const n of this.originals.keys()) if (!n.isConnected) this.originals.delete(n); // or every page left behind stays in memory
   },
   stop() {
     this.unsub && this.unsub();

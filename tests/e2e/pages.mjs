@@ -307,7 +307,7 @@ if (shots) {
     const cell = (l, v) => `<div class="sapMListTblSubCntRow"><div class="sapMListTblSubCntHdr"><span class="sapMText">${l}</span></div><div class="sapMListTblSubCntVal"><span class="sapMText">${v}</span></div></div>`;
     document.body.insertAdjacentHTML('afterbegin', `<div id="fixes" style="width:352px">
       <style>.sapMListTblSubCntRow { overflow: hidden }</style>
-      <div class="sapMListTblSubCnt">${cell('Instructor', 'Riley Stone</span><button class="tssp-rmp" id="chip"><span>4.4</span></button><span>')}</div>
+      <div class="sapMListTblSubCnt">${cell('Instructor', 'Riley Stone</span><button class="tssp-rmp" id="chip" data-q="riley stone"><span>4.4</span></button><span>')}</div>
       <div class="sapMListTblSubCnt" id="pop">${cell('Time', '12:00 PM - 12:50 PM')}${cell('Days', 'TuTh')}${cell('Building', 'Example Hall')}${cell('Room', '')}</div>
       <div class="sapOvpBaseCard"><div class="ovpHeaderContainer" style="display:flex;width:358px"><div class="sapMFlexItem"><span class="sapMText sapOvpCardTitle" id="blank" style="margin:16px;display:inline-block"></span></div><div class="sapMFlexItem" id="count">0 classes</div></div><div class="sapUiCal"></div></div>
       <div class="sapUiMdcFilterBarBase"><div class="sapUiAFLayout"><div class="sapUiAFLayoutItem"><div class="sapUiVlt"><div class="sapUiVltCell" id="nolabel"><label>\u00a0:</label></div><div class="sapUiVltCell"><input type="search"></div></div></div></div></div>

@@ -21,6 +21,7 @@ const MIN_FIREFOX_ANDROID = '142.0';
 
 function firefoxManifest(m) {
   const out = structuredClone(m);
+  delete out.minimum_chrome_version;
   // Firefox runs MV3 backgrounds as event pages, not service workers.
   out.background = { scripts: ['src/shared/settings.js', 'src/background.js'] };
   out.browser_specific_settings = {

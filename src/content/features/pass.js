@@ -50,6 +50,7 @@
   const UNCLEAR_MS = 6000; // after an unclear one, this long to say either
   const HELLO_MS = 25000; // no word at all from the hidden page by then: it did not load
   const AUTO_MS = 3 * 60000;
+  const LAST_PAGE_MS = 10000; // going from class to class, TSS shows the last one at most this long
   const BUSY_STATES = ['loading', 'grading', 'pressed']; // a run still going
   const RUN_LOCK = 'tssp-enroll'; // one run at a time, whichever TSS tab it is in: no class is pressed twice
   const OTHER_TAB = 'TS+ is still enrolling in another TSS tab. Try again once that is done.';
@@ -122,6 +123,8 @@
     }).filter(Boolean);
     return {
       btn, head, page, foot: page.querySelector(FOOTER),
+      // Which class it is, as far as the page says; not its seats or status, which change.
+      sig: [text(titleEl), ...[/^course$/i, /^event package/i, /^academic year/i].map((re) => field(re)?.value || '')].join('|'),
       enabled: Boolean(btn) && !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
       blockedBy: notes.join(' '),
       code: field(/^course$/i)?.value || '', title: text(titleEl), termLabel: field(/^academic year/i)?.value || '', status: field(/^status$/i)?.value || '',
@@ -181,6 +184,7 @@
    *
    * A run belongs to one class (`key`, from its address, and its course `code`): it
    * presses nothing on any other page, and ends when the address leaves the class.
+   * `isLast(page)`: is this still the class that was on screen before?
    *
    * TSS shows a grading option on the page but refuses to enroll until one is
    * picked in its "Select Grading Option" dialog ("You must select a valid
@@ -188,7 +192,7 @@
    * TS+ opens that dialog with TSS's arrow and picks the saved option (or the one
    * the page shows) the way a tap would.
    */
-  function runHere(tell, { key, code = '', grading = '' }) {
+  function runHere(tell, { key, code = '', grading = '', isLast = () => false }) {
     const { enrollAnswer } = globalThis.TSSPlusParse;
     const started = Date.now();
     let greySince = 0;
@@ -224,7 +228,7 @@
     /** This class's page; null while the page TSS showed before it is still up. */
     const myPage = () => {
       const p = readPage();
-      return p && (!code || course(p.code) === course(code)) ? p : null;
+      return p && !isLast(p) && (!code || course(p.code) === course(code)) ? p : null;
     };
     const gradingDialog = () => {
       const list = document.getElementById('gradingScaleSelectList') ||
@@ -405,14 +409,15 @@
       this.run = () => this.apply();
       this.unsub = ctx.onMutations(this.run);
       this.timer = setInterval(this.run, 15000); // a pass can open while the page is up
-      window.addEventListener('hashchange', this.run);
       this.onHash = (e) => {
-        this.autoChecked = null; // "Open and enroll" counts once per visit to the page
-        // ...and for that visit only: leaving the class calls it off.
         const from = pageKey(new URL(e.oldURL).hash);
-        if (from && from !== pageKey(location.hash)) ctx.store.get(AUTO, null).then((auto) => auto && auto.key === from && ctx.store.set(AUTO, null));
+        const to = pageKey(location.hash);
+        if (from === to) return; // the same class, with TSS's own state added to the address
+        this.autoChecked = null; // "Open and enroll" counts once per visit to the page...
+        if (from) ctx.store.get(AUTO, null).then((auto) => auto && auto.key === from && ctx.store.set(AUTO, null)); // ...and leaving calls it off
       };
       window.addEventListener('hashchange', this.onHash);
+      window.addEventListener('hashchange', this.run);
       ctx.onReady(this.run);
     },
     stop() {
@@ -434,6 +439,22 @@
       this.apply();
     },
 
+    /**
+     * Straight from one class to another, TSS shows the last one, star and all, until it has the
+     * next one's data. The address changes first, and the browser tells of it later than that, so
+     * this goes by what was on screen under the last address.
+     */
+    seePage(key, p) {
+      if (!this.at || this.at.key !== key) {
+        this.last = this.at && this.at.sig ? { sig: this.at.sig, until: Date.now() + LAST_PAGE_MS } : null;
+        this.at = { key, sig: '' };
+      }
+      if (p && p.code && !this.isLast(p)) this.at.sig = p.sig;
+    },
+    isLast(p) {
+      return Boolean(this.last && p.sig === this.last.sig && Date.now() < this.last.until);
+    },
+
     async load() {
       this.classes = await this.ctx.store.get(CLASSES, []);
       this.passes = await this.ctx.store.get(PASSES, []);
@@ -450,7 +471,7 @@
     },
 
     apply() {
-      if (!this.loaded || !document.body) return;
+      if (!this.running || !this.loaded || !document.body) return; // running: core.js, false once the setting is off
       const hash = location.hash;
       if (/^#YStudent-apptTimes/i.test(hash)) this.readPasses();
       else this.refreshPasses();
@@ -551,9 +572,11 @@
     enrollPage(hash) {
       const p = readPage();
       const key = pageKey(hash);
+      this.seePage(key, p);
       const old = document.querySelector('.tssp-pass-save');
       if (!p || !p.head) return old && old.remove();
       this.autoEnroll(key);
+      if (this.isLast(p)) return old && old.remove();
       if (!p.code) return old && old.remove(); // TSS is still filling the page: its star is not set yet either
       const saved = this.classes.find((c) => c.key === key);
       if (DONE_RE.test(p.status)) {
@@ -657,7 +680,7 @@
           if (BUSY_STATES.includes(state)) return;
           over(state, msg);
           done();
-        }, { key, code: item.code, grading: item.grading });
+        }, { key, code: item.code, grading: item.grading, isLast: (p) => this.isLast(p) });
       }), { ms: PRESS_BY_MS, run: () => over('fail', OTHER_TAB) });
     },
 
@@ -824,7 +847,4 @@
       });
     }
   });
-
-  // Exposed for tests.
-  globalThis.TSSPlusPass = { pageKey, cleanHash };
 })();

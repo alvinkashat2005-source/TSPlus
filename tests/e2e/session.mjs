@@ -91,7 +91,30 @@ const slowRun = (async () => {
     check('...and its buttons are not in TS+\'s search', found.length === 0, JSON.stringify(found));
     await c2.close();
 })();
+// "Keep me signed in" asks TSS for its page every few minutes (here every half second), and stops when it is off.
+const keepRun = (async () => {
+  const often = quicker('src/content/features/session.js', {});
+  const file = path.join(often, 'src/content/features/session.js');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('8 * 60 * 1000', '500'));
+  const { ctx: c3, setSettings } = await launch({ ext: often });
+  const page = await c3.newPage();
+  await page.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await page.waitForFunction(() => document.getElementById('tssplus-root'));
+  let asked = 0;
+  page.on('request', (r) => { if (r.resourceType() === 'fetch' && r.url() === 'https://tss.ucsd.edu/fiori') asked++; });
+  const count = async (ms) => { asked = 0; await page.waitForTimeout(ms); return asked; };
+  const on = await count(2200);
+  await setSettings({ keepAlive: false });
+  await page.waitForTimeout(700);
+  const off = await count(1800);
+  await setSettings({ keepAlive: true });
+  await page.waitForTimeout(700);
+  const again = await count(1800);
+  check('"Keep me signed in" works while it is on, stops when off, and starts again', on >= 2 && off === 0 && again >= 2, JSON.stringify([on, off, again]));
+  await c3.close();
+})();
 for (const part of shared) await part();
 await slowRun;
+await keepRun;
 await ctx.close();
 done();

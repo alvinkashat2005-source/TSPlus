@@ -27,6 +27,14 @@ import { launch, quicker, check, done, shots } from './common.mjs';
   const rp = await pp.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '');
   check('ratings: tapping it shows rating, difficulty, would-take-again and reviews inside TSS', /4\.4/.test(rp) && /2\.6/.test(rp) && /83%/.test(rp) && /Clear grading/.test(rp) && /Clear lectures and fair exams/.test(rp), rp.slice(0, 300));
   if (shots) await pp.screenshot({ path: path.join(shots, 'rmp-panel.png') });
+  // UI5 puts another class's instructor in the same link: the last one's rating must not stay beside the name.
+  await pp.evaluate(() => { document.getElementById('tssplus-root').shadowRoot.querySelector('.panel-scrim')?.click(); window.prof = document.getElementById('soc-prof').textContent; document.getElementById('soc-prof').textContent = 'Morgan Vale'; });
+  await pp.waitForTimeout(1200);
+  const chips = () => pp.evaluate(() => { const out = []; for (let n = document.getElementById('soc-prof').nextElementSibling; n && n.classList.contains('tssp-rmp'); n = n.nextElementSibling) out.push(`${n.dataset.q}:${n.dataset.state}`); return out; });
+  const other = await chips();
+  check('ratings: another instructor in the same place gets their own chip only', other.length === 1 && other[0].startsWith('morgan vale'), JSON.stringify(other));
+  await pp.evaluate(() => { document.getElementById('soc-prof').textContent = window.prof; });
+  await pp.waitForTimeout(800);
   const before = rmpCalls.length;
   await pp.reload();
   await pp.waitForFunction(() => /4\.4/.test(document.querySelector('#soc-prof + .tssp-rmp')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});

@@ -207,6 +207,33 @@ const groups = {
     await w.ctx.close();
   },
 
+  async starOfTheLastClass() {
+    // 230 is starred. 231 was saved without the star; 232 is neither. Going straight from 230 to each of them,
+    // TSS still shows 230, star and all, until the next class is there.
+    const w = await world({ classes: [231], say: { 230: { loadMs: 100 }, 231: { loadMs: 1200 }, 232: { loadMs: 1200 } } });
+    await w.page.evaluate(() => { localStorage.setItem('mockKeepOld', '1'); localStorage.setItem('mockWish', '[230]'); });
+    const list = () => w.sw.evaluate(async () => (await chrome.storage.local.get('passClasses')).passClasses.map((c) => `${c.key.split('/')[4]}:${c.code}`).sort().join());
+    await w.go(pkg(230));
+    await w.page.waitForFunction(() => /Wishlisted/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 6000 }).catch(() => {});
+    check('a starred class is saved', (await list()) === '230:ABC-230,231:ABC-231', await list());
+    await w.go(pkg(231), 3000);
+    check('straight from it to a class saved without the star: that one stays saved', (await list()) === '230:ABC-230,231:ABC-231', await list());
+    check('...and says so', /Saved for your pass/.test(await w.page.locator('.tssp-pass-save').textContent().catch(() => '')));
+    await w.go(pkg(230), 1500);
+    // The browser tells of a new address a moment after it changed; TS+ can look at the page in between.
+    await w.page.evaluate((h) => {
+      addEventListener('hashchange', (e) => { e.stopImmediatePropagation(); setTimeout(() => dispatchEvent(new HashChangeEvent('hashchange', { oldURL: e.oldURL, newURL: e.newURL })), 600); }, { capture: true, once: true });
+      location.hash = h;
+      document.body.append(document.createElement('i')); // something changes, so TS+ looks
+    }, pkg(231));
+    await w.page.waitForTimeout(3500);
+    check('...also when TS+ looks before the browser has told of the new address', (await list()) === '230:ABC-230,231:ABC-231', await list());
+    await w.go(pkg(230), 1500);
+    await w.go(pkg(232), 3000);
+    check('straight from it to a class not starred: that one is not saved, under either name', (await list()) === '230:ABC-230,231:ABC-231', await list());
+    await w.ctx.close();
+  },
+
   // ---------- Time limits ----------
   async greyForever() {
     const w = await world({ ext: quicker(PASS, { GREY_MS: 2500 }), classes: [218] });

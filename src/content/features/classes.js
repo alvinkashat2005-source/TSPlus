@@ -49,6 +49,18 @@
     if (el && el.getAttribute('data-tssp-hide') !== REASON) ctx.hideEl(el, REASON);
   }
 
+  /*
+   * UI5 fills the rows and boxes it has with the next class instead of making new ones. What was
+   * put away or added for one class has to go when it does not hold for the next: a "Cancelled"
+   * where "Scheduled" was, or a time TS+ cannot read where it wrote another class's.
+   */
+  function show(ctx, el) {
+    if (el && el.getAttribute('data-tssp-hide') === REASON) ctx.unhideEl(el);
+  }
+  function drop(el, key) {
+    if (el && el.matches(`[${ADDED}="${key}"]`)) el.remove();
+  }
+
   /** One of the course's facts as a few words ("4 units"), or '' when it says nothing. */
   function fact(title, values) {
     const v = values.find(Boolean);
@@ -112,7 +124,11 @@
           const f = fact(title, values);
           if (f) facts.push(f);
         }
-        if (!facts.length) continue;
+        if (!facts.length) {
+          show(ctx, cntr);
+          drop(cntr.previousElementSibling, 'facts');
+          continue;
+        }
         const line = facts.join(' · ');
         place(ctx, cntr, 'before', 'facts', line, () => h('div', { class: 'tssp-soc-facts' }, line));
         hide(ctx, cntr);
@@ -135,6 +151,9 @@
           const line = facts.join(' · ');
           place(ctx, facets, 'before', 'facts', line, () => h('div', { class: 'tssp-soc-facts' }, line));
           hide(ctx, facets);
+        } else {
+          show(ctx, facets);
+          drop(facets.previousElementSibling, 'facts');
         }
       }
 
@@ -143,7 +162,7 @@
       const bar = page.querySelector('.socSectionsToolbar');
       if (bar) {
         if (blocks.length && blocks.length < SECTION_SEARCH_MIN && !(bar.querySelector('input') || {}).value) hide(ctx, bar);
-        else if (bar.getAttribute('data-tssp-hide') === REASON) ctx.unhideEl(bar);
+        else show(ctx, bar);
       }
 
       for (const block of blocks) this.tidySection(block);
@@ -172,6 +191,9 @@
           const tone = open === 0 ? 'full' : state.toLowerCase();
           place(ctx, title, 'append', 'seats', `${line}|${tone}`, () => h('div', { class: `tssp-soc-seats tssp-soc-${tone}` }, line));
           hide(ctx, seats);
+        } else {
+          show(ctx, seats);
+          drop(title.lastElementChild, 'seats');
         }
       }
 
@@ -182,11 +204,18 @@
         if (!val) continue;
         if (/^event schedule$/i.test(hdr)) {
           if (this.schedule(val)) row.setAttribute(MARK, 'sched');
-        } else if (/^location$/i.test(hdr) && /^uc san diego$/i.test(text(val))) {
-          hide(ctx, row);
+          else row.removeAttribute(MARK);
+        } else if (/^location$/i.test(hdr)) {
+          if (/^uc san diego$/i.test(text(val))) hide(ctx, row);
+          else show(ctx, row);
         } else if (/^(event )?status$/i.test(hdr)) {
-          if (/^(scheduled|active|open)$/i.test(text(val))) hide(ctx, row);
-          else row.setAttribute(MARK, 'alert');
+          if (/^(scheduled|active|open)$/i.test(text(val))) {
+            hide(ctx, row);
+            row.removeAttribute(MARK);
+          } else {
+            show(ctx, row);
+            row.setAttribute(MARK, 'alert');
+          }
         }
       }
 
@@ -205,7 +234,7 @@
           const dull = cells.length === rows.length && cells.every((td) => same.test(text(td)));
           for (const el of [th, ...cells]) {
             if (dull) hide(ctx, el);
-            else if (el.getAttribute('data-tssp-hide') === REASON) ctx.unhideEl(el);
+            else show(ctx, el);
           }
         });
       }
@@ -217,7 +246,11 @@
       const span = val.querySelector(':scope > .sapMText') || val.firstElementChild;
       const raw = text(span);
       const parts = globalThis.TSSPlusParse.formatEventSchedule(raw);
-      if (!parts || !span) return false;
+      if (!parts || !span) {
+        show(this.ctx, span);
+        drop(span && span.nextElementSibling, 'sched');
+        return false;
+      }
       place(this.ctx, span, 'after', 'sched', raw, () => h('div', { class: 'tssp-soc-sched' }, parts.map((p) =>
         h('div', { class: `tssp-soc-meet${p.kind === 'exam' ? ' tssp-soc-exam' : ''}` },
           h('b', {}, p.kind === 'exam' ? `${p.label}${p.day ? ' ' + p.day : ''}` : p.label),

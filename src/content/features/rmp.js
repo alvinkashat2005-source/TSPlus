@@ -111,12 +111,15 @@
 
     apply() {
       if (!document.body) return;
-      for (const { el, name, box } of findNames(document)) {
-        const query = globalThis.TSSPlusParse.professorQuery(name);
-        // Another instructor was picked in the box (or it was emptied): the last one's chip goes.
-        if (box) {
-          for (const c of [...el.parentElement.children]) if (c.classList.contains('tssp-rmp') && c.getAttribute('data-q') !== query) c.remove();
-        }
+      const found = findNames(document).map((f) => ({ ...f, query: globalThis.TSSPlusParse.professorQuery(f.name) }));
+      const here = new Map(); // element -> who is in it now
+      for (const { el, query } of found) here.set(el, [...(here.get(el) || []), query]);
+      for (const { el, name, query, box } of found) {
+        // Somebody else is there now (picked in a box, or TSS put another class in the row): the last one's chip goes.
+        const old = [];
+        if (box) old.push(...[...el.parentElement.children].filter((c) => c.classList.contains('tssp-rmp')));
+        else for (let c = el.nextElementSibling; c && c.classList.contains('tssp-rmp'); c = c.nextElementSibling) old.push(c);
+        for (const c of old) if (!here.get(el).includes(c.getAttribute('data-q'))) c.remove();
         if (!query) continue;
         // Already has its chip right after it (one chip per name for text values).
         let next = el.nextElementSibling;
