@@ -1,14 +1,17 @@
 /*
- * Phone fixes that apply across TSS, based on snapshots of the real pages
+ * Fixes that apply across TSS, based on snapshots of the real pages
  * (Schedule of Classes, Academic History, My Timetable and others):
  *
  *  - Compact tables: on phones, UI5 tables move extra columns into a "pop-in"
  *    under each row, one field per line. In Academic History that made every
  *    course about 320px tall. The pop-in becomes a 3-column grid (CSS in
- *    page.css); long values get a full row.
+ *    page.css); long values get a full row. On computers those details share
+ *    one line.
  *  - Fewer filters: Schedule of Classes stacks 13 filter fields (about 900px)
  *    above the results. The search box, required filters, filled-in filters
  *    and the one you are typing in stay; the rest fold behind "More filters".
+ *    On computers that turns three rows of filters into one. Whether you left
+ *    them open is remembered.
  *  - Fit to phone: page header photos shrink and the timetable uses the full
  *    screen width (CSS only, in page.css).
  *  - Forms (the TEA request): fields with a fixed 30% width and the questions
@@ -25,6 +28,7 @@
   const WIDE_TEXT = 22; // pop-in values longer than this get a row of their own
   const THIN_COL = 40; // a named table column narrower than this shows one letter per line
   const REASON = 'filters';
+  const OPEN_KEY = 'filtersOpen'; // filter bars you opened with "More filters"
   const HEAD_MOVE = 30; // px of scrolling in one direction before the top bar moves
   const HEAD_TOP = 60; // the bar always shows above this scroll position
   const HEAD_SETTLE = 400; // ms to ignore scrolling after the bar moves (the page resizes)
@@ -57,7 +61,10 @@
       addEventListener('hashchange', this.onRoute);
       this.onHeadFocus = (e) => e.target.closest && e.target.closest('#header-shellArea') && this.showHead();
       document.addEventListener('focusin', this.onHeadFocus, true);
-      ctx.onReady(this.run);
+      ctx.store.get(OPEN_KEY, []).then((keys) => {
+        this.openBars = new Set([...keys, ...this.openBars]);
+        ctx.onReady(this.run);
+      });
     },
     update() {
       this.apply();
@@ -85,9 +92,9 @@
       html.classList.toggle('tssp-tables', !!s.compactTables);
       html.classList.toggle('tssp-phonefit', !!s.phoneFit);
       if (s.compactTables) this.markWideValues();
-      if (s.phoneFit && this.phone.matches) this.fitTables();
+      if (s.phoneFit) this.fitTables();
       else this.unfitTables();
-      if (s.compactFilters && this.phone.matches) this.foldFilters();
+      if (s.compactFilters) this.foldFilters();
       else this.removeFilters();
       const head = document.getElementById('header-shellArea');
       const auto = Boolean(s.autoHideHeader && this.phone.matches && head);
@@ -192,6 +199,7 @@
           e.preventDefault();
           if (this.openBars.has(key)) this.openBars.delete(key);
           else this.openBars.add(key);
+          this.ctx.store.set(OPEN_KEY, [...this.openBars]);
           this.apply();
         });
       }

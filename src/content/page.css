@@ -598,6 +598,38 @@ html.tssp-ovpdesk.tssp-cal [data-tssp-spot="classes"] .sapUiCalItem { height: 34
   }
 }
 
+/* The same fixes on computers, where there is room for one line. */
+@media (min-width: 641px) {
+  /* Details UI5 stacks under a row (TEA requests' "Submission Date") share a line. */
+  html.tssp-tables .sapMListTblSubCnt:not([data-tssp-soc]) {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+    gap: 2px 28px !important;
+    padding-top: 0 !important;
+    padding-bottom: 8px !important;
+  }
+  html.tssp-tables .sapMListTblSubCnt:not([data-tssp-soc]) > .sapMListTblSubCntRow {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  /* Academic History's photo is taller than everything beside it. */
+  html.tssp-phonefit .sapFDynamicPageHeader .sapFAvatar:is(.sapFAvatarCustom, .sapFAvatarXL) {
+    width: 104px !important;
+    height: 104px !important;
+  }
+  html.tssp-phonefit .sapFDynamicPageHeader .sapFAvatarCustom > .sapFAvatarImageHolder {
+    width: 100% !important;
+    height: 100% !important;
+  }
+  html.tssp-phonefit table[data-tssp-fit] {
+    table-layout: auto !important;
+  }
+  html.tssp-phonefit table[data-tssp-fit] > thead > tr > th.sapMListTblHeaderCell {
+    width: auto !important;
+  }
+}
+
 /* "More filters" button added under folded filter bars (phone.js). */
 .tssp-filter-toggle {
   display: block;
@@ -642,6 +674,43 @@ html.tssp-dark .tssp-filter-toggle {
 }
 .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd > .sapUiVlt > .sapUiVltCell:first-child:not(:has(:is(.sapMText, .sapMLabel):not(:empty))) {
   display: none !important;
+}
+
+/* Computers: what is left of the filters, Go, Adapt Filters and "More filters" sit in one row. */
+@media (min-width: 641px) {
+  .sapUiMdcFilterBarBase:has(> .tssp-filter-toggle) {
+    display: flex !important;
+    align-items: flex-end !important;
+    gap: 8px;
+    height: auto !important;
+  }
+  .sapUiMdcFilterBarBase:has(> .tssp-filter-toggle) > .sapUiAFLayout {
+    flex: 1 1 auto !important;
+    min-width: 0;
+  }
+  .sapUiMdcFilterBarBase > .tssp-filter-toggle {
+    flex: none;
+    width: auto;
+    min-height: 26px;
+    margin: 0 0 3px;
+    padding: 4px 12px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+  }
+  .sapUiMdcFilterBarBase > .tssp-filter-toggle:hover {
+    background: var(--tssp-hover);
+  }
+  .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutItem:not(.sapUiAFLayoutSpacer) {
+    flex: 0 1 230px !important;
+  }
+  .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutSpacer {
+    display: none !important;
+  }
+  .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd {
+    width: auto !important;
+    margin: 0 0 0 auto !important;
+    align-self: flex-end !important;
+  }
 }
 
 /* ---------- Dark mode polish ---------- */
@@ -1224,6 +1293,20 @@ ul[data-tssp-sorted] > li[data-tssp-done]::before {
   color: var(--tssp-text);
   font: 700 16px/20px var(--tssp-font);
 }
+@media (min-width: 641px) {
+  /* Two lines per course: name and units, then section, quarter and status. */
+  ul[data-tssp-sorted] .sapMObjLItem { min-height: 0 !important; height: auto !important; padding-top: 10px !important; padding-bottom: 10px !important; }
+  ul[data-tssp-sorted] .sapMObjLItem :is(.sapMLIBContent, .sapMObjLTopRow, .sapMObjLBottomRow) { min-height: 0 !important; height: auto !important; padding: 0 !important; }
+  ul[data-tssp-sorted] .sapMObjLNumberDiv { width: auto !important; min-width: 0 !important; }
+  ul[data-tssp-sorted] .sapMObjectNumberInner { white-space: nowrap; }
+  ul[data-tssp-sorted] :is(.sapMObjectNumberText, .sapMObjectNumberUnit) { display: inline !important; font-size: 14px !important; }
+  ul[data-tssp-sorted] .sapMObjectNumberUnit { margin-left: 4px !important; }
+  ul[data-tssp-sorted] .sapMObjLBottomRow { display: flex !important; clear: both; width: 100%; align-items: baseline; gap: 0 24px; padding-top: 4px !important; }
+  ul[data-tssp-sorted] .sapMObjLAttrRow { flex: none; width: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+  ul[data-tssp-sorted] :is(.sapMObjLAttrDiv, .sapMObjLStatusDiv) { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  ul[data-tssp-sorted] .sapMObjLAttrRow:has(.sapMObjLStatusDiv) { order: 9; margin-left: auto !important; display: flex !important; gap: 24px; }
+  ul[data-tssp-sorted] .sapMObjLAttrDiv[data-tssp-twice] { display: none !important; }
+}
 
 /* Enrollment page on every screen: no decorative round icon, no empty space under the fields, and the status in the size of the rest. */
 [data-tssp-enroll-page] :is(.sapUxAPObjectPageHeaderContentImageContainer, .sapUxAPObjectPageHeaderObjectImageContainer),
@@ -1235,7 +1318,28 @@ ul[data-tssp-sorted] > li[data-tssp-done]::before {
   [data-tssp-enroll-page] .sapUxAPObjectPageHeaderContent { padding-top: 20px !important; }
   [data-tssp-enroll-page] [data-tssp-fields] { flex-wrap: wrap; column-gap: 32px; }
   [data-tssp-enroll-page] [data-tssp-fields] > [data-tssp-field][data-tssp-field] { margin: 12px 0 0 !important; }
-  [data-tssp-field] .sapMObjectStatusLarge { padding-top: 3px !important; }
+  [data-tssp-field] .sapMObjectStatusLarge { padding-top: 0 !important; }
+  /* Values line up, and the ones you can change are boxes you click, with TSS's own arrow at the end. */
+  [data-tssp-field] > .sapMFlexItem:last-child { display: flex !important; align-items: center !important; min-height: 32px !important; height: auto !important; }
+  [data-tssp-field] [data-tssp-pick], [data-tssp-field][data-tssp-field] > [data-tssp-pick] {
+    display: inline-flex !important;
+    align-items: center !important;
+    min-height: 32px !important;
+    padding: 0 2px 0 10px !important;
+    margin-left: -10px !important;
+    box-sizing: border-box !important;
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent) !important;
+    border-radius: 8px !important;
+    cursor: pointer;
+  }
+  [data-tssp-field] [data-tssp-pick]:hover { background: var(--tssp-hover) !important; }
+  [data-tssp-field] [data-tssp-pick] > .sapMFlexItem { height: auto !important; }
+  [data-tssp-field] button.sapMBtnDisabled { display: none !important; }
+  button[data-tssp-enroll] { min-width: 160px !important; height: 36px !important; }
+  button[data-tssp-enroll] > .sapMBtnInner {
+    display: flex !important; align-items: center !important; justify-content: center !important;
+    width: 100% !important; height: 32px !important; border-radius: 8px !important; font-size: 15px !important; font-weight: 700 !important;
+  }
   [data-tssp-field] .sapMObjectStatusLarge .sapMObjStatusText { font-size: 14px !important; line-height: 1.2 !important; font-weight: 700 !important; }
 }
 

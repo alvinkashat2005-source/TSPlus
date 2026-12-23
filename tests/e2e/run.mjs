@@ -318,7 +318,7 @@ await page.keyboard.press('Escape');
 await page.evaluate(() => { location.hash = '#Shell-home'; });
 await page.waitForTimeout(300);
 
-// Other TSS pages on a computer: phone fixes stay off
+// Other TSS pages on a computer
 {
   const dp = await ctx.newPage();
   await dp.goto('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
@@ -401,13 +401,37 @@ await page.waitForTimeout(300);
   check('My Courses: completed courses are at the bottom, newest first', JSON.stringify(mc.order) === JSON.stringify(['XYZ-010', 'ABC-101', 'ABC-125', 'XYZ-005']) && mc.heading === 'mc-ABC-125', JSON.stringify(mc));
   check('My Courses opens the course picked on the home page', mc.opened === 'XYZ-010' && mc.left === null, JSON.stringify(mc));
   await dp.evaluate(() => { document.getElementById('__xmlview2--mymodList-listUl').remove(); location.hash = '#YStudent-myAcademicHistory'; });
-  const d = await dp.evaluate(() => ({
-    pop: Math.round(document.querySelector('.sapMListTblSubRow').getBoundingClientRect().height),
-    photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),
-    hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length,
-    toggle: !!document.querySelector('.tssp-filter-toggle')
-  }));
-  check('computer: tables, filters and photos are left as TSS made them', d.pop > 200 && d.photo === 150 && d.hidden === 0 && !d.toggle, JSON.stringify(d));
+  // The phone fixes that also help on a computer: filters in one row, details under a row on one line, a smaller photo.
+  const readDesk = () => dp.evaluate(() => {
+    const shown = (e) => e.getClientRects().length > 0;
+    const items = [...document.querySelectorAll('#soc-layout > .sapUiAFLayoutItem:not(.sapUiAFLayoutSpacer)')].filter(shown);
+    const mid = (e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; };
+    const btn = document.querySelector('.tssp-filter-toggle');
+    return { shown: items.map((e) => e.dataset.filter), tops: new Set(items.map((e) => Math.round(e.getBoundingClientRect().top))).size, btn: btn && btn.textContent,
+      btnW: btn ? Math.round(btn.getBoundingClientRect().width) : 0, go: btn ? Math.abs(mid(btn) - mid(document.getElementById('soc-go'))) : 99, goLeft: document.getElementById('soc-go').getBoundingClientRect().left > items[items.length - 1].getBoundingClientRect().right - 1,
+      pop: Math.round(document.querySelector('.sapMListTblSubRow').getBoundingClientRect().height), photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width) };
+  });
+  const d = await readDesk();
+  check('computer: the filters you need are in one row with Go and "More filters"', JSON.stringify(d.shown) === JSON.stringify(['search', 'Academic Year', 'Term', 'Instructor']) && d.tops === 1 && d.btn === 'More filters (10)' && d.btnW < 200 && d.go < 20 && d.goLeft, JSON.stringify(d));
+  check('computer: details under a row share a line, and the header photo is smaller', d.pop < 90 && d.photo === 104, JSON.stringify(d));
+  await dp.locator('.tssp-filter-toggle').click();
+  await dp.waitForTimeout(300);
+  const dOpen = await readDesk();
+  check('computer: "More filters" shows them all', dOpen.shown.length === 14 && dOpen.btn === 'Fewer filters', JSON.stringify(dOpen));
+  await dp.reload();
+  await dp.waitForFunction(() => document.querySelector('.tssp-filter-toggle'), null, { timeout: 5000 }).catch(() => {});
+  check('computer: filters you left open stay open', (await readDesk()).shown.length === 14, JSON.stringify(await readDesk()));
+  await dp.locator('.tssp-filter-toggle').click();
+  // SAP's shorthand in plain words
+  await dp.evaluate(() => {
+    const box = document.createElement('div');
+    box.id = 'words';
+    box.innerHTML = ['4 CRH', '1 CRH', 'CRH', 'CNV - Letter Grade', 'Validity: 03/15/2024 - 12/31/9999', '12/31/9999'].map((t) => `<p>${t}</p>`).join('') + '<div id="customer.my.holds::YUCSD_C_MYHOLDSList--t"><p>No items available.</p></div>';
+    document.body.append(box);
+  });
+  await dp.waitForFunction(() => /units/.test(document.getElementById('words').textContent), null, { timeout: 4000 }).catch(() => {});
+  const words = await dp.evaluate(() => [...document.querySelectorAll('#words p')].map((x) => x.textContent));
+  check('SAP shorthand is put in plain words', JSON.stringify(words) === JSON.stringify(['4 units', '1 unit', 'units', 'Letter Grade', 'Validity: 03/15/2024 - no end date', 'No end date', 'You have no holds.']), JSON.stringify(words));
   await dp.close();
 }
 

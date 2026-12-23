@@ -4,6 +4,8 @@
  *  - Courses going on or coming up are at the top, soonest first; the ones you
  *    completed are under them, newest first. TSS mixes them. Rows are only
  *    reordered on screen (CSS order), so TSS's own list is untouched.
+ *  - On computers each course takes two lines instead of four: its section and
+ *    quarter side by side, without the course code TSS repeats above them.
  *  - A course clicked under "Enrolled Courses" on the home page opens here:
  *    home.js leaves a note saying which one, and this presses its row once the
  *    list is up. If it is not in the list, My Courses just stays open.
@@ -46,6 +48,7 @@
         ul.removeAttribute('data-tssp-sorted');
         for (const li of ul.children) this.set(li, '', false);
       }
+      document.querySelectorAll('[data-tssp-twice]').forEach((el) => el.removeAttribute('data-tssp-twice'));
     },
 
     set(li, order, first) {
@@ -65,6 +68,11 @@
           (a.done ? b.q.localeCompare(a.q) : a.q.localeCompare(b.q)) || a.i - b.i);
         const firstDone = sorted.find((r) => r.done);
         const mixed = firstDone && !sorted[0].done;
+        for (const { li } of rows) {
+          const [code, section] = li.querySelectorAll('.sapMObjLAttrDiv');
+          const twice = Boolean(code && section && text(code) && text(section).startsWith(`${text(code)} (`));
+          if (code && twice !== code.hasAttribute('data-tssp-twice')) code.toggleAttribute('data-tssp-twice', twice);
+        }
         sorted.forEach((r, n) => this.set(r.li, String(n + 1), Boolean(mixed) && r === firstDone));
         for (const li of ul.children) if (!li.matches('li.sapMObjLItem')) this.set(li, '999', false);
         if (!ul.hasAttribute('data-tssp-sorted')) ul.setAttribute('data-tssp-sorted', '');
