@@ -382,6 +382,23 @@ await page.waitForTimeout(300);
   const beside = await dp.evaluate(() => { const c = document.querySelector('#form-wide .tssp-rmp').getBoundingClientRect(); return c.width > 0; });
   check('the rating chip shows', beside);
   check('instructor in a form gets a rating, and tags shown as text are cleaned up', soc.chip && soc.tags === 'Upload it below.' && soc.mods === 'Courses (7)', JSON.stringify(soc));
+  // An instructor picked in a box (the TEA request): the rating follows the box, not hidden text beside it, and changes with it.
+  await dp.evaluate(() => {
+    const f = document.createElement('div');
+    f.id = 'form-pick';
+    f.className = 'sapUiForm';
+    f.innerHTML = '<div class="sapUiFormResGridCont"><div class="sapUiRespGridBreak"><span class="sapMLabel">Instructor:</span></div><div id="pick-cell"><div class="sapMFlexBox"><div class="sapMInputBase"><input class="sapMInputBaseInner" id="pick" value="Riley Stone"><span class="sapUiPseudoInvisibleText">1 suggestion</span></div></div></div></div>';
+    document.body.append(f);
+  });
+  await dp.waitForFunction(() => document.querySelector('#pick-cell > .tssp-rmp'), null, { timeout: 5000 }).catch(() => {});
+  const picked = () => dp.evaluate(() => ({ q: [...document.querySelectorAll('#form-pick .tssp-rmp')].map((c) => c.getAttribute('data-q')), beside: (() => { const c = document.querySelector('#pick-cell > .tssp-rmp'); const i = document.getElementById('pick').getBoundingClientRect(); return !!c && c.getBoundingClientRect().left >= i.right - 1 && Math.abs(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2 - i.top - i.height / 2) < 8; })() }));
+  const pick1 = await picked();
+  await dp.fill('#pick', 'Jordan Quill');
+  await dp.evaluate(() => document.getElementById('pick').blur());
+  await dp.waitForTimeout(900);
+  const pick2 = await picked();
+  check('an instructor picked in a form gets the right rating, beside the box', JSON.stringify(pick1.q) === '["riley stone"]' && pick1.beside && JSON.stringify(pick2.q) === '["jordan quill"]', JSON.stringify([pick1, pick2]));
+  await dp.evaluate(() => { document.getElementById('form-pick').remove(); });
   await dp.evaluate(() => { document.getElementById('soc-wide').remove(); document.getElementById('form-wide').remove(); });
   // "Go To Enrollment" opens in this tab; with Ctrl or Command held it still gets its own.
   await dp.evaluate(() => {

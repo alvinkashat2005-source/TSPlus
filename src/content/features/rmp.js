@@ -47,7 +47,12 @@
       if (label.closest('#tssplus-root') || !LABEL.test(text(label).replace(/\s*:$/, ''))) continue;
       const cell = label.closest('.sapUiRespGridBreak, .sapUiFormElementLbl');
       const val = cell && cell.nextElementSibling;
-      if (val && !val.matches('.sapUiRespGridBreak') && text(val)) addFrom(val);
+      if (!val || val.matches('.sapUiRespGridBreak')) continue;
+      // A box you type or pick the instructor in (the TEA request): what is in it, once you are done with it.
+      const input = val.querySelector('input.sapMInputBaseInner');
+      if (input) {
+        if (input !== document.activeElement) out.push({ el: [...val.children].find((c) => c.contains(input)), name: input.value.trim(), box: true });
+      } else if (text(val)) addFrom(val);
     }
     // A column of a table.
     for (const table of root.querySelectorAll('table.sapMListTbl')) {
@@ -91,6 +96,8 @@
         }, 50);
       };
       document.addEventListener('visibilitychange', this.onVisible);
+      this.onLeave = () => setTimeout(this.run, 300); // done picking an instructor
+      document.addEventListener('focusout', this.onLeave, true);
     },
     update() {
       this.apply();
@@ -98,13 +105,18 @@
     stop() {
       this.unsub && this.unsub();
       document.removeEventListener('visibilitychange', this.onVisible);
+      document.removeEventListener('focusout', this.onLeave, true);
       document.querySelectorAll('.tssp-rmp').forEach((el) => el.remove());
     },
 
     apply() {
       if (!document.body) return;
-      for (const { el, name } of findNames(document)) {
+      for (const { el, name, box } of findNames(document)) {
         const query = globalThis.TSSPlusParse.professorQuery(name);
+        // Another instructor was picked in the box (or it was emptied): the last one's chip goes.
+        if (box) {
+          for (const c of [...el.parentElement.children]) if (c.classList.contains('tssp-rmp') && c.getAttribute('data-q') !== query) c.remove();
+        }
         if (!query) continue;
         // Already has its chip right after it (one chip per name for text values).
         let next = el.nextElementSibling;

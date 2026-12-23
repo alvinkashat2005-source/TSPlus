@@ -54,6 +54,15 @@ check('the next-step button sits in its step, not over it', on.next === 'static'
 check('request list details line up on the left and none is cut off', on.left && !on.cut, o);
 if (process.argv[2]) await page.screenshot({ path: path.join(process.argv[2], 'tea.png'), fullPage: true });
 
+// The same form on a computer: fields one width, two on a line sharing it, answers across.
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.waitForTimeout(500);
+const wide = await read();
+check('computer: fields are one width, and two on a line share it', wide.grade === 520 && Math.abs(wide.year - wide.term) < 3 && wide.year > 220, JSON.stringify(wide));
+check('computer: answers use the width of the form', wide.answer > 700, JSON.stringify(wide));
+await page.setViewportSize({ width: 384, height: 719 });
+await page.waitForTimeout(400);
+
 await sw.evaluate(async () => {
   const cur = (await chrome.storage.sync.get('settings')).settings || {};
   await chrome.storage.sync.set({ settings: Object.assign(cur, { phoneFit: false }) });

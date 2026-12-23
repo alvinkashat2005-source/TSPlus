@@ -630,6 +630,74 @@ html.tssp-ovpdesk.tssp-cal [data-tssp-spot="classes"] .sapUiCalItem { height: 34
   }
 }
 
+/* The TEA request on computers. */
+@media (min-width: 641px) {
+  /* Who you are, on one line over the steps. */
+  html.tssp-phonefit .sapMVBox:has(> .sapMWizard, > .sapMFlexItem > .sapMWizard) > .sapMFlexItem:first-child > .sapUiSimpleForm .sapUiFormResGridCont {
+    display: grid !important;
+    grid-template-rows: auto auto auto;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    column-gap: 40px;
+    padding: 0 16px 12px !important;
+  }
+  html.tssp-phonefit .sapMVBox:has(> .sapMWizard, > .sapMFlexItem > .sapMWizard) > .sapMFlexItem:first-child > .sapUiSimpleForm .sapUiFormResGridCont > div {
+    float: none !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  html.tssp-phonefit .sapMVBox:has(> .sapMWizard, > .sapMFlexItem > .sapMWizard) > .sapMFlexItem:first-child > .sapUiSimpleForm .sapUiFormResGridCont > div:has(.sapMTitle) {
+    grid-row: 1;
+    grid-column: 1 / span 6;
+  }
+  html.tssp-phonefit .sapMVBox:has(> .sapMWizard, > .sapMFlexItem > .sapMWizard) > .sapMFlexItem:first-child > .sapUiSimpleForm :is(.sapMText, .sapMLabel) {
+    width: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    text-align: left !important;
+  }
+  /* Fields all one width, wide enough to read what you picked; two that share a line share it. */
+  html.tssp-phonefit .sapMWizardStep .sapUiFormResGridCont > div > .sapMInputBase:not(.sapMTextArea),
+  html.tssp-phonefit .sapMWizardStep .sapUiFormResGridCont > div > .sapMHBox:has(> .sapMFlexItem > .sapMInputBase) {
+    width: 520px !important;
+    max-width: 100% !important;
+  }
+  html.tssp-phonefit .sapMWizardStep .sapUiFormResGridCont > div > .sapMHBox > .sapMFlexItem:has(> .sapMInputBase) {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  html.tssp-phonefit .sapMWizardStep .sapUiFormResGridCont > div > .sapMHBox > .sapMFlexItem > .sapMInputBase {
+    display: flex !important;
+    width: auto !important;
+  }
+  html.tssp-phonefit .sapMWizardStep .sapUiFormResGridCont > div > :is(.sapMInputBase:not(.sapMTextArea), .sapMHBox > .sapMFlexItem > .sapMInputBase) > .sapMInputBaseContentWrapper,
+  html.tssp-phonefit .sapMWizardStep .sapUiFormResGridCont > div > .sapMHBox > .sapMFlexItem > .sapMInputBase > .sapMInputBaseContentWrapper {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+  }
+  /* The questions line up with the fields above them, not in a narrow column in the middle. */
+  html.tssp-phonefit .qnaAlignedBlock {
+    align-self: stretch !important;
+    width: auto !important;
+    max-width: none !important;
+    margin-left: calc(16.667% - 43px) !important;
+    margin-right: 0 !important;
+  }
+  html.tssp-phonefit .qnaAlignedBlock .sapMHBox > .sapMVBox {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  html.tssp-phonefit .qnaAlignedBlock .sapMTextArea {
+    width: 100% !important;
+  }
+}
+@media (min-width: 1504px) {
+  html.tssp-phonefit .qnaAlignedBlock {
+    margin-left: calc(25% - 43px) !important;
+  }
+}
+
 /* "More filters" button added under folded filter bars (phone.js). */
 .tssp-filter-toggle {
   display: block;
@@ -1239,8 +1307,9 @@ html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="alert"] .sapMListTblSubCntVal
   white-space: nowrap;
 }
 /* In a form, the name can take the whole line: the chip goes beside it, not under it. */
-.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) { display: flex; flex-wrap: wrap; align-items: center; }
-.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) > .sapMText { flex: 0 1 auto; width: auto; }
+.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) { display: flex !important; flex-wrap: wrap; align-items: center; }
+.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) > .sapMText { flex: 0 1 auto; width: auto !important; }
+.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) > .sapMFlexBox { flex: 0 1 auto; }
 .sapUiForm .tssp-rmp { vertical-align: top; margin-top: -3px; margin-bottom: -3px; }
 .tssp-rmp-star { color: #c69214; }
 .tssp-rmp[data-state="good"] { background: #dff3e4; color: #1c5e2f; }
