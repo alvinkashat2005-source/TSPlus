@@ -33,10 +33,29 @@
     return merge(data[STORAGE_KEY]);
   }
 
-  async function save(patch) {
-    const next = merge(Object.assign(await load(), patch));
-    await chrome.storage.sync.set({ [STORAGE_KEY]: next });
-    return next;
+  /*
+   * Saves changes, one write at a time, each from what is stored by then. Changes made
+   * while a write is under way go out together in the next one, so none undoes another.
+   * Rejects when the browser will not keep them: sync storage takes 8 KB for this item
+   * and 120 writes a minute.
+   */
+  let last = Promise.resolve();
+  let waiting = null; // the write that has not begun: { patch, done }
+  function save(patch) {
+    if (waiting) {
+      Object.assign(waiting.patch, patch);
+      return waiting.done;
+    }
+    const mine = { patch: { ...patch } };
+    waiting = mine;
+    mine.done = last.then(async () => {
+      waiting = null;
+      const next = merge(Object.assign(await load(), mine.patch));
+      await chrome.storage.sync.set({ [STORAGE_KEY]: next });
+      return next;
+    });
+    last = mine.done.catch(() => {});
+    return mine.done;
   }
 
   function onChange(callback) {

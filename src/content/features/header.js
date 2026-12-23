@@ -59,7 +59,8 @@
         this.fillSettings();
       });
       this.onShown = () => this.fillSettings();
-      this.onSave = () => this.page && this.page.commit();
+      // TSS says "Your changes have been saved." either way, so TS+ has to say when its own were not.
+      this.onSave = () => this.page && this.page.commit().then((why) => why && ctx.toast(why, { id: 'settings', timeout: 0 }));
       this.onCancel = () => this.page && this.page.revert();
       document.addEventListener('tssplus:settings-shown', this.onShown);
       document.addEventListener('tssplus:settings-save', this.onSave);

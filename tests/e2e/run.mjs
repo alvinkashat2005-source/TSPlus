@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const TESTS = ['desktop', 'pages', 'glitch', 'phone', 'ratings', 'pass', 'tea'];
+const TESTS = ['desktop', 'pages', 'glitch', 'phone', 'ratings', 'pass', 'enroll-safety', 'settings', 'tea'];
 const run = (name) => new Promise((resolve) => {
   const began = Date.now();
   let out = '';

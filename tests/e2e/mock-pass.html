@@ -4,7 +4,9 @@
      event package number in the address picks what Enroll / Save does:
      125 succeeds, 126 you are already in, 130 is full, 140 asks a question,
      150 has no grading option; 160 and up have TSS's star (wishlist); 180 needs
-     department approval. -->
+     department approval. A test can also say how TSS treats one class, in
+     localStorage.mockSay (see how() below). Every press of Enroll / Save, in any
+     tab or hidden frame, is noted in localStorage.mockPressed. -->
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Triton Student System</title>
 <style>body { margin: 0; font: 14px Arial, sans-serif; } .sapMBtnDisabled { opacity: .5; }</style>
@@ -23,6 +25,17 @@
   const field = (label, value, cls) => `<div class="sapMVBox"><span class="sapMLabel"><bdi>${label}</bdi></span><div class="${cls || 'sapMObjStatus'}"><span class="sapMObjStatusText">${value}</span></div></div>`;
   const card = (title) => `<div class="easyScanLayoutItemWrapper sapOvpDashboardLayoutItem" role="listitem"><div class="sapOvpBaseCard" style="padding:16px;height:120px"><span class="sapOvpCardTitle">${title}</span></div></div>`;
 
+  // localStorage.mockSay = { [class number]: {
+  //   loadMs: the page takes this long; answerMs: TSS takes this long to answer a press;
+  //   toast, box, buttons: what it then says; status: the Status field after that ('' for none);
+  //   already: the Status field from the start; grey: Enroll / Save is greyed out; greyAfterPick: ...from the grading pick on; greyMs: ...only for this long;
+  //   oldPage: another class's page is still in the document, hidden, before this one } }
+  // localStorage.mockKeepOld: going from class to class, the old class stays on screen until the new one is there.
+  const stored = (key) => JSON.parse(localStorage.getItem(key) || 'null');
+  const how = (n) => (stored('mockSay') || {})[n] || {};
+  const notePress = (n) => localStorage.setItem('mockPressed', JSON.stringify([...(stored('mockPressed') || []), n]));
+  const pkgOf = (hash) => Number((hash.match(/\/Detail\/EventPackage\/SM\/(\d+)/) || [])[1] || 0);
+
   // Like the real page: Grading Option shows a value, but Enroll / Save is refused until one is picked
   // in "Select Grading Option" (opened with the arrow beside it); the picker stays open until Close.
   let picked = '';
@@ -40,12 +53,16 @@
     options.forEach((o, i) => { controls['grade-' + i] = { text: o, getDomRef: () => document.getElementById('grade-' + i) }; });
   }
 
-  function enrollPage(n, enrolled) {
+  function enrollPage(n, status) {
+    const enrolled = Boolean(status);
     const grading = n === 150 ? '' : picked || 'Letter Grade';
-    app.innerHTML = '<div class="sapUxAPObjectPageLayout" id="op">' +
+    const old = how(n).oldPage;
+    app.innerHTML = (old ? '<div class="sapMNavItem sapMNavItemHidden" style="visibility:hidden;position:absolute"><div class="sapUxAPObjectPageLayout"><div class="sapUxAPObjectPageHeaderContent">' + field('Course', 'ABC-' + old) +
+        '</div><section class="sapUxAPObjectPageFooter"><button class="sapMBtnBase sapMBtn" id="old-btn"><bdi>Enroll / Save</bdi></button></section></div></div>' : '') +
+      '<div class="sapUxAPObjectPageLayout" id="op">' +
       '<div class="sapUxAPObjectPageHeaderContent"><h2 class="sapUxAPObjectPageHeaderIdentifierTitle"><span class="sapUxAPObjectPageHeaderTitleText">Example Studies ' + n + '</span></h2>' +
       '<div class="sapMFlexBox" id="fields">' + field('Course', 'ABC-' + n) + field('Credits', '4 CRH') +
-      (enrolled ? field('Status', 'Enrolled') : '') +
+      (enrolled ? field('Status', status) : '') +
       '<div class="sapMVBox"><span class="sapMLabel"><bdi>Grading Option</bdi></span><div class="sapMHBox"><div class="sapMObjStatus"><span class="sapMObjStatusText">' + grading + '</span></div>' +
       (enrolled ? '' : '<button class="sapMBtnBase sapMBtn customEditBtn" id="grade-btn"><span class="sapUiIcon">arrow-down</span></button>') + '</div></div>' +
       field('Academic Year &amp; Session', '2026/2027 - Winter Quarter') + field('Open Seats', '12') + '</div></div>' +
@@ -69,16 +86,27 @@
       controls['star-btn'] = { isA: (t) => t === 'sap.m.Button', getIcon: () => (wished() ? 'sap-icon://favorite' : 'sap-icon://unfavorite'), getTooltip: () => null,
         getType: () => 'Default', getEnabled: () => true, getVisible: () => true, firePress: toggle, getDomRef: () => document.getElementById('star-btn') };
     }
+    if (old) {
+      const go = () => { window.__pressed++; notePress(old); };
+      document.getElementById('old-btn').addEventListener('click', go);
+      controls['old-btn'] = { isA: (t) => t === 'sap.m.Button', getEnabled: () => true, getVisible: () => true, firePress: go, getDomRef: () => document.getElementById('old-btn') };
+    }
     const btn = document.getElementById('enroll-btn') || document.createElement('button');
+    const grey = () => {
+      btn.classList.add('sapMBtnDisabled');
+      if (how(n).greyMs) setTimeout(() => btn.classList.remove('sapMBtnDisabled'), how(n).greyMs);
+    };
+    if (how(n).grey) grey();
     const gradeBtn = document.getElementById('grade-btn');
     if (gradeBtn) {
-      const open = () => gradingDialog((o) => { picked = o; document.querySelector('#fields .sapMHBox .sapMObjStatusText').textContent = o; });
+      const open = () => gradingDialog((o) => { picked = o; document.querySelector('#fields .sapMHBox .sapMObjStatusText').textContent = o; if (how(n).greyAfterPick) grey(); });
       gradeBtn.addEventListener('click', open);
       controls['grade-btn'] = { isA: (t) => t === 'sap.m.Button', getEnabled: () => true, getVisible: () => true, firePress: open, getDomRef: () => document.getElementById('grade-btn') };
     }
     const go = () => {
       if (btn.classList.contains('sapMBtnDisabled')) return;
       window.__pressed++;
+      notePress(n);
       if (!picked) {
         const box = document.createElement('div');
         box.className = 'sapMDialog sapMMessageBox sapMMessageBoxError';
@@ -101,26 +129,43 @@
           document.body.append(box);
           return;
         }
-        const toast = document.createElement('div');
-        toast.className = 'sapMMessageToast';
-        toast.textContent = 'Your booking was successful.';
-        document.body.append(toast);
-        setTimeout(() => toast.remove(), 3000);
-        enrollPage(n, true);
-      }, 800);
+        const { toast: words = 'Your booking was successful.', box: boxed, buttons = ['OK'], status = 'Enrolled' } = how(n);
+        if (boxed) {
+          const box = document.createElement('div');
+          box.className = 'sapMDialog sapMMessageBox sapMMessageBoxInfo';
+          box.setAttribute('role', 'alertdialog');
+          box.innerHTML = '<div class="sapMDialogScrollCont">' + boxed + '</div><footer>' + buttons.map((b) => '<button>' + b + '</button>').join('') + '</footer>';
+          document.body.append(box);
+        } else {
+          const toast = document.createElement('div');
+          toast.className = 'sapMMessageToast';
+          toast.textContent = words;
+          document.body.append(toast);
+          setTimeout(() => toast.remove(), 3000);
+        }
+        // Seen on the real site: in the same second as its answer, TSS adds its app state to the address.
+        shown = n;
+        if (status && !boxed) localStorage.setItem('mockEnrolled', JSON.stringify({ ...stored('mockEnrolled'), [n]: status })); // TSS remembers
+        location.hash = location.hash.replace(/\??(\?sap-iapp-state=\w*)?$/, '??sap-iapp-state=MOCK' + n);
+        if (pkgOf(location.hash) === n) enrollPage(n, status);
+      }, how(n).answerMs || 800);
     };
     btn.addEventListener('click', go);
     controls['enroll-btn'] = { isA: (t) => t === 'sap.m.Button', getEnabled: () => !btn.classList.contains('sapMBtnDisabled'), getVisible: () => true,
       firePress: go, getDomRef: () => document.getElementById('enroll-btn') };
   }
 
+  let shown = 0; // the class on screen, or on its way
   function render() {
     const hash = location.hash;
-    const pkg = hash.match(/\/Detail\/EventPackage\/SM\/(\d+)/);
+    const pkg = pkgOf(hash);
+    if (pkg && pkg === shown) return; // only TSS's app state in the address changed
+    const before = shown;
+    shown = pkg;
     if (pkg) {
       picked = '';
-      app.innerHTML = '<div class="sapUiLocalBusyIndicator">loading</div>';
-      setTimeout(() => enrollPage(Number(pkg[1]), pkg[1] === '126'), 700); // TSS takes a moment; 126 is a class you are already in
+      if (!before || !localStorage.getItem('mockKeepOld')) app.innerHTML = '<div class="sapUiLocalBusyIndicator">loading</div>';
+      setTimeout(() => { if (shown === pkg) enrollPage(pkg, pkg === 126 ? 'Enrolled' : how(pkg).already || (stored('mockEnrolled') || {})[pkg] || ''); }, how(pkg).loadMs || 700); // TSS takes a moment; 126 is a class you are already in
     } else if (/^#YStudent-apptTimes/.test(hash)) {
       const pass = (i, name, opens, closes) => `<div class="sapMVBox pass"><span id="application-YStudent-apptTimes-component---view--ay-__clone${i}">${name}</span>` +
         `<span class="sapMLabel">Opens</span><span id="application-YStudent-apptTimes-component---view--bd-__clone${i}" class="sapMText">${opens}</span>` +

@@ -416,3 +416,19 @@ test('a GPA is cut off after three decimals, as UC San Diego does', () => {
   assert.equal(term(['A', 'A-', 'A']), 3.9);
   assert.equal(term(['A', 'A', 'A']), 4);
 });
+
+test('enrollAnswer: only plain success wording counts as enrolled or waitlisted', () => {
+  const says = (want, list) => list.forEach((m) => assert.equal(P.enrollAnswer(m), want, m));
+  says('enrolled', ['Your booking was successful.', 'Booking successful', 'Your enrollment was successful.', 'You have been successfully enrolled in ABC-125.',
+    'Successfully registered', 'You are now enrolled in this class.', 'Your booking was successful. Do you want to print it?']);
+  says('waitlisted', ['You have been added to the waitlist.', 'You are now on the wait list.', 'You have been waitlisted.', 'Successfully added to the waitlist',
+    'The class is full. You have been added to the waitlist.', 'Your booking was successful. You are on the waitlist.']);
+  // Refusals that hold the words of a success.
+  says('fail', ['Your booking was unsuccessful.', 'You cannot be enrolled in this class.', 'The waitlist is full.', 'Class is full.', 'Booking failed', 'You could not be enrolled.',
+    'You can\u2019t be added to the waitlist.', 'You have not been successfully enrolled.', 'You are already enrolled in another section.', 'You have been enrolled in the maximum number of units.',
+    'Waitlists are not allowed.', 'Students enrolled in another section must drop it first.', 'No seats available', 'Your booking was dropped successfully.',
+    'You must select a valid grading option before enrolling in this course.']);
+  // Neither, or both: the page's Status field decides, else "Check My Courses".
+  says('', ['Your request was received.', 'Processing', '', null, 'Enrolled students get an email.', 'Do you want to be added to the waitlist?', 'A waitlist is available.',
+    'You are enrolled in ABC-125 at that time.', 'Your booking was successful. You have not paid your fees.']);
+});

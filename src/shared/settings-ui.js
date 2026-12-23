@@ -46,6 +46,7 @@
 .set .add-row { display: flex; gap: 6px; padding-bottom: 10px; }
 .set .add-row input[type=text] { flex: 1; min-width: 0; }
 .set .add-row button { background: var(--blue); color: #fff; border-color: var(--blue); }
+.set .problem { margin: 10px 14px 0; padding: 10px 12px; border-radius: 10px; background: var(--bg-2); border-left: 4px solid #d3382f; }
 .set [hidden] { display: none !important; }
 @media (max-width: 520px) {
   .set .opt { padding: 9px 0; }
@@ -81,21 +82,31 @@
   const toggle = (attrs) => el('label', { class: 'switch' }, el('input', { type: 'checkbox', ...attrs }), el('span'));
   const option = (label, help, control) => el('div', { class: 'opt' }, el('div', { class: 'txt' }, label, help ? el('small', {}, help) : null), control);
 
+  /** Why the browser did not keep a change. */
+  const whyNot = (e) => {
+    const msg = String((e && e.message) || e);
+    if (/MAX_WRITE/.test(msg)) return 'TS+ could not save that: too many changes in one minute. Wait a little, then try again.';
+    if (/quota/i.test(msg)) return 'TS+ could not save that: there are too many enrollment windows. Remove some first.';
+    return `TS+ could not save that: ${msg}`;
+  };
+
   /**
    * Fills `host` with the settings. canNotify: the browser has notifications
    * (Firefox for Android does not). draft: nothing is saved until commit(), for
-   * TSS's Settings with its own Save and Cancel. Returns { stop, commit, revert }.
+   * TSS's Settings with its own Save and Cancel. Returns { stop, commit, revert };
+   * commit() gives what went wrong, or ''.
    */
   async function mount(host, { canNotify, draft = false }) {
-    let changes = {}; // not saved yet
+    let changes = {}; // not stored yet
     let collectOn = null;
     let settings = await S.load();
     host.classList.add('set');
 
+    const problem = el('p', { class: 'problem', role: 'alert', hidden: true });
     const next = el('section', { class: 'next', id: 'next-window' });
     const choices = el('section', { class: 'group', id: 'choices' });
     const list = el('ul', { class: 'reminders', id: 'reminders' });
-    const label = el('input', { type: 'text', id: 'rem-label', placeholder: 'First pass', 'aria-label': 'Label' });
+    const label = el('input', { type: 'text', id: 'rem-label', placeholder: 'First pass', 'aria-label': 'Label', maxLength: 60 });
     const at = el('input', { type: 'datetime-local', id: 'rem-at', required: true, 'aria-label': 'Date and time' });
     const windows = el('section', { class: 'group', id: 'reminder-group' },
       el('h2', {}, 'Your enrollment windows'),
@@ -108,23 +119,43 @@
         e.target.reset();
       } }, label, at, el('button', { type: 'submit' }, 'Add')));
 
-    async function save(patch) {
-      if (draft) {
-        Object.assign(changes, patch);
-        settings = { ...settings, ...patch };
-      } else {
-        settings = await S.save(patch);
+    function save(patch) {
+      Object.assign(changes, patch);
+      settings = { ...settings, ...patch };
+      drawWindows(); // the control you used already shows its new value
+      if (!draft) commit();
+    }
+
+    /** Stores the changes so far. When the browser refuses, shows what is stored and why. */
+    async function commit() {
+      const patch = { ...changes };
+      if (!Object.keys(patch).length) return '';
+      let why = '';
+      try {
+        await S.save(patch);
+      } catch (e) {
+        why = whyNot(e);
       }
-      draw();
+      for (const k of Object.keys(patch)) if (changes[k] === patch[k]) delete changes[k]; // not changed again meanwhile
+      problem.textContent = why;
+      problem.hidden = !why;
+      if (why) {
+        settings = { ...(await S.load()), ...changes };
+        draw();
+      }
+      return why;
     }
 
     function draw() {
-      const reminders = canNotify && settings.bookingReminders;
       choices.replaceChildren(...ITEMS.filter((it) => !it.notify || canNotify).map((it) => option(it.label, it.help, it.options
         ? el('select', { 'aria-label': it.label, onchange: (e) => save({ [it.key]: isNaN(e.target.value) ? e.target.value : Number(e.target.value) }) },
           ...it.options.map(([v, l]) => el('option', { value: String(v), selected: String(settings[it.key]) === String(v) }, l)))
         : toggle({ checked: !!settings[it.key], 'aria-label': it.label, onchange: (e) => save({ [it.key]: e.target.checked }) }))));
+      drawWindows();
+    }
 
+    function drawWindows() {
+      const reminders = canNotify && settings.bookingReminders;
       const sorted = [...(settings.reminders || [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
       list.replaceChildren(...sorted.map((r) => el('li', {},
         el('div', { class: 'grow' }, r.label || 'Enrollment window', el('small', {}, fmtWhen(r.at), Date.parse(r.at) < Date.now() ? ' (past)' : '')),
@@ -170,15 +201,14 @@
     chrome.storage.onChanged.addListener(onStorage);
     draw();
     await drawCollect();
-    host.replaceChildren(el('style', {}, css), next, choices, windows, testing);
+    host.replaceChildren(el('style', {}, css), problem, next, choices, windows, testing);
     return {
       stop: () => chrome.storage.onChanged.removeListener(onStorage),
       async commit() {
-        const [patch, on] = [changes, collectOn];
-        changes = {};
+        const on = collectOn;
         collectOn = null;
-        if (Object.keys(patch).length) settings = await S.save(patch);
         if (on !== null) await setCollect(on);
+        return commit();
       },
       async revert() {
         changes = {};

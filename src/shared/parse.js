@@ -405,6 +405,25 @@
     return { open: mine.find((p) => p.opens <= now && now <= p.closes) || null, next: mine.find((p) => p.opens > now) || null, known: mine.length > 0 };
   }
 
+  /*
+   * What a TSS message after Enroll / Save says, one sentence at a time:
+   * 'enrolled' or 'waitlisted' only when it says so plainly, 'fail' when it says
+   * what is wrong, '' when it says neither (or both). Refusals hold the words of a
+   * success: "Your booking was unsuccessful.", "The waitlist is full."
+   */
+  const SAYS_NO = new RegExp('\\bno\\b(?!\\.)|n[\'\u2019]t\\b|\\b(?:not|never|cannot|unable|unsuccessful(?:ly)?|unavailable|fail(?:ed|s|ure)?|errors?|invalid|' +
+    'denied|rejected|refused|declined|blocked|closed|full|expired|exceed(?:s|ed|ing)?|maximum|conflict(?:s|ing)?|holds?|must|requires?|required|missing|' +
+    'already|another|before|until|unless|only|dropped|cancell?ed|removed|sorry|problem|wrong)\\b', 'i');
+  const SAYS_ENROLLED = /\b(?:booking|enroll?ment|registration)\b.*\bsuccessful\b|\bsuccessfully\b.*\b(?:enrolled|booked|registered)\b|\b(?:enrolled|booked|registered)\b.*\bsuccessfully\b|\byou (?:have been|are now) (?:enrolled|booked|registered)\b/i;
+  const SAYS_WAITLISTED = /\byou(?:['\u2019]re| are| were| have been|['\u2019]ve been)(?: now| successfully)* (?:wait ?-?listed|(?:added to|placed on|put on|on)(?: the| a| its)? wait ?-?list)\b|\bsuccessfully\b.*\bwait ?-?list|\bwait ?-?list.*\bsuccessful(?:ly)?\b/i;
+  function enrollAnswer(message) {
+    const says = new Set((String(message || '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || []).map((s) => (s.includes('?') ? ''
+      : SAYS_NO.test(s) ? 'fail' : SAYS_WAITLISTED.test(s) ? 'waitlisted' : SAYS_ENROLLED.test(s) ? 'enrolled' : '')));
+    if (says.has('waitlisted')) return 'waitlisted'; // "The class is full. You have been added to the waitlist."
+    if (says.has('enrolled')) return says.has('fail') ? '' : 'enrolled';
+    return says.has('fail') ? 'fail' : '';
+  }
+
   // ---------- Collect mode (saving snapshots of many pages) ----------
 
   /**
@@ -1030,7 +1049,7 @@
     routeKey, planCapture, timetableWeek, nextClassWeek, weekOf, isoDay, TYPE_NAMES,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
     formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,
-    pacificClock, maintenanceState, DAY_ORDER, pacificTime, termKey, passFor
+    pacificClock, maintenanceState, DAY_ORDER, pacificTime, termKey, passFor, enrollAnswer
   };
   root.TSSPlusParse = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
