@@ -276,6 +276,16 @@ try {
   check('back in a tab TSS opened, with nowhere to go: the tab closes', !handles.includes(enrollTab) && handles.includes(firstTab), JSON.stringify(handles.length));
   await wd('POST', `${S}/window`, { handle: firstTab });
 
+  // Enrollment window reminders: Firefox refuses a notification with an option it does not know. Without a
+  // screen it closes each one at once, so what counts is that there was one.
+  await setSettings({ reminders: [] });
+  await exec(`window.notes = []; for (const e of ['onShown', 'onClosed']) chrome.notifications[e].addListener((id) => window.notes.push(id))`);
+  await exec(`return chrome.storage.sync.get('settings').then(({ settings }) => chrome.storage.sync.set({ settings: { ...settings, reminders: [{ id: 'ff1', label: 'First pass', at: new Date(Date.now() + 62000).toISOString() }] } }))`);
+  let noted = false;
+  for (let i = 0; i < 40 && !noted; i++) { await sleep(250); noted = await exec(`return window.notes.includes('open|ff1')`); }
+  check('a reminder shows up as a notification', noted);
+  await setSettings({ reminders: [] });
+
   // Pass enroll: Enroll on the home card presses TSS's button in a hidden frame and reports its answer.
   await go(popupUrl);
   await exec(`return chrome.storage.local.set({

@@ -1,7 +1,7 @@
 // RateMyProfessors ratings next to instructors. A stand-in answers for the real site.
 // Usage: node tests/e2e/ratings.mjs [screenshotDir]
 import path from 'node:path';
-import { launch, check, done, shots } from './common.mjs';
+import { launch, quicker, check, done, shots } from './common.mjs';
 
 {
   const { ctx: sc } = await launch({ viewport: { width: 412, height: 860 } });
@@ -31,6 +31,36 @@ import { launch, check, done, shots } from './common.mjs';
   await pp.reload();
   await pp.waitForFunction(() => /4\.4/.test(document.querySelector('#soc-prof + .tssp-rmp')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check('ratings: a name is looked up once, then remembered', rmpCalls.length === before, JSON.stringify(rmpCalls.length - before));
+  await sc.close();
+}
+
+// RateMyProfessors slow or down: one request that never ends must not hold up the others.
+{
+  const { ctx: sc } = await launch({ ext: quicker('src/background.js', { RMP_WAIT_MS: 1500 }) });
+  let mode = 'hang';
+  const teacher = { id: 'x', legacyId: 1, firstName: 'Riley', lastName: 'Stone', department: 'Political Science', avgRating: 4.4, avgDifficulty: 2.6, numRatings: 12, wouldTakeAgainPercent: 83.3 };
+  await sc.route('https://www.ratemyprofessors.com/graphql', (route) => {
+    if (mode === 'hang') return undefined; // no answer, ever
+    if (mode === 'down') return route.fulfill({ status: 503, body: 'down' });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { newSearch: { teachers: { edges: [{ node: teacher }] } } } }) });
+  });
+  const page = await sc.newPage();
+  const state = (p) => p.evaluate(() => document.querySelector('#soc-prof + .tssp-rmp')?.getAttribute('data-state'));
+  const until = (p, want) => p.waitForFunction((w) => document.querySelector('#soc-prof + .tssp-rmp')?.getAttribute('data-state') === w, want, { timeout: 6000 }).catch(() => {});
+  await page.goto('https://tss.ucsd.edu/pages#YSchedule-view');
+  await until(page, 'error');
+  check('ratings: a request that never ends is given up', (await state(page)) === 'error', await state(page));
+  mode = 'down';
+  const other = await sc.newPage();
+  await other.goto('https://tss.ucsd.edu/pages#YSchedule-view');
+  await until(other, 'error');
+  check('ratings: ...and does not hold up another tab', (await state(other)) === 'error', await state(other));
+  mode = 'up';
+  await page.bringToFront();
+  await page.locator('#soc-prof + .tssp-rmp').click();
+  await until(page, 'good');
+  const panel = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '');
+  check('ratings: tapping a "?" tries again', (await state(page)) === 'good' && /4\.4/.test(panel), `${await state(page)} ${panel.slice(0, 80)}`);
   await sc.close();
 }
 

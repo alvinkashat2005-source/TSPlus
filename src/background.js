@@ -50,21 +50,33 @@ TSSPlusSettings.onChange(async (next, prev) => {
       JSON.stringify([prev.reminders, prev.bookingReminders])) await syncAlarms(next);
 });
 
+/** `stay`: on screen until you click it, in browsers that can. Firefox refuses a notification that asks for it. */
+async function notify(id, options, stay) {
+  try {
+    await chrome.notifications.create(id, { ...options, requireInteraction: stay });
+  } catch (_) {
+    await chrome.notifications.create(id, options);
+  }
+}
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (!alarm.name.startsWith('rem|')) return;
-  const [, id, lead] = alarm.name.split('|');
+  const id = alarm.name.split('|')[1];
   const settings = await TSSPlusSettings.load();
   const r = (settings.reminders || []).find((x) => x.id === id);
   if (!r) return;
-  const mins = Number(lead);
-  chrome.notifications.create(`open|${id}|${Date.now()}`, {
+  // Counted from the window itself: alarms missed while the computer slept go off when it wakes, all at once.
+  const left = Date.parse(r.at) - Date.now();
+  const mins = Math.max(1, Math.round(left / 60000));
+  const name = r.label || 'Enrollment window';
+  await notify(`open|${id}`, {
     type: 'basic',
     iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-    title: mins <= 1 ? `${r.label || 'Enrollment window'} opens in 1 minute` : `${r.label || 'Enrollment window'} opens in ${mins} minutes`,
-    message: 'Click to open TSS and sign in now so you are ready.',
-    priority: 2,
-    requireInteraction: mins <= 1
-  });
+    title: left > 0 ? `${name} opens in ${mins} minute${mins === 1 ? '' : 's'}` : `${name} is open`,
+    message: left > 0 ? 'Click to open TSS and sign in now so you are ready.'
+      : `It opened ${new Date(r.at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Click to open TSS and sign in.`,
+    priority: 2
+  }, left < 90 * 1000);
 });
 
 chrome.notifications?.onClicked.addListener((nid) => {
@@ -89,6 +101,7 @@ const RMP = { origins: ['https://www.ratemyprofessors.com/*'] };
 const RMP_URL = 'https://www.ratemyprofessors.com/graphql';
 const RMP_SCHOOL = 'U2Nob29sLTEwNzk='; // School-1079, UC San Diego
 const RMP_TTL = 3 * 864e5;
+const RMP_WAIT_MS = 10000; // the site has this long to answer; the next names wait meanwhile
 const RMP_FIELDS = 'id legacyId firstName lastName department avgRating avgDifficulty numRatings wouldTakeAgainPercent';
 const RMP_SEARCH = `query($q: TeacherSearchQuery!){ newSearch { teachers(query: $q, first: 8){ edges { node { ${RMP_FIELDS} } } } } }`;
 const RMP_DETAILS = `query($id: ID!){ node(id: $id){ ... on Teacher { ${RMP_FIELDS} teacherRatingTags { tagName tagCount }
@@ -115,7 +128,8 @@ function rmpPost(query, variables) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Basic dGVzdDp0ZXN0' },
       body: JSON.stringify({ query, variables }),
-      credentials: 'omit'
+      credentials: 'omit',
+      signal: AbortSignal.timeout(RMP_WAIT_MS)
     });
     if (!res.ok) throw new Error(`RateMyProfessors answered ${res.status}`);
     const json = await res.json();

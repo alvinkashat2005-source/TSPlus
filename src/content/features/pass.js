@@ -56,6 +56,8 @@
   const isHome = (hash) => /^#?$/.test(hash) || /^#(Shell-home|YStudent-Overview)(?![\w-])/.test(hash);
 
   const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
+  /** The words you see on a button. UI5 keeps the tooltip of an icon-only one (TSS's star) inside it as hidden text. */
+  const words = (btn) => text(btn.querySelector('.sapMBtnContent')) || (btn.querySelector('.sapUiIcon') ? '' : text(btn));
   const pageKey = (hash) => {
     const m = String(hash || '').match(/\/Detail\/EventPackage\/[^?#]*/);
     return m ? m[0].replace(/\/+$/, '') : '';
@@ -159,7 +161,7 @@
    */
   function starOf(p) {
     const bar = p.btn ? p.btn.closest('.sapMTB, .sapMIBar, .sapMBar') || p.btn.closest(FOOTER) : p.foot;
-    const btns = bar ? [...bar.querySelectorAll('button.sapMBtn')].filter((b) => b !== p.btn && b.id && !text(b) && !b.classList.contains('sapMTBHiddenElement')) : [];
+    const btns = bar ? [...bar.querySelectorAll('button.sapMBtn')].filter((b) => b !== p.btn && b.id && !words(b) && !b.classList.contains('sapMTBHiddenElement')) : [];
     if (!btns.length) return null;
     const info = readButtons(btns);
     for (const b of btns) {
@@ -252,7 +254,7 @@
         const cls = d.className + ' ' + [...d.querySelectorAll('.sapUiIcon')].map((i) => i.getAttribute('data-sap-ui-icon-content') || '').join('');
         if (/grading option/i.test(msg) && /select|valid/i.test(msg)) return finish('choose', msg);
         if (/Error|Warning/.test(cls)) return finish('fail', msg);
-        const choices = [...d.querySelectorAll('button')].filter((b) => text(b)).length;
+        const choices = [...d.querySelectorAll('button')].filter(words).length;
         if (msg.includes('?') || choices > 1 || (phase !== 'pressed' && enrollAnswer(msg) !== 'fail')) return finish('ask', msg);
         said.push(msg);
       }
@@ -314,7 +316,7 @@
           // TSS may close its picker by itself once you pick; if not, close it with its own button.
           if (since > 800 && !closePressed) {
             const btns = [...g.dialog.querySelectorAll('footer button.sapMBtn, .sapMDialogFooter button.sapMBtn')].filter((b) => !b.classList.contains('sapMBtnDisabled') && onScreen(b));
-            const btn = btns.find((b) => /^(ok|select|confirm|save|apply|done)$/i.test(text(b))) || btns.find((b) => /^(close|cancel)$/i.test(text(b)));
+            const btn = btns.find((b) => /^(ok|select|confirm|save|apply|done)$/i.test(words(b))) || btns.find((b) => /^(close|cancel)$/i.test(words(b)));
             if (btn) pressHere(btn);
             closePressed = true;
           }
@@ -552,6 +554,7 @@
       const old = document.querySelector('.tssp-pass-save');
       if (!p || !p.head) return old && old.remove();
       this.autoEnroll(key);
+      if (!p.code) return old && old.remove(); // TSS is still filling the page: its star is not set yet either
       const saved = this.classes.find((c) => c.key === key);
       if (DONE_RE.test(p.status)) {
         // Enrolled (or waitlisted) since it was saved: remember it, so the home card says so.
@@ -594,7 +597,7 @@
           : 'on your home page.') +
         (blocked ? ' TSS does not offer Enroll / Save here yet (see its note); Enroll on the home page works once it does.' : '');
       let el;
-      if (star) {
+      if (star && (star.on || !saved)) {
         el = saved
           ? h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, `Wishlisted, so it is ${where}`))
           : star.on
@@ -602,7 +605,7 @@
               h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => { this.setDismissed(key, false); this.save(key, hash); } }, 'Put it back')))
             : h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, 'Tap the star to wishlist this class: when your pass opens, it is on your home page with an Enroll button.'));
       } else {
-        // No star TS+ can read: its own button does the same.
+        // No star TS+ can read, or a class saved with TS+'s own button, which does the same.
         const note = saved ? `It is ${where}` : `${this.ctx.isTouch() ? 'One tap' : 'One click'} to enroll from your home page when your pass opens.`;
         el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
           saved

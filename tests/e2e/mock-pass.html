@@ -3,13 +3,14 @@
      enrollment pages, shaped like collected snapshots of the real ones. The
      event package number in the address picks what Enroll / Save does:
      125 succeeds, 126 you are already in, 130 is full, 140 asks a question,
-     150 has no grading option; 160 and up have TSS's star (wishlist); 180 needs
+     150 has no grading option; 160 and up have TSS's star (wishlist; like every icon-only
+     button of UI5's, it holds its tooltip as hidden text); 180 needs
      department approval. A test can also say how TSS treats one class, in
      localStorage.mockSay (see how() below). Every press of Enroll / Save, in any
      tab or hidden frame, is noted in localStorage.mockPressed. -->
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Triton Student System</title>
-<style>body { margin: 0; font: 14px Arial, sans-serif; } .sapMBtnDisabled { opacity: .5; }</style>
+<style>body { margin: 0; font: 14px Arial, sans-serif; } .sapMBtnDisabled { opacity: .5; } .sapUiInvisibleText { display: none !important; }</style>
 </head>
 <body class="sapUiBody">
 <div id="app"></div>
@@ -69,7 +70,7 @@
       // 180 needs department approval: a red note and no Enroll / Save, only the star (as on the real page).
       (n === 180 ? '<div class="sapMMsgStrip sapMMsgStripError"><span class="sapUiPseudoInvisibleText">Message Strip Error</span><span class="sapMText">This section requires department approval to enroll. Please submit a Triton Enrollment Authorization request.</span></div>' : '') +
       '<section class="sapUxAPObjectPageFooter"><div class="sapMTB">' + (n === 180 ? '' : '<button class="sapMBtnBase sapMBtn' + (enrolled ? ' sapMBtnDisabled' : '') + '" id="enroll-btn"><span class="sapMBtnInner"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button>') +
-      (n >= 160 ? '<button class="sapMBtnBase sapMBtn" id="star-btn"><span class="sapMBtnInner"><span class="sapUiIcon"></span></span></button>' : '') + '</div></section></div>';
+      (n >= 160 ? '<button class="sapMBtnBase sapMBtn" id="star-btn"><span class="sapMBtnInner sapMBtnIconFirst"><span class="sapUiIcon sapMBtnIcon"></span></span><span id="star-btn-tooltip" class="sapUiInvisibleText">Wishlist</span></button>' : '') + '</div></section></div>';
     // 160 and up have TSS's star (its wishlist), remembered like TSS does (here in localStorage). Pressing it
     // asks the server first, then the star changes (UI5 draws the button again).
     const star = document.getElementById('star-btn');

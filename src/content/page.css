@@ -1410,6 +1410,11 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
 /* My Timetable: the planner sits above TSS's calendar, which TS+ hides while the planner shows. */
 #tssp-planner { display: block; }
 .sapFDynamicPageContent:has(> #tssp-planner) { padding-top: 0 !important; }
+/* TSS's calendar sits in a box pinned over the whole page content (SAP's "fit content"), so it covered the
+   planner's switch and took its clicks. The box gets the room under the switch instead. */
+.sapFDynamicPageContent:has(> #tssp-planner):has(> .sapFDynamicPageContentFitContainer) { display: flex; flex-direction: column; }
+.sapFDynamicPageContent:has(> .sapFDynamicPageContentFitContainer) > #tssp-planner { flex: none; }
+.sapFDynamicPageContent:has(> #tssp-planner) > .sapFDynamicPageContentFitContainer { position: relative; flex: 1 1 0; min-height: 0; }
 /* Phones: title, button and count did not fit on one line; the count repeats what the card says below. */
 @media (max-width: 640px) {
   .ovpHeaderContainer > .tssp-plan-btn { margin: 0 16px 0 auto; }

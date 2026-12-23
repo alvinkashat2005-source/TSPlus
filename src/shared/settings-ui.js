@@ -79,6 +79,12 @@
     return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m % 60} min`;
   }
 
+  /** TSS gives times in Pacific time; the box for a window's time takes the computer's own. */
+  function awayFromPacific() {
+    const now = new Date();
+    return now.toLocaleString('en-US') !== now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' });
+  }
+
   const toggle = (attrs) => el('label', { class: 'switch' }, el('input', { type: 'checkbox', ...attrs }), el('span'));
   const option = (label, help, control) => el('div', { class: 'opt' }, el('div', { class: 'txt' }, label, help ? el('small', {}, help) : null), control);
 
@@ -109,7 +115,8 @@
     const at = el('input', { type: 'datetime-local', id: 'rem-at', required: true, 'aria-label': 'Date and time' });
     const windows = el('section', { class: 'group', id: 'reminder-group' },
       el('h2', {}, 'Your enrollment windows'),
-      el('p', { class: 'hint' }, 'Find your times under "My Appointment Times" in TSS.'),
+      el('p', { class: 'hint' }, 'Find your times under "My Appointment Times" in TSS.' +
+        (awayFromPacific() ? ' They are in Pacific time and this computer is in another time zone, so enter them in yours.' : '')),
       list,
       el('form', { class: 'add-row', id: 'add-reminder', onsubmit: (e) => {
         e.preventDefault();

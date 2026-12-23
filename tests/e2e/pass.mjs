@@ -239,6 +239,20 @@ await page.waitForTimeout(500);
 check('..."Put it back" does', (await listed()).includes('ABC-170'), JSON.stringify(await listed()));
 if (shots) await page.screenshot({ path: path.join(shots, 'pass-star.png') });
 
+// A class saved with TS+'s own button, from before TS+ could read the star: the star is off, and it can still be removed here.
+await sw.evaluate(async () => {
+  const { passClasses } = await chrome.storage.local.get('passClasses');
+  const like = passClasses.find((c) => c.code === 'ABC-170');
+  await chrome.storage.local.set({ passClasses: [...passClasses, { ...like, key: like.key.replace('170', '161'), hash: like.hash.replace('170', '161'), code: 'ABC-161', title: 'Example Studies 161' }] });
+});
+await go(pkg(161));
+await page.waitForFunction(() => /Saved for your pass/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+const kept = await page.locator('.tssp-pass-save').textContent().catch(() => '');
+check('a class saved without the star says "Saved", not "Wishlisted", with "Remove"', /Saved for your pass/.test(kept) && /Remove/.test(kept) && !/Wishlisted/.test(kept), kept);
+await page.locator('.tssp-pass-save .tssp-pass-link').tap();
+await page.waitForFunction(() => /Tap the star/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+check('...which takes it off the list', !(await listed()).includes('ABC-161'), JSON.stringify(await listed()));
+
 // A class that needs department approval: no Enroll / Save on its page, only the star and TSS's red note.
 await go(pkg(180));
 await page.waitForSelector('#star-btn', { timeout: 8000 }).catch(() => {});

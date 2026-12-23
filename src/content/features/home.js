@@ -73,10 +73,10 @@
     return all;
   }
 
-  /** The block that belongs to one title, or null when it cannot be told apart. */
-  function sectionFor(heading, all) {
-    const s = sig(heading);
-    const peers = all.filter((x) => x !== heading && sig(x) === s);
+  /** The block that belongs to one title, or null when it cannot be told apart. `sigs`: each title's sig, worked out once. */
+  function sectionFor(heading, all, sigs) {
+    const s = sigs.get(heading);
+    const peers = all.filter((x) => x !== heading && sigs.get(x) === s);
     if (!peers.length) return null;
     let cur = heading;
     while (cur.parentElement) {
@@ -180,14 +180,13 @@
 
   /** Drops big illustrations from sections that say there is nothing to show. */
   function tidyEmpty(section, ctx) {
+    const pictures = ctx.deepQueryAll(section, '.sapMIllustratedMessageIllustration, ui5-illustrated-message, svg, img').filter((el) => !el.hasAttribute('data-tssp-hide'));
+    if (!pictures.length) return; // most sections, on every change of the page
     // Join text pieces with spaces: TSS puts "Upcoming Classes", "0 classes" and
     // "No classes" in separate elements, so textContent runs them together.
     const words = [section, ...ctx.shadowRoots(section)].map(spacedText).join(' ');
     if (!/\b(no|0) (classes|events|items|tasks|results|data|courses)\b|nothing (to show|here)/i.test(words)) return;
-    for (const el of ctx.deepQueryAll(section, '.sapMIllustratedMessageIllustration, ui5-illustrated-message, svg, img')) {
-      if (el.hasAttribute('data-tssp-hide')) continue;
-      if (el.getBoundingClientRect().height >= 90) ctx.hideEl(el, 'empty');
-    }
+    for (const el of pictures) if (el.getBoundingClientRect().height >= 90) ctx.hideEl(el, 'empty');
   }
 
   TSSPlus.register({
@@ -247,8 +246,9 @@
       this.applyOverview(s);
 
       const all = headings(document);
+      const sigs = new Map(all.map((h) => [h, sig(h)]));
       for (const h of all) {
-        const section = sectionFor(h, all);
+        const section = sectionFor(h, all, sigs);
         if (!section) continue;
         const title = text(h);
         if (section.getAttribute('data-tssp-section') !== title) section.setAttribute('data-tssp-section', title);

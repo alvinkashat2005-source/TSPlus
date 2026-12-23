@@ -136,7 +136,10 @@
     lookup(query, name) {
       if (!this.cache.has(query)) {
         this.cache.set(query, send({ type: 'rmpSearch', query }).then((r) => {
-          if (!r || r.status !== 'ok') return r || { status: 'error' };
+          if (!r || r.status !== 'ok') {
+            if (!r || r.status !== 'noperm') this.cache.delete(query); // the next tap tries again
+            return r || { status: 'error' };
+          }
           return { status: 'ok', teacher: globalThis.TSSPlusParse.pickProfessor(name, r.teachers) };
         }));
       }
@@ -154,6 +157,7 @@
           e.stopPropagation();
           if (type === 'click') {
             e.preventDefault();
+            if (chip.getAttribute('data-state') === 'error') chip.replaceWith(this.chip(name, query));
             this.open(name, query);
           }
         });
