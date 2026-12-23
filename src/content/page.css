@@ -1588,3 +1588,9 @@ html.tssp-contrast [data-tssp-pick] .sapMBtnInner {
   box-shadow: none !important;
   background: transparent !important;
 }
+
+/* My Home showing in place of the page the address names (stuck.js): out of sight while TS+ gets the right one. */
+html.tssp-wrongpage [id$="homeApp-component---myhome"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

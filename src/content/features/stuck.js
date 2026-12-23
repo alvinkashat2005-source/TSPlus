@@ -1,7 +1,7 @@
 /*
  * TSS sometimes opens the wrong screen: the address names a page or an app,
  * but what shows is the "My Home" screen (Pages, Apps, Favorites). A reload
- * fixes it, so TS+ reloads by itself once the wrong screen has stayed up for a moment.
+ * fixes it.
  *
  * Seen in collected snapshots of the real page (home, phone): the My Home
  * view is #__renderer0---homeApp-component---myhome while the address names
@@ -13,23 +13,59 @@
  * application with id 'application-YStudent-Overview'"); the old app stays on the page,
  * hidden, and My Home shows. So an app only counts as loading when it is on screen.
  *
+ * What TS+ does, quickest first:
+ *  1. My Home goes out of sight the moment it shows in place of the page the
+ *     address names, so the wrong page does not flash up.
+ *  2. A moment later TS+ asks TSS to open that page again, in place: it changes
+ *     nothing but an empty parameter TSS itself adds and drops
+ *     (sap-app-origin-hint=), which TSS's launchpad takes as a new visit. TSS
+ *     mixes up two quick address changes (#Shell-home, then the page) and shows
+ *     the first; this repeats the second. No reload, so it is nearly instant.
+ *  3. If My Home is still there after that, it reloads. It reloads right away
+ *     when TSS said it failed to load or close an app: nothing else helps then.
+ *
  * To never loop, it reloads at most twice in two minutes; after that it only
  * offers a Reload button.
  */
 (function () {
   const MY_HOME = '[id$="homeApp-component---myhome"]';
-  const SETTLE_MS = 2500; // the wrong screen must stay this long (TSS passes through it while loading)
-  const APP_SETTLE_MS = 5000; // an app can take a while to load on a phone, with My Home still up
-  const APP_SETTLE_DESK_MS = 3000; // computers are quicker
+  const TICK_MS = 80;
+  const NUDGE_MS = 300; // My Home up this long in place of the page: ask TSS for the page again
+  const NUDGE_START_MS = 1500; // the same while the tab is still starting up, when TSS passes through My Home by itself
+  const STARTING_MS = 8000;
+  const NUDGE_AGAIN_MS = 10 * 1000; // asked this recently: do not ask again, reload
+  const RELOAD_DESK_MS = 1500; // still wrong this long after asking
+  const RELOAD_TOUCH_MS = 3000; // phones load an app more slowly
   const ERROR_BOX = '.sapMDialogError, .sapMMessageDialog';
   const FAILED_RE = /component of the application could not be loaded|failed to load ui5 component/i;
-  const FAILED_SETTLE_MS = 200;
-  const BROKEN_SETTLE_MS = 1000; // My Home up after TSS's launchpad failed to close an app
+  const SURE_MS = 100; // TSS said it failed: only long enough to be on screen
+  const BROKEN_MS = 300; // the same for an app it failed to close
   const BROKEN_FRESH_MS = 60 * 1000;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUshellLoadingDialog';
   const KEY = 'tssp-stuck-reloads';
   const WINDOW_MS = 2 * 60 * 1000;
   const MAX_RELOADS = 2;
+  const COVER = 'tssp-wrongpage'; // hides My Home (page.css)
+  const HINT = 'sap-app-origin-hint=';
+
+  /** On screen, whether or not TS+ made it see-through. */
+  function placed(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none';
+  }
+
+  /** The same address with TSS's empty parameter added, or dropped when it is there. */
+  function sameAgain(hash) {
+    const at = hash.indexOf('&/');
+    const intent = at < 0 ? hash : hash.slice(0, at);
+    const inner = at < 0 ? '' : hash.slice(at);
+    const [name, query] = intent.split(/\?(.*)/s);
+    const parts = (query || '').split('&').filter(Boolean);
+    const next = parts.includes(HINT) ? parts.filter((p) => p !== HINT) : [...parts, HINT];
+    return name + (next.length ? `?${next.join('&')}` : '') + inner;
+  }
 
   TSSPlus.register({
     name: 'stuck',
@@ -38,35 +74,37 @@
     start(ctx) {
       this.ctx = ctx;
       this.since = 0;
-      this.timer = setInterval(() => this.check(), 100); // often enough for the 0.2 s wait on the error box
+      this.nudgedAt = 0;
+      this.timer = setInterval(() => this.check(), TICK_MS);
     },
     stop() {
       clearInterval(this.timer);
+      document.documentElement.classList.remove(COVER);
       this.close && this.close();
     },
 
-    /**
-     * How long the screen has to stay up to count as wrong, or 0 when it is fine:
-     * TSS shows My Home while the address names a launchpad page or an app.
-     */
-    wrongScreen() {
-      if (this.failedApp()) return FAILED_SETTLE_MS;
+    /** The page the address names when My Home shows in its place, or ''. */
+    wrongPage() {
       const home = document.querySelector(MY_HOME);
-      if (!home || !this.ctx.isVisible(home)) return 0;
+      if (!home || !placed(home)) return '';
       const hash = location.hash;
-      if (/^#Launchpad-openFLPPage\b/.test(hash)) return /[?&]pageId=/.test(hash) ? SETTLE_MS : 0;
+      if (/^#Launchpad-openFLPPage\b/.test(hash)) return /[?&]pageId=/.test(hash) ? 'Launchpad-openFLPPage' : '';
       const app = /^#([A-Za-z][\w]*-[A-Za-z][\w]*)/.exec(hash);
-      if (!app || /^Shell-home$/i.test(app[1])) return 0; // My Home itself
-      // TSS's launchpad failed to close an app (main-world.js notes it): it will not
-      // recover by itself, so do not wait for a loading app.
-      const broken = Number(document.documentElement.getAttribute('data-tssp-flp-broken') || 0);
-      if (broken && Date.now() - broken < BROKEN_FRESH_MS) return BROKEN_SETTLE_MS;
-      // Still loading: the app is on screen, or something on screen says it is busy.
+      if (!app || /^Shell-home$/i.test(app[1])) return ''; // My Home itself
+      if (this.broken()) return app[1]; // the app on the page is the one TSS could not close
       // An app that is there but hidden is an old copy TSS kept (it did not open it again).
-      const shown = [...document.querySelectorAll(`[id^="application-${app[1]}"]`)].some((el) => this.ctx.isVisible(el));
-      if (shown) return 0;
-      if ([...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el) && !el.closest(MY_HOME))) return 0;
-      return this.ctx.isTouch() ? APP_SETTLE_MS : APP_SETTLE_DESK_MS;
+      return [...document.querySelectorAll(`[id^="application-${app[1]}"]`)].some((el) => this.ctx.isVisible(el)) ? '' : app[1];
+    },
+
+    /** Something on screen says TSS is still loading. */
+    busy() {
+      return [...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el) && !el.closest(MY_HOME));
+    },
+
+    /** TSS's launchpad failed to close an app a moment ago (main-world.js notes it): it will not recover by itself. */
+    broken() {
+      const at = Number(document.documentElement.getAttribute('data-tssp-flp-broken') || 0);
+      return Boolean(at) && Date.now() - at < BROKEN_FRESH_MS;
     },
 
     /** TSS's own error box: "App could not be opened because the SAP UI5 component of the application could not be loaded." */
@@ -85,15 +123,35 @@
 
     check() {
       if (document.hidden || this.done) return;
-      const settle = this.wrongScreen();
-      const where = settle ? location.hash : '';
-      if (!settle || where !== this.where) {
-        this.since = 0;
-        this.where = where;
-        if (!settle) return;
+      const now = Date.now();
+      const failed = this.failedApp();
+      const page = failed ? 'error' : this.wrongPage();
+      document.documentElement.classList.toggle(COVER, Boolean(page) && !failed);
+      if (!page || page !== this.page) {
+        this.page = page;
+        this.since = now;
+        if (!page) return;
       }
-      if (!this.since) this.since = Date.now();
-      if (Date.now() - this.since < settle) return;
+      if (failed || this.broken()) {
+        if (now - this.since >= (failed ? SURE_MS : BROKEN_MS)) this.reload();
+        return;
+      }
+      if (this.busy()) {
+        this.since = now;
+        return;
+      }
+      const asked = now - this.nudgedAt < NUDGE_AGAIN_MS;
+      if (!asked) {
+        if (now - this.since < (performance.now() < STARTING_MS ? NUDGE_START_MS : NUDGE_MS)) return;
+        this.nudgedAt = now;
+        this.since = now;
+        location.replace(sameAgain(location.hash)); // a new visit for TSS, and nothing more in the tab's history
+        return;
+      }
+      if (now - this.since >= (this.ctx.isTouch() ? RELOAD_TOUCH_MS : RELOAD_DESK_MS)) this.reload();
+    },
+
+    reload() {
       this.done = true;
       const recent = this.recent();
       let counted = false;
@@ -105,14 +163,14 @@
           counted = false; // cannot count reloads here, so do not reload by ourselves
         }
       }
-      if (!counted) {
-        this.close = this.ctx.toast('TSS opened the wrong page. Reloading usually fixes it.', {
-          timeout: 0, id: 'stuck', actions: [{ label: 'Reload', primary: true, run: () => location.reload() }]
-        });
+      if (counted) {
+        location.reload();
         return;
       }
-      this.ctx.toast('TSS opened the wrong page. Reloading to fix it.', { id: 'stuck', timeout: 3000 });
-      setTimeout(() => location.reload(), 700);
+      document.documentElement.classList.remove(COVER);
+      this.close = this.ctx.toast('TSS opened the wrong page. Reloading usually fixes it.', {
+        timeout: 0, id: 'stuck', actions: [{ label: 'Reload', primary: true, run: () => location.reload() }]
+      });
     }
   });
 })();

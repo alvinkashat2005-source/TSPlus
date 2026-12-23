@@ -735,6 +735,28 @@ if (shots) {
   check('wrong-page glitch: also fixed when the address names an app (Student Overview)', await gp.evaluate(() => !window.__notReloaded && JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length === 1));
   await gp.close();
 
+  // Usually TSS only needs to be asked again: the right page opens in place, with no reload and My Home out of sight meanwhile.
+  const again = await ctx.newPage();
+  await again.goto('https://tss.ucsd.edu/fiori#ZUSModule-display?TileType=MYMOD&/MyModules');
+  await again.waitForFunction(() => document.getElementById('tssplus-root') && performance.now() > 8200); // past the tab's start, when TS+ gives TSS longer
+  await again.evaluate(() => {
+    window.__from = performance.now();
+    window.__visits = [];
+    addEventListener('hashchange', () => {
+      window.__visits.push(location.hash);
+      window.__seen = getComputedStyle(document.getElementById('__renderer0---homeApp-component---myhome')).opacity;
+      window.__took = performance.now() - window.__from;
+      document.getElementById('__renderer0---homeApp-component---myhome').style.display = 'none';
+      document.body.insertAdjacentHTML('beforeend', '<div id="application-ZUSModule-display" style="height:50px">My Courses</div>');
+    });
+  });
+  const steps = await again.evaluate(() => history.length);
+  await showHome(again);
+  await again.waitForTimeout(2500);
+  const fixed = await again.evaluate(() => ({ stayed: !!window.__notReloaded, visits: window.__visits, seen: window.__seen, took: Math.round(window.__took), covered: document.documentElement.classList.contains('tssp-wrongpage'), steps: history.length }));
+  check('wrong-page glitch: the right page opens in place, almost at once', fixed.stayed && JSON.stringify(fixed.visits) === JSON.stringify(['#ZUSModule-display?TileType=MYMOD&sap-app-origin-hint=&/MyModules']) && fixed.seen === '0' && fixed.took < 1200 && !fixed.covered && fixed.steps === steps, JSON.stringify(fixed));
+  await again.close();
+
   const slow = await ctx.newPage();
   await slow.goto('https://tss.ucsd.edu/fiori#YSchedule-view');
   await slow.waitForFunction(() => document.getElementById('tssplus-root'));
@@ -761,7 +783,7 @@ if (shots) {
   await broken.evaluate(() => document.documentElement.setAttribute('data-tssp-flp-broken', String(Date.now())));
   await broken.waitForFunction(() => !window.__notReloaded, null, { timeout: 6000 }).catch(() => {});
   const brokenMs = Date.now() - brokenAt;
-  check('wrong-page glitch: after TSS fails to close an app, TS+ reloads within about 2 seconds', await broken.evaluate(() => !window.__notReloaded) && brokenMs < 3000, String(brokenMs));
+  check('wrong-page glitch: after TSS fails to close an app, TS+ reloads within a second', await broken.evaluate(() => !window.__notReloaded) && brokenMs < 1500, String(brokenMs));
   await broken.close();
 
   const home = await ctx.newPage();
