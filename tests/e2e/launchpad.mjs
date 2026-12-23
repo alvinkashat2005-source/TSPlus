@@ -8,9 +8,13 @@ const UI5 = 'https://ui5.sap.com/1.120.30';
 const app = (name, title) => ({ additionalInformation: `SAPUI5.Component=mock.${name}`, applicationType: 'URL', url: `https://tss.ucsd.edu/mock/${name}`, title });
 const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>window['sap-ushell-config'] = { defaultRenderer: 'fiori2', renderers: { fiori2: { componentData: { config: { rootIntent: 'Shell-home', enableSearch: false, enableRecentActivity: true } } } },
+  services: { // a student who picked UCSD Evening Horizon in TSS
+    Container: { adapter: { config: { bootTheme: { theme: 'custom_evening', root: 'https://tss.ucsd.edu/themes' },
+      ranges: { theme: { custom_horizon: { themeRoot: 'https://tss.ucsd.edu/themes' }, custom_evening: { themeRoot: 'https://tss.ucsd.edu/themes' } } } } } },
+    UserInfo: { adapter: { config: { themes: [{ id: 'custom_evening', name: 'UCSD Evening Horizon' }, { id: 'custom_horizon', name: 'UCSD Morning Horizon' }] } } } },
   applications: ${JSON.stringify({ 'YStudent-Overview': app('over', 'Student Overview'), 'YStudent-myHolds': app('holds', 'My Holds') })} };</script>
 <script src="${UI5}/test-resources/sap/ushell/bootstrap/sandbox.js"></script>
-<script id="sap-ui-bootstrap" src="${UI5}/resources/sap-ui-core.js" data-sap-ui-theme="sap_horizon" data-sap-ui-libs="sap.m,sap.ushell,sap.f" data-sap-ui-async="true" data-sap-ui-compatVersion="edge"></script>
+<script id="sap-ui-bootstrap" src="${UI5}/resources/sap-ui-core.js" data-sap-ui-theme="custom_evening" data-sap-ui-theme-roots='{"custom_evening":"https://tss.ucsd.edu/themes/UI5/"}' data-sap-ui-libs="sap.m,sap.ushell,sap.f" data-sap-ui-async="true" data-sap-ui-compatVersion="edge"></script>
 <script>const t = setInterval(() => {
   if (!(window.sap && sap.ui && sap.ui.getCore && sap.ushell && sap.ushell.Container && sap.ui.getCore().isInitialized && sap.ui.getCore().isInitialized())) return;
   clearInterval(t);
@@ -27,6 +31,12 @@ async function run(kind) {
     const url = r.request().url();
     if (/mock\/over\/.*Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: component('over', 'THE HOME PAGE') });
     if (/mock\/holds\/.*Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: component('holds', 'THE HOLDS PAGE') });
+    // UCSD's two themes, played by SAP's light and dark ones.
+    const theme = /\/themes\/UI5\/(.+\/themes\/)custom_(horizon|evening)\/(.*)$/.exec(url);
+    if (theme) {
+      return r.fetch({ url: `${UI5}/resources/${theme[1]}${theme[2] === 'evening' ? 'sap_horizon_dark' : 'sap_horizon'}/${theme[3]}` })
+        .then((response) => r.fulfill({ response }), () => r.fulfill({ status: 404, body: '' }));
+    }
     return /\/mock\//.test(url) ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'text/html', body: html });
   });
   const p = await ctx.newPage();
@@ -39,6 +49,12 @@ async function run(kind) {
   await p.waitForSelector('text=THE HOME PAGE >> visible=true', { timeout: 30000 });
   await p.waitForTimeout(1200);
   check(`${kind}: the logo does not move when the back button arrives`, first === await logoAt(), `${first} ${await logoAt()}`);
+
+  const look = () => p.evaluate(() => ({ theme: sap.ui.require('sap/ui/core/Theming').getTheme(), page: getComputedStyle(document.querySelector('.sapMPageHeader .sapMIBar, .sapMPageHeader.sapMIBar')).backgroundColor, user: sap.ushell.Container.getUser().getTheme() }));
+  await p.waitForFunction(() => sap.ui.require('sap/ui/core/Theming')?.getTheme() === 'custom_horizon', null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(800);
+  const morning = await look();
+  check(`${kind}: Morning Horizon, though Evening Horizon was picked in TSS`, morning.theme === 'custom_horizon' && morning.page === 'rgb(255, 255, 255)', JSON.stringify(morning));
 
   await p.evaluate(() => {
     window.moves = [];
@@ -82,6 +98,8 @@ async function run(kind) {
   const entry = p.locator('#settingsView--userSettingsDialog li', { hasText: 'TS+' });
   await entry.waitFor({ timeout: 15000 });
   await p.waitForTimeout(800);
+  const entries = await p.evaluate(() => [...document.querySelectorAll('#settingsView--userSettingsDialog li')].map((l) => l.innerText.split('\n')[0].trim()));
+  check(`${kind}: TSS's Settings has no Appearance page`, !entries.includes('Appearance') && entries.includes('User Account') && entries.includes('TS+'), JSON.stringify(entries));
   await (phone ? entry.tap() : entry.click());
   await p.waitForFunction(() => document.getElementById('tssp-settings-host')?.shadowRoot?.querySelector('#choices .opt'), null, { timeout: 5000 }).catch(() => {});
   await p.waitForTimeout(500);
@@ -105,6 +123,14 @@ async function run(kind) {
   await tap('#settingsView--userSettingSaveButton');
   await p.waitForTimeout(900);
   check(`${kind}: TS+ search opens that page, and Save saves`, (await saved()) === 112);
+  // TS+'s Theme changes the look, and back.
+  const theme = async (v) => {
+    await sw.evaluate(async (t) => { const s = (await chrome.storage.sync.get('settings')).settings || {}; await chrome.storage.sync.set({ settings: { ...s, theme: t } }); }, v);
+    await p.waitForTimeout(1500);
+    return look();
+  };
+  const [dark, back] = [await theme('sap_horizon_dark'), await theme('default')];
+  check(`${kind}: TS+'s Theme goes dark and back to Morning Horizon`, dark.theme === 'sap_horizon_dark' && dark.page !== morning.page && back.theme === 'custom_horizon' && back.page === morning.page, JSON.stringify([dark, back]));
   await ctx.close();
 }
 

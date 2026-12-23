@@ -59,7 +59,7 @@ TSSPlus.register({
     this.apply(settings);
   },
   resolveTheme(theme) {
-    if (theme === 'auto') return this.media.matches ? 'sap_horizon_dark' : 'sap_horizon';
+    if (theme === 'auto') return this.media.matches ? 'sap_horizon_dark' : 'default';
     return theme;
   },
   apply(s) {

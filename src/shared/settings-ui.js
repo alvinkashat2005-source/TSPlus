@@ -8,7 +8,7 @@
   // Everything else in TS+ is always on.
   const ITEMS = [
     { key: 'theme', label: 'Theme', options: [
-      ['default', 'TSS default'], ['auto', 'Match my system'], ['sap_horizon', 'Light'],
+      ['default', 'Morning Horizon (UCSD)'], ['auto', 'Match my system'], ['sap_horizon', 'Light (SAP)'],
       ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)']
     ] },
     { key: 'textScale', label: 'Text size', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },

@@ -492,6 +492,10 @@
       originalTheme = currentTheme();
       shareLogo();
     }
+    if (wanted === 'default' && originalTheme !== MORNING) {
+      morning();
+      return;
+    }
     const target = wanted === 'default' ? originalTheme : wanted;
     if (target && target !== currentTheme()) {
       try {
@@ -501,6 +505,68 @@
       }
     }
   }
+
+  /*
+   * TSS's look is always UCSD Morning Horizon; TS+'s Theme setting is the one way
+   * to change it. TSS offers a second theme (Evening Horizon) in its Settings >
+   * Appearance, a page TS+ takes away below. For someone who had picked it, Morning
+   * Horizon is put on through the launchpad's own user object, which knows where
+   * UCSD's themes are kept. Only what is shown changes, not the choice TSS has
+   * saved. A launchpad that has no Morning Horizon keeps its own theme.
+   */
+  const MORNING = 'custom_horizon';
+  let morningThere = null; // a promise: does this launchpad have it?
+  function hasMorning() {
+    if (!morningThere) {
+      morningThere = Promise.resolve(sap.ushell.Container.getServiceAsync('UserInfo'))
+        .then((info) => new Promise((resolve) => {
+          info.getThemeList().done((e) => resolve((e.options || []).some((o) => o.id === MORNING))).fail(() => resolve(false));
+        }));
+      morningThere.catch(() => { morningThere = null; });
+    }
+    return morningThere;
+  }
+  let morningTries = 0;
+  async function morning() {
+    let there = null;
+    try {
+      there = await hasMorning();
+    } catch (_) {
+      there = null; // the launchpad is not up yet
+    }
+    if (wanted !== 'default') return;
+    if (there === null) {
+      if (++morningTries < 60) setTimeout(apply, 500);
+      return;
+    }
+    const target = there ? MORNING : originalTheme;
+    if (!target || target === currentTheme()) return;
+    try {
+      if (there) sap.ushell.Container.getUser().applyTheme(MORNING);
+      else setTheme(target);
+    } catch (e) {
+      console.warn('[TS+] could not change theme', e);
+    }
+  }
+
+  // Takes "Appearance" out of TSS's Settings, whenever the launchpad lists it.
+  let looksTries = 0;
+  const looksWait = window === window.top && setInterval(() => {
+    if (++looksTries > 480) return clearInterval(looksWait); // four minutes
+    try {
+      const Config = sap.ui.require('sap/ushell/Config');
+      if (!Config || !sap.ushell.Container) return;
+      clearInterval(looksWait);
+      Config.on('/core/userPreferences/entries').do((entries) => {
+        const looks = (entries || []).find((e) => e.id === 'themes' && e.visible !== false);
+        if (!looks) return;
+        looks.visible = false;
+        Config.emit('/core/userPreferences/entries', entries);
+      });
+    } catch (_) {
+      /* the launchpad is not up yet */
+    }
+  }, 250);
 
   /** Every UI5 calendar entry on the page (sap.ui.unified.CalendarAppointment), as plain values. */
   function calendarEntries() {
