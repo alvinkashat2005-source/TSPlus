@@ -1,6 +1,6 @@
 {
   "name": "tss-plus",
-  "version": "0.19.4",
+  "version": "0.19.5",
   "private": true,
   "description": "Chrome extension that upgrades UC San Diego's Triton Student System (TSS).",
   "scripts": {

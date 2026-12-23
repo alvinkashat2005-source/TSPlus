@@ -553,6 +553,16 @@ check('planner: a course you add stays in its quarter', winterAgain.courses.leng
 await pickQuarter('2027-1');
 
 // "Timetable" brings back TSS's own calendar, and the choice is remembered.
+// The home page's Enrolled Courses card says CAT 124 was swapped for another course: the planner follows it.
+await page.evaluate(() => {
+  const row = (t, c) => `<li class="sapMLIB sapMObjLItem"><span class="sapMObjLTitle">${t}</span><span class="sapMObjectNumberText">4.00</span><div class="sapMObjectAttributeDiv">${c}</div><div class="sapMObjectAttributeDiv">2026/2027 Winter Quarter</div></li>`;
+  document.body.insertAdjacentHTML('beforeend', `<div class="sapOvpBaseCard" id="swap-card"><div class="ovpHeaderContainer"><span class="sapOvpCardTitle">Enrolled Courses</span><span>4 Of 4</span></div><ul>${row('Basic Data Structures', 'CSE-012')}${row('Data Science in Practice', 'COGS-108')}${row('Calculus III', 'MATH-020C')}${row('Example Studies', 'ABC-125')}</ul></div>`);
+});
+await page.waitForTimeout(1800);
+const swapped = await sw.evaluate(async () => { const d = (await chrome.storage.local.get('planner')).planner; return { list: d.enrolled.list.filter((e) => /winter/i.test(e.term) && /enrol/i.test(e.status)).map((e) => e.code).sort(), courses: d.courses.filter((c) => c.q === '2027-1').length }; });
+check('planner: a course you swapped is replaced once the home page shows the new one', swapped.list.includes('ABC 125') && !swapped.list.includes('CAT 124') && swapped.courses === 3, JSON.stringify(swapped));
+await page.evaluate(() => document.getElementById('swap-card').remove());
+
 await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Timetable').click()`);
 await page.waitForTimeout(300);
 const tt = await plan(`return { tssShown: getComputedStyle(document.getElementById('timetable')).display !== 'none', courses: s.querySelectorAll('.course').length }`);
@@ -782,6 +792,47 @@ if (shots) {
   check('wrong-page glitch: an app still loading under My Home is left alone', await slow.evaluate(() => !!window.__notReloaded));
   await slow.close();
 
+  // An app TSS is still building, before it is on screen: asking for it again would crash it (seen on a phone).
+  const build = (p, id) => p.evaluate((id) => {
+    window.sap = window.sap || {};
+    sap.ui = sap.ui || {};
+    const was = sap.ui.require;
+    const app = { bIsDestroyed: false };
+    sap.ui.require = function (name) {
+      if (name === 'sap/ui/core/Component') return { registry: { get: (x) => (x === id ? app : undefined) } };
+      return typeof was === 'function' ? was.apply(this, arguments) : undefined;
+    };
+  }, id);
+  const making = await ctx.newPage();
+  await making.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await making.waitForFunction(() => document.getElementById('tssplus-root') && performance.now() > 8200);
+  await making.evaluate(() => { window.__visits = []; location.hash = '#YStudent-Overview?sap-app-origin-hint='; });
+  await making.waitForTimeout(150);
+  await build(making, 'application-YStudent-Overview-component');
+  await making.evaluate(() => addEventListener('hashchange', () => window.__visits.push(location.hash)));
+  await showHome(making);
+  await making.waitForTimeout(3500);
+  const made = await making.evaluate(() => ({ stayed: !!window.__notReloaded, visits: window.__visits, covered: document.documentElement.classList.contains('tssp-wrongpage') }));
+  check('wrong-page glitch: an app TSS is still building is not asked for again', made.stayed && made.visits.length === 0 && made.covered, JSON.stringify(made));
+  // Should it crash all the same, TS+ reloads instead of leaving the error box up.
+  await making.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div class="sapMDialog sapMMessageDialog sapMMessageBoxInfo" role="alertdialog" style="position:fixed;top:100px;left:10px;width:300px;height:150px">can\'t access property "getComponentData", this.getView().getParent() is undefined</div>'));
+  await making.waitForFunction(() => !window.__notReloaded, null, { timeout: 4000 }).catch(() => {});
+  check('wrong-page glitch: a home page that crashed while opening is reloaded', await making.evaluate(() => !window.__notReloaded));
+  await making.close();
+
+  // The same component from before the address change is an old copy: TS+ asks again as usual.
+  const kept = await ctx.newPage();
+  await kept.goto('https://tss.ucsd.edu/fiori#YStudent-Overview');
+  await kept.waitForFunction(() => document.getElementById('tssplus-root') && performance.now() > 8200);
+  await build(kept, 'application-YStudent-Overview-component');
+  await kept.evaluate(() => { location.hash = '#YStudent-Overview?x=1'; });
+  await kept.waitForTimeout(150);
+  await kept.evaluate(() => { window.__visits = []; addEventListener('hashchange', () => window.__visits.push(location.hash)); });
+  await showHome(kept);
+  await kept.waitForTimeout(1500);
+  check('wrong-page glitch: an app from before the address change does not count as on its way', await kept.evaluate(() => window.__visits.length > 0 || !window.__notReloaded));
+  await kept.close();
+
   // TSS failed to close the Student Overview: its old copy stays on the page, hidden, and My Home shows.
   const stale = await ctx.newPage();
   await stale.goto('https://tss.ucsd.edu/fiori#YStudent-Overview?sap-app-origin-hint=');
@@ -896,6 +947,37 @@ if (shots) {
   await popup.screenshot({ path: path.join(shots, 'popup.png'), fullPage: true });
 }
 
+// Small phone layout fixes, on pieces shaped like the real pages.
+{
+  const pc = await ctx.newPage();
+  await pc.setViewportSize({ width: 384, height: 719 });
+  await pc.goto('https://tss.ucsd.edu/fiori#YStudent-myAcademicHistory');
+  await pc.waitForFunction(() => document.documentElement.classList.contains('tssp-phonefit'));
+  await pc.evaluate(() => {
+    const cell = (l, v) => `<div class="sapMListTblSubCntRow"><div class="sapMListTblSubCntHdr"><span class="sapMText">${l}</span></div><div class="sapMListTblSubCntVal"><span class="sapMText">${v}</span></div></div>`;
+    document.body.insertAdjacentHTML('afterbegin', `<div id="fixes" style="width:352px">
+      <div class="sapMListTblSubCnt" id="pop">${cell('Time', '12:00 PM - 12:50 PM')}${cell('Days', 'TuTh')}${cell('Building', 'Example Hall')}${cell('Room', '')}</div>
+      <div class="sapOvpBaseCard"><div class="ovpHeaderContainer" style="display:flex;width:358px"><div class="sapMFlexItem"><span class="sapMText sapOvpCardTitle" id="blank" style="margin:16px;display:inline-block"></span></div><div class="sapMFlexItem" id="count">0 classes</div></div><div class="sapUiCal"></div></div>
+      <div class="sapUiMdcFilterBarBase"><div class="sapUiAFLayout"><div class="sapUiAFLayoutItem"><div class="sapUiVlt"><div class="sapUiVltCell" id="nolabel"><label>\u00a0:</label></div><div class="sapUiVltCell"><input type="search"></div></div></div></div></div>
+      <div class="sapUxAPObjectPageNavigation"><div class="sapMSlt sapMSltFocused" id="menu" style="box-shadow:inset 0 0 0 2px blue">Enrollments</div></div></div>`);
+  });
+  await pc.waitForTimeout(1200);
+  const got = await pc.evaluate(() => {
+    const b = (e) => e.getBoundingClientRect();
+    const rows = [...document.querySelectorAll('#pop > *')];
+    const btn = document.querySelector('#fixes .tssp-plan-btn');
+    return {
+      time: Math.round(b(rows[0].querySelector('.sapMListTblSubCntVal')).height), sameLine: Math.abs(b(rows[0]).top - b(rows[1]).top) < 2, empty: getComputedStyle(rows[3]).display,
+      title: getComputedStyle(document.getElementById('blank'), '::before').content, count: getComputedStyle(document.getElementById('count')).display, fits: !!btn && b(btn).right <= b(btn.parentElement).right && b(btn).left > b(document.getElementById('blank')).right,
+      nolabel: getComputedStyle(document.getElementById('nolabel')).display, menu: getComputedStyle(document.getElementById('menu')).boxShadow
+    };
+  });
+  check('phone: a time range stays on one line, and an empty detail is left out', got.time < 26 && got.sameLine && got.empty === 'none', JSON.stringify(got));
+  check('phone: Upcoming Classes keeps its title, with room for the planner button', /Upcoming Classes/.test(got.title) && got.count === 'none' && got.fits, JSON.stringify(got));
+  check('phone: no empty line over the search box, no box around the section menu', got.nolabel === 'none' && got.menu === 'none', JSON.stringify(got));
+  await pc.close();
+}
+
 await ctx.close();
 
 // Phone emulation: touchscreen and a 412px-wide screen (the size of a typical Android phone).
@@ -927,6 +1009,15 @@ await ctx.close();
   await p.waitForFunction(() => document.getElementById('tssp-planner')?.shadowRoot.querySelectorAll('.course').length === 3, null, { timeout: 5000 }).catch(() => {});
   check('phone: planner fills in by itself (also when opened before it read the timetable)', (await pl(`return s ? s.querySelectorAll('.course').length : -1`)) === 3);
   check('phone: planner shows a day picker', (await pl(`return s.querySelectorAll('.day-picker button').length`)) === 5);
+  const day = await pl(`
+    const on = () => s.querySelector('.day-picker button.on');
+    const first = { on: on().textContent, blocks: s.querySelectorAll('.blk').length };
+    const free = [...s.querySelectorAll('.day-picker button')].find((b) => /free/.test(b.textContent));
+    if (free) free.click();
+    const out = { first, free: free ? { grid: !!s.querySelector('.cal'), says: s.querySelector('.plan-cal .empty')?.textContent || '' } : null, top: Math.round(document.getElementById('tssp-planner').getBoundingClientRect().top - document.getElementById('tssp-planner').parentElement.getBoundingClientRect().top) };
+    [...s.querySelectorAll('.day-picker button')].find((b) => b.textContent.startsWith('Mon')).click();
+    return { ...out, from: s.querySelector('.cal-times span')?.textContent };`);
+  check('phone: planner opens on a day with classes, and a free day is not an empty grid', day.first.blocks > 0 && (!day.free || (!day.free.grid && /^No classes on/.test(day.free.says))), JSON.stringify(day));
   check('phone: planner tabs and buttons are at least 40px tall', (await pl(`return Math.min(...[...s.querySelectorAll('.seg button, .inpage-body .btn:not(.small)')].map((b) => b.getBoundingClientRect().height))`)) >= 40);
   if (shots) await p.screenshot({ path: path.join(shots, 'phone-planner.png') });
 

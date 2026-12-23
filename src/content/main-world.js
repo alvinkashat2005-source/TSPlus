@@ -151,6 +151,56 @@
   }, 500);
 
   /*
+   * Is TSS opening the app in the address right now? For the wrong-page fix
+   * (stuck.js), which must not ask again for an app that is on its way. Yes when
+   * the app's component was made since the last address change (one from before
+   * may be an old copy TSS kept), or when app files asked for since are still coming.
+   */
+  const olderApps = new WeakSet();
+  let appFiles = 0; // app files on their way, asked for since the last address change
+  let visit = 0;
+  const addressedApp = () => {
+    try {
+      const m = /^#([A-Za-z]\w*-[A-Za-z]\w*)/.exec(location.hash);
+      const Component = m && sap.ui.require && sap.ui.require('sap/ui/core/Component');
+      const app = Component && Component.registry && Component.registry.get(`application-${m[1]}-component`);
+      return app && !app.bIsDestroyed ? app : null;
+    } catch (_) {
+      return null; // UI5 not there yet
+    }
+  };
+  window.addEventListener('hashchange', () => {
+    visit++;
+    appFiles = 0;
+    const app = addressedApp();
+    if (app) olderApps.add(app);
+  });
+  document.addEventListener('tssplus:app-loading', () => {
+    const app = addressedApp();
+    document.documentElement.toggleAttribute('data-tssp-app-loading', Boolean(app && !olderApps.has(app)) || appFiles > 0);
+  });
+  try {
+    const sendFile = XMLHttpRequest.prototype.send;
+    const openFile = XMLHttpRequest.prototype.open;
+    const files = new WeakSet();
+    XMLHttpRequest.prototype.open = function (method, url) {
+      if (/\/ui5_ui5\/(sap|ited)\//.test(String(url || ''))) files.add(this);
+      else files.delete(this);
+      return openFile.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+      if (files.has(this)) {
+        const mine = visit;
+        appFiles++;
+        this.addEventListener('loadend', () => { if (mine === visit) appFiles--; }, { once: true });
+      }
+      return sendFile.apply(this, arguments);
+    };
+  } catch (_) {
+    /* leave requests alone */
+  }
+
+  /*
    * What TSS told you and what it sent, for collect mode (debug only; it stays
    * in this tab): toasts and dialogs as they appear (a toast is gone in about
    * three seconds, often before a view is saved), and the server's replies to

@@ -24,6 +24,12 @@
  *  3. If My Home is still there after that, it reloads. It reloads right away
  *     when TSS said it failed to load or close an app: nothing else helps then.
  *
+ * An app that is on its way is left alone: its component exists (made since the
+ * last address change) or its files are being fetched (main-world.js knows both).
+ * Asking again then tears down the app TSS is building, and it crashes: seen on a
+ * phone, going back to the Student Overview, as an error box over an empty page
+ * (can't access property "getComponentData", this.getView().getParent() is undefined).
+ *
  * To never loop, it reloads at most twice in two minutes; after that it only
  * offers a Reload button.
  */
@@ -36,8 +42,11 @@
   const NUDGE_AGAIN_MS = 10 * 1000; // asked this recently: do not ask again, reload
   const RELOAD_DESK_MS = 1500; // still wrong this long after asking
   const RELOAD_TOUCH_MS = 3000; // phones load an app more slowly
+  const LOADING_DESK_MS = 5000; // an app on its way gets this long before a reload
+  const LOADING_TOUCH_MS = 9000;
   const ERROR_BOX = '.sapMDialogError, .sapMMessageDialog';
   const FAILED_RE = /component of the application could not be loaded|failed to load ui5 component/i;
+  const CRASHED_RE = /getComponentData|getView\(\)\.getParent\(\)|getOwnerComponent\(\)/; // the Student Overview fell over while opening
   const SURE_MS = 100; // TSS said it failed: only long enough to be on screen
   const BROKEN_MS = 300; // the same for an app it failed to close
   const BROKEN_FRESH_MS = 60 * 1000;
@@ -109,7 +118,16 @@
 
     /** TSS's own error box: "App could not be opened because the SAP UI5 component of the application could not be loaded." */
     failedApp() {
-      return [...document.querySelectorAll(ERROR_BOX)].some((box) => this.ctx.isVisible(box) && FAILED_RE.test(box.textContent || ''));
+      return [...document.querySelectorAll(ERROR_BOX)].some((box) => {
+        const said = box.textContent || '';
+        return (FAILED_RE.test(said) || (CRASHED_RE.test(said) && this.wrongPage())) && this.ctx.isVisible(box);
+      });
+    },
+
+    /** TSS is opening the app in the address right now (main-world.js answers at once). */
+    loading() {
+      document.dispatchEvent(new CustomEvent('tssplus:app-loading'));
+      return document.documentElement.hasAttribute('data-tssp-app-loading');
     },
 
     recent() {
@@ -139,6 +157,11 @@
       if (this.busy()) {
         this.since = now;
         return;
+      }
+      if (now - this.since < (this.ctx.isTouch() ? LOADING_TOUCH_MS : LOADING_DESK_MS)) {
+        if (this.loading()) return;
+      } else if (this.loading()) {
+        return this.reload(); // never opened: asking again would only crash it
       }
       const asked = now - this.nudgedAt < NUDGE_AGAIN_MS;
       if (!asked) {

@@ -48,6 +48,13 @@ html.tssp-focus:not(.tssp-keys) .sapFDynamicPageTitleFocus {
 html.tssp-focus:not(.tssp-keys) .sapFDynamicPageTitleFocus::before {
   border: 0 !important;
 }
+/* The same box around the section menu on phones, after you pick a section. */
+html.tssp-focus:not(.tssp-keys) .sapUxAPObjectPageNavigation .sapMSltFocused,
+html.tssp-focus:not(.tssp-keys) .sapUxAPObjectPageNavigation .sapMSltFocused::before,
+html.tssp-focus:not(.tssp-keys) .sapUxAPObjectPageNavigation .sapMSltFocused::after {
+  outline: none !important;
+  box-shadow: none !important;
+}
 
 /* Computers: some TSS pages sit in an 80rem column with the campus photo down both
    sides and others fill the window. All of them fill it. */
@@ -482,6 +489,14 @@ html.tssp-ovpdesk.tssp-cal [data-tssp-spot="classes"] .sapUiCalItem { height: 34
   html.tssp-tables .sapMListTblSubCntRow[data-tssp-wide] {
     grid-column: 1 / -1 !important;
   }
+  /* A time range takes two of the three columns, so it stays on one line. */
+  html.tssp-tables .sapMListTblSubCntRow[data-tssp-span] {
+    grid-column-end: span 2 !important;
+  }
+  /* A label with nothing under it. */
+  html.tssp-tables .sapMListTblSubCntRow[data-tssp-none] {
+    display: none !important;
+  }
   /* An instructor with a RateMyProfessors chip: the whole row, name and chip side by side. */
   html.tssp-tables .sapMListTblSubCntRow:has(.tssp-rmp) {
     grid-column: 1 / -1 !important;
@@ -742,6 +757,17 @@ html.tssp-dark .tssp-filter-toggle {
 }
 .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd > .sapUiVlt > .sapUiVltCell:first-child:not(:has(:is(.sapMText, .sapMLabel):not(:empty))) {
   display: none !important;
+}
+
+@media (max-width: 640px) {
+  /* The search box needs no empty line over it, and Go starts where the fields do. */
+  .sapUiAFLayoutItem [data-tssp-nolabel] { display: none !important; }
+  .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd { justify-content: flex-start !important; padding: 0 !important; }
+  .sapUiAFLayout[data-tssp-folded] > .sapUiAFLayoutEnd .sapUiHLayoutChildWrapper:empty { display: none !important; }
+  /* Appointment Times: title and filters in line with the cards. */
+  html.tssp-phonefit [id^="application-YStudent-apptTimes"] .sapMPageHeader .sapMBarPH { padding-inline: 16px !important; box-sizing: border-box; }
+  html.tssp-phonefit [id^="application-YStudent-apptTimes"] .sapMPageHeader .sapMBarPH .sapMTitle { margin-inline-start: 0 !important; padding-inline-start: 0 !important; }
+  html.tssp-phonefit [id^="application-YStudent-apptTimes"] .sapUiCompFilterBar { padding-inline: 14px !important; box-sizing: border-box; }
 }
 
 /* Computers: what is left of the filters, Go, Adapt Filters and "More filters" sit in one row. */
@@ -1158,12 +1184,8 @@ html.tssp-dark .tssp-ah-big {
 /* Course list: the title sits under the code, no "Title" label. */
 html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] {
   display: block !important;
-  padding: 0 0 8px !important;
+  padding: 0 16px 8px !important; /* in line with the code above it */
   text-align: left !important;
-}
-@media (min-width: 641px) {
-  /* In line with the code above it. */
-  html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] { padding: 0 16px 8px !important; }
 }
 html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] .sapMListTblSubCntRow {
   display: block !important;
@@ -1337,6 +1359,14 @@ html.tssp-dark .tssp-rmp[data-state="bad"] { background: #46201f; color: #ffb3ae
 @media (pointer: coarse) { .tssp-plan-btn { min-height: 40px; } }
 /* My Timetable: the planner sits above TSS's calendar, which TS+ hides while the planner shows. */
 #tssp-planner { display: block; }
+.sapFDynamicPageContent:has(> #tssp-planner) { padding-top: 0 !important; }
+/* Phones: title, button and count did not fit on one line; the count repeats what the card says below. */
+@media (max-width: 640px) {
+  .ovpHeaderContainer > .tssp-plan-btn { margin: 0 16px 0 auto; }
+  .ovpHeaderContainer:has(> .tssp-plan-btn) > .tssp-plan-btn ~ .sapMFlexItem { display: none !important; }
+}
+/* TSS sometimes leaves this card's title empty after going back to the home page. */
+.sapOvpCardTitle[data-tssp-title]::before { content: attr(data-tssp-title); }
 
 /* Home page profile: a slim bar with name and TSN; tapping it shows TSS's card. */
 .tssp-me { display: none; }

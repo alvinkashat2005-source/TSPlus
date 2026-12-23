@@ -28,6 +28,7 @@
   const WIDE_TEXT = 22; // pop-in values longer than this get a row of their own
   const THIN_COL = 40; // a named table column narrower than this shows one letter per line
   const REASON = 'filters';
+  const TIME_RANGE = /^\d{1,2}:\d{2}\s*[ap]\.?m\.?\s*[-\u2013]\s*\d{1,2}:\d{2}\s*[ap]\.?m\.?$/i;
   const OPEN_KEY = 'filtersOpen'; // filter bars you opened with "More filters"
   const HEAD_MOVE = 30; // px of scrolling in one direction before the top bar moves
   const HEAD_TOP = 60; // the bar always shows above this scroll position
@@ -78,10 +79,9 @@
       this.unsub && this.unsub();
       this.removeFilters();
       document.documentElement.classList.remove('tssp-tables', 'tssp-phonefit', 'tssp-autohead', 'tssp-headhidden');
-      document.querySelectorAll('[data-tssp-pop]').forEach((el) => {
-        el.removeAttribute('data-tssp-pop');
-        el.removeAttribute('data-tssp-wide');
-      });
+      for (const a of ['data-tssp-wide', 'data-tssp-span', 'data-tssp-none', 'data-tssp-nolabel']) {
+        document.querySelectorAll(`[${a}]`).forEach((el) => el.removeAttribute(a));
+      }
       this.unfitTables();
     },
 
@@ -135,10 +135,15 @@
     },
 
     markWideValues() {
-      for (const row of document.querySelectorAll('.sapMListTblSubCntRow:not([data-tssp-pop])')) {
-        row.setAttribute('data-tssp-pop', '');
+      // Every time, not once: TSS reuses rows for other data.
+      const mark = (row, name, on) => { if (row.hasAttribute(name) !== on) row.toggleAttribute(name, on); };
+      for (const row of document.querySelectorAll('.sapMListTblSubCntRow')) {
         const val = row.querySelector('.sapMListTblSubCntVal');
-        if (val && val.textContent.trim().length > WIDE_TEXT) row.setAttribute('data-tssp-wide', '');
+        if (!val) continue;
+        const t = val.textContent.trim();
+        mark(row, 'data-tssp-wide', t.length > WIDE_TEXT);
+        mark(row, 'data-tssp-span', TIME_RANGE.test(t)); // "12:00 PM - 12:50 PM" on one line
+        mark(row, 'data-tssp-none', !t && !val.querySelector('.sapUiIcon, img, input, button, [role=img], [role=progressbar]'));
       }
     },
 
@@ -168,6 +173,7 @@
         const items = [...layout.children].filter((el) => el.classList.contains('sapUiAFLayoutItem') && !el.classList.contains('sapUiAFLayoutSpacer'));
         let folded = 0;
         for (const item of items) {
+          this.emptyLabel(item);
           const fold = !open && !keepFilter(item);
           if (fold) {
             this.ctx.hideEl(item, REASON);
@@ -207,6 +213,15 @@
       const label = open ? 'Fewer filters' : `More filters (${extra})`;
       if (btn.textContent !== label) btn.textContent = label;
       btn.setAttribute('aria-expanded', String(open));
+    },
+
+    /** Hides the empty label over a field (the search box in Schedule of Classes). */
+    emptyLabel(item) {
+      const label = item.querySelector('label');
+      const cell = label && label.closest('.sapUiVltCell');
+      if (!cell || cell.querySelector('input')) return;
+      const empty = !label.textContent.replace(/[\s:*]/g, '');
+      if (cell.hasAttribute('data-tssp-nolabel') !== empty) cell.toggleAttribute('data-tssp-nolabel', empty);
     },
 
     removeFilters() {

@@ -23,6 +23,7 @@
   const MERGE_DAYS = 14;
   const KEEP_DAYS = 7;
   const DATA_VERSION = 3; // 2: one quarter, finals left out; 3: every course says its quarter (c.q)
+  const DAY_NAMES = { M: 'Mondays', Tu: 'Tuesdays', W: 'Wednesdays', Th: 'Thursdays', F: 'Fridays', Sa: 'Saturdays', Su: 'Sundays' };
   const TAB_KEY = 'plannerTab';
   const TT_KEY = 'timetableView'; // 'list' (TS+'s readable week on phones) or 'grid' (TSS's own)
   const HIDE = 'planner'; // reason TSS's calendar is hidden while the planner shows
@@ -103,7 +104,7 @@
     const P = globalThis.TSSPlusParse;
     const out = new Map();
     for (const li of doc.querySelectorAll('li.sapMObjLItem')) {
-      if (li.closest('#tssplus-root')) continue;
+      if (li.closest('#tssplus-root, .sapOvpBaseCard')) continue;
       const title = text(li.querySelector('.sapMObjLTitle'));
       const attrs = [...li.querySelectorAll('.sapMObjectAttributeDiv')].map(text);
       const term = attrs.find((a) => /(fall|winter|spring|summer)[^\d]*\d{4}/i.test(a));
@@ -116,6 +117,31 @@
       if (!out.has(k) || (!out.get(k).section && section)) out.set(k, entry);
     }
     return [...out.values()];
+  }
+
+  /**
+   * The home page's Enrolled Courses card: "Example Studies", "ABC-125",
+   * "2026/2027 Winter Quarter", under a count such as "3 Of 3". `whole` when the
+   * card shows them all.
+   */
+  function readHomeCourses(doc) {
+    const P = globalThis.TSSPlusParse;
+    for (const card of doc.querySelectorAll('.sapOvpBaseCard')) {
+      const rows = [...card.querySelectorAll('li.sapMObjLItem')];
+      const list = rows.map((li) => {
+        const attrs = [...li.querySelectorAll('.sapMObjectAttributeDiv')].map(text);
+        return {
+          code: attrs.map(P.findCourseCode).find(Boolean) || '',
+          title: text(li.querySelector('.sapMObjLTitle')),
+          term: attrs.find((a) => P.quarterFromTerm(a)) || '',
+          units: text(li.querySelector('.sapMObjectNumberText'))
+        };
+      }).filter((e) => e.code && e.term);
+      if (!list.length) continue;
+      const count = /(\d+)\s*of\s*(\d+)/i.exec(text(card.querySelector('.ovpHeaderContainer')));
+      return { list, whole: Boolean(count) && count[1] === count[2] && Number(count[2]) === rows.length && list.length === rows.length };
+    }
+    return null;
   }
 
   function termOrder(term) {
@@ -192,6 +218,7 @@
       window.removeEventListener('resize', this.onResize);
       this.unmount();
       document.querySelectorAll('.tssp-plan-btn').forEach((b) => b.remove());
+      document.querySelectorAll('[data-tssp-title]').forEach((t) => t.removeAttribute('data-tssp-title'));
       delete this.ctx.features.planner;
     },
     update() {
@@ -248,6 +275,8 @@
       }
       const mine = readMyCourses(document);
       if (mine.length && JSON.stringify((data.enrolled || {}).list) !== JSON.stringify(mine)) data.enrolled = { list: mine, at: Date.now() };
+      const home = readHomeCourses(document);
+      if (home) this.mergeHome(data, home);
       // A reading that found the same classes changes only the time stamp: nothing to save or redraw.
       const same = (d) => JSON.stringify(d).replace(/"at":\d+/g, '');
       if (same(data) === same(JSON.parse(before))) return;
@@ -302,6 +331,28 @@
         last: kept && prev.last > found.last ? prev.last : found.last,
         at: Date.now()
       };
+    },
+
+    /**
+     * Brings the list of enrolled courses up to date from the home page, so a class
+     * you swapped for another does not linger until you open My Courses again. When
+     * the card shows them all, courses of its quarters that are not in it are dropped ones.
+     */
+    mergeHome(data, { list, whole }) {
+      const P = this.ctx.parse;
+      const q = (e) => P.quarterFromTerm(e.term);
+      const key = (e) => `${q(e)} ${e.code}`;
+      const now = new Set(list.map(key));
+      const quarters = new Set(list.map(q));
+      const saved = (data.enrolled && data.enrolled.list) || [];
+      const gone = (e) => whole && quarters.has(q(e)) && !now.has(key(e));
+      const kept = saved.filter((e) => !(/enrol/i.test(e.status) && gone(e)));
+      const known = new Set(kept.map(key));
+      const added = list.filter((e) => !known.has(key(e))).map((e) => ({ ...e, status: 'Enrolled', section: '' }));
+      if (added.length || kept.length !== saved.length) data.enrolled = { list: [...kept, ...added], at: Date.now() };
+      // Its times go too, unless My Courses says something else about it (a waitlist, say).
+      const other = new Set(kept.map(key));
+      data.courses = data.courses.filter((c) => !(whole && c.source === 'tss' && c.code && quarters.has(c.q) && !now.has(`${c.q} ${c.code}`) && !other.has(`${c.q} ${c.code}`)));
     },
 
     /** Keeps the timetable's entries for the week list; true when they changed. */
@@ -520,6 +571,8 @@
       for (const title of document.querySelectorAll('.sapOvpCardTitle')) {
         // TSS blanks the title while it redraws the card, so the calendar in it counts too.
         const head = title.closest('.ovpHeaderContainer');
+        if (text(title)) title.removeAttribute('data-tssp-title');
+        else if (head && title.closest('.sapOvpBaseCard')?.querySelector('.sapUiCal') && !title.hasAttribute('data-tssp-title')) title.setAttribute('data-tssp-title', 'Upcoming Classes');
         if (text(title) !== 'Upcoming Classes' && (text(title) || !title.closest('.sapOvpBaseCard')?.querySelector('.sapUiCal'))) continue;
         if (!head || head.querySelector('.tssp-plan-btn')) continue;
         const item = title.closest('.sapMFlexItem');
@@ -661,6 +714,7 @@
       const conflictIds = new Set([...conflicts].flatMap((k) => k.split('|')));
       const dates = this.termDates();
 
+      const cal = this.renderCalendar(conflictIds);
       const missing = this.missing();
       const viaTss = this.courses.some((c) => c.source === 'tss');
       body.append(...[
@@ -676,7 +730,7 @@
         conflicts.size ? h('div', { class: 'section card', style: { borderColor: 'var(--danger)' } },
           h('b', { style: { color: 'var(--danger)' } }, `⚠ ${conflicts.size} time conflict${conflicts.size > 1 ? 's' : ''}: `),
           [...conflicts].map((k) => k.split('|').map((id) => this.courses.find((c) => c.id === id)?.code).join(' and ')).join('; ')) : null,
-        h('div', { class: 'section plan-cal' }, this.renderCalendar(conflictIds)),
+        cal ? h('div', { class: 'section plan-cal' }, cal) : null,
         h('div', { class: 'section' },
           h('h3', {}, `Courses (${this.courses.length})`),
           this.courses.length ? h('div', { class: 'course-list' }, this.courses.map((c) => this.renderCourse(c, conflictIds.has(c.id))))
@@ -712,7 +766,8 @@
       const s = this.synced;
       return h('div', { class: 'section sync-note muted' },
         s ? `From your timetable, ${s.first === s.last ? shortDate(s.first) : `${shortDate(s.first)} to ${shortDate(s.last)}`}.` : 'From your timetable.',
-        missing ? h('div', {}, `No times yet for ${missing.list.map((e) => e.code).join(', ')} (${missing.term}). Open that week under Timetable to add them. `, link(this.onTimetable() ? 'Show timetable' : 'Open My Timetable')) : null);
+        missing && s && daysApart(s.first, s.last) >= 7 ? h('div', {}, `No class times in your timetable for ${missing.list.map((e) => e.code).join(', ')}.`)
+          : missing ? h('div', {}, `No times yet for ${missing.list.map((e) => e.code).join(', ')} (${missing.term}). Open that week under Timetable to add them. `, link(this.onTimetable() ? 'Show timetable' : 'Open My Timetable')) : null);
     },
 
     renderCalendar(conflictIds) {
@@ -725,13 +780,21 @@
       const names = { M: 'Mon', Tu: 'Tue', W: 'Wed', Th: 'Thu', F: 'Fri', Sa: 'Sat', Su: 'Sun' };
       // Phones get one day at a time with a day picker; a 5-column week is unreadable at 400px.
       const narrow = this.ctx.isNarrow();
-      if (!week.includes(this.day)) {
+      if (narrow && !all.length) return null; // nothing to draw; "No classes for Spring 2027 yet" says so
+      const busy = (d) => all.some(({ m }) => m.days.includes(d));
+      if (!week.includes(this.day) || !this.dayPicked) {
+        // Today, or the first day with classes when today is free.
         const today = ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa'][new Date().getDay()];
-        this.day = week.includes(today) ? today : week[0];
+        this.day = week.includes(today) && busy(today) ? today : week.find(busy) || week[0];
       }
       const days = narrow ? [this.day] : week;
       let startH = 8;
       let endH = 18;
+      if (narrow) {
+        // A day on a phone: from just before your first class to your last, not from 8 to 6.
+        startH = Math.ceil(Math.min(...all.map(({ m }) => m.start)) / 60) - 1;
+        endH = startH + 4;
+      }
       for (const { m } of all) {
         startH = Math.min(startH, Math.floor(m.start / 60));
         endH = Math.max(endH, Math.ceil(m.end / 60));
@@ -745,9 +808,10 @@
         const count = all.filter(({ m }) => m.days.includes(d)).length;
         return h('button', {
           role: 'tab', 'aria-selected': String(d === this.day), class: d === this.day ? 'on' : '',
-          onclick: () => { this.day = d; this.panel.rerender(); }
+          onclick: () => { this.day = d; this.dayPicked = true; this.panel.rerender(); }
         }, names[d], h('small', {}, count ? `${count} class${count > 1 ? 'es' : ''}` : 'free'));
       })) : null;
+      if (narrow && !busy(this.day)) return h('div', {}, picker, h('div', { class: 'empty' }, `No classes on ${DAY_NAMES[this.day]}.`));
       const cal = h('div', { class: 'cal', style: { gridTemplateColumns: `44px repeat(${days.length}, 1fr)` } });
       cal.append(h('div', { class: 'cal-head' }, h('div', {}, ''), days.map((d) => h('div', {}, names[d]))));
       const times = h('div', { class: 'cal-times', style: { height: `${height}px` } });
