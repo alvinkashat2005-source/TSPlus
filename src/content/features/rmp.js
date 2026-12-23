@@ -7,9 +7,10 @@
  * difficulty, "would take again", tags and the latest reviews, so there is no
  * need to leave TSS.
  *
- * Looking a name up sends it to ratemyprofessors.com (from the background
- * script), so it only happens after you allow that site in the TS+ settings.
- * Until then the chip says "Ratings" and tapping it explains and offers that.
+ * Always on. Looking a name up sends that name, and nothing else, to
+ * ratemyprofessors.com (from the background script). The browser can hold back
+ * access to that site (Firefox lets you turn it off, and asks again after some
+ * updates): then the chip says "Ratings" and tapping it explains and offers it.
  */
 (function () {
   const ATTR = 'data-tssp-rmp';
@@ -67,7 +68,6 @@
 
   TSSPlus.register({
     name: 'rmp',
-    setting: 'rmpRatings',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;
@@ -184,7 +184,7 @@
       if (r.status === 'noperm') {
         return [h('div', { class: 'section' },
           h('p', {}, 'TS+ can show RateMyProfessors ratings next to instructors, right here in TSS.'),
-          h('p', { class: 'muted' }, 'To look them up, TS+ sends the instructor names on the page to ratemyprofessors.com. Nothing else is sent. Allow it once in the TS+ settings.'),
+          h('p', { class: 'muted' }, 'To look them up, TS+ sends the instructor names on the page to ratemyprofessors.com. Nothing else is sent. Your browser is not letting TS+ reach that site: allow it once.'),
           h('button', { class: 'btn primary', onclick: () => send({ type: 'openRatings' }) }, 'Allow ratings'))];
       }
       if (r.status !== 'ok') {

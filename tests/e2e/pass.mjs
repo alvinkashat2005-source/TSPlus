@@ -20,6 +20,7 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   hasTouch: true,
   args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`]
 });
+await ctx.route('https://www.ratemyprofessors.com/**', (route) => route.abort());
 await ctx.route('https://tss.ucsd.edu/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: mock }));
 
 let failures = 0;

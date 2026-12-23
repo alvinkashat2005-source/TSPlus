@@ -211,11 +211,10 @@
         this.apply();
       };
       this.phone.addEventListener('change', this.onWidth);
-      // TSS lets a mouse drag its cards around, which makes no sense for the parts of one panel.
-      this.noDrag = (e) => {
-        if ((e.buttons & 1) && document.documentElement.classList.contains('tssp-ovpdesk') && e.target.closest?.(OVP_CARD)) e.stopImmediatePropagation();
-      };
-      window.addEventListener('mousemove', this.noDrag, true);
+      this.watchDrag();
+      this.onCourse = (e) => this.openCourse(e);
+      document.addEventListener('click', this.onCourse, true);
+      document.addEventListener('keydown', this.onCourse, true);
     },
     update() {
       this.apply();
@@ -283,6 +282,72 @@
       });
       if (desk) this.placeCards(sorted, me);
       this.trimTop(sorted, desk);
+    },
+
+    /**
+     * TSS lets you drag its cards around, which breaks a page laid out as one panel. Its
+     * code (sap.ovp UIActions) remembers the card under the button press and starts a
+     * drag on the next move, even when the button was let go somewhere it did not see.
+     * So while a press that began on a card lasts, TSS gets no moves, and it is always
+     * told about the release. On touch screens a drag starts by holding a card: a hold
+     * that long is ended for TSS just before that.
+     */
+    watchDrag() {
+      const LAYOUT = '.sapUshellEasyScanLayout';
+      const HOLD_MS = 250;
+      const inCards = (e) => document.documentElement.classList.contains('tssp-ovpflow') && e.target.closest && e.target.closest(LAYOUT);
+      let from = null;
+      let hold = 0;
+      const release = (type) => {
+        const el = from;
+        from = null;
+        if (!el || !el.isConnected) return;
+        // Straight to TSS's drag code (on the layout or a box around it), without bubbling:
+        // the card's own buttons and UI5 must not see a second release.
+        for (let at = el.closest(LAYOUT); at && !at.classList.contains('sapUiComponentContainer'); at = at.parentElement) {
+          at.dispatchEvent(type === 'mouseup' ? new MouseEvent('mouseup') : new TouchEvent('touchend', { changedTouches: [] }));
+        }
+      };
+      this.dragEvents = [
+        ['mousedown', (e) => { from = e.button === 0 && inCards(e) ? e.target : null; }],
+        ['mousemove', (e) => {
+          if (!from) return;
+          e.stopImmediatePropagation();
+          if (!(e.buttons & 1)) release('mouseup');
+        }],
+        ['mouseup', (e) => {
+          if (from && !inCards(e)) release('mouseup');
+          from = null;
+        }],
+        ['blur', (e) => { if (e.target === window && from) release('mouseup'); }],
+        ['dragstart', (e) => { if (inCards(e)) e.preventDefault(); }],
+        ['touchstart', (e) => {
+          clearTimeout(hold);
+          if (!inCards(e)) return;
+          const el = e.target;
+          hold = setTimeout(() => {
+            from = el;
+            release('touchend');
+          }, HOLD_MS);
+        }],
+        ['touchend', () => clearTimeout(hold)],
+        ['touchcancel', () => clearTimeout(hold)]
+      ];
+      for (const [type, fn] of this.dragEvents) window.addEventListener(type, fn, { capture: true, passive: type === 'touchstart' });
+    },
+
+    /** "Enrolled Courses" opens My Courses; a course under it opens that course. TSS's own rows do nothing. */
+    openCourse(e) {
+      if (e.type === 'keydown' ? e.key !== 'Enter' : e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const card = e.target.closest && e.target.closest(OVP_CARD);
+      if (!card || !(COURSES_CARD.test(ovpTitle(card)) || card.querySelector('.sapMObjLItem')) || document.documentElement.classList.contains('tssp-picking')) return;
+      const row = e.target.closest('.sapMObjLItem');
+      if (!row && !e.target.closest('.ovpHeaderContainer, .sapMCLI')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const P = globalThis.TSSPlusParse;
+      const attrs = row ? [...row.querySelectorAll('.sapMObjectAttributeDiv')].map(text) : [];
+      globalThis.TSSPlusCourses.open(row && { code: attrs.map(P.findCourseCode).find(Boolean) || '', q: attrs.map(P.quarterFromTerm).find(Boolean) || '' });
     },
 
     /** On computers, says what each card is, so page.css can give it its place in the panel. */
@@ -447,7 +512,9 @@
 
     stop() {
       this.phone && this.phone.removeEventListener('change', this.onWidth);
-      window.removeEventListener('mousemove', this.noDrag, true);
+      for (const [type, fn] of this.dragEvents || []) window.removeEventListener(type, fn, true);
+      document.removeEventListener('click', this.onCourse, true);
+      document.removeEventListener('keydown', this.onCourse, true);
       this.unsub && this.unsub();
       (this.timers || []).forEach(clearTimeout);
       window.removeEventListener('hashchange', this.onHash);

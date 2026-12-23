@@ -250,6 +250,47 @@
     document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify({ errors, nav, said, messages }) }));
   });
 
+  /*
+   * Schedule of Classes' "Go To Enrollment" opens the enrollment page in a new
+   * tab. For a moment after a plain click on it, that one page opens in this
+   * tab instead, so TSS's back button leads back to the class. Holding Ctrl,
+   * Command or Shift, or the middle button, still gives a new tab.
+   */
+  const SAME_TAB_MS = 8000;
+  let sameTabUntil = 0;
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest && e.target.closest('.socRegisterBtn');
+    if (btn) sameTabUntil = e.ctrlKey || e.metaKey || e.shiftKey || e.button ? 0 : Date.now() + SAME_TAB_MS;
+  }, true);
+  /** Goes to a TSS enrollment page in this tab; false when it is not one, or no click on the button led to it. */
+  function openHere(url) {
+    if (Date.now() > sameTabUntil) return false;
+    try {
+      const to = new URL(String(url), location.href);
+      if (to.origin !== location.origin || !/^#ZUSModule-/.test(to.hash)) return false;
+      sameTabUntil = 0;
+      if (to.pathname === location.pathname && to.search === location.search) location.hash = to.hash;
+      else location.assign(to.href);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  try {
+    const openWindow = window.open;
+    window.open = function (url) {
+      if (url && openHere(url)) return window; // TSS takes "no window" for a blocked pop-up
+      return openWindow.apply(this, arguments);
+    };
+    const clickLink = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.target && this.target !== '_self' && this.href && openHere(this.href)) return undefined;
+      return clickLink.apply(this, arguments);
+    };
+  } catch (_) {
+    /* the page opens in a new tab, as TSS does it */
+  }
+
   let originalTheme = null;
   let wanted = null;
   let waitTimer = null;
@@ -391,6 +432,14 @@
       const id = String(e.detail || '');
       if (!id || !ui5Ready()) return;
       const ctl = byId(id);
+      if (ctl && ctl.isA && ctl.isA('sap.m.ListItemBase')) {
+        // A row of a list (courses.js): the row's own press, and its list's.
+        ctl.firePress();
+        if (typeof ctl.informList === 'function') ctl.informList('Press', ctl);
+        const row = ctl.getDomRef && ctl.getDomRef();
+        if (row) row.dispatchEvent(new Event('tssplus-pressed'));
+        return;
+      }
       if (!ctl || !ctl.isA || !ctl.isA('sap.m.Button')) return;
       if (ctl.getEnabled && !ctl.getEnabled()) return;
       if (ctl.getVisible && !ctl.getVisible()) return;

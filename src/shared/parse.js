@@ -679,6 +679,66 @@
    * Returns { courses: [{ code, title, meetings: [{ type, days, start, end, location }] }], first, last }.
    */
   function classesFromAppointments(appts, today = new Date()) {
+    const items = appointmentItems(appts);
+    const terms = splitTerms(items);
+    const now = weekOf(today);
+    const lastWeek = (t) => t[t.length - 1];
+    const plusDays = (iso, n) => isoDay(new Date(Date.parse(`${iso}T12:00:00`) + n * 864e5));
+    const term = terms.find((t) => t[0] <= now && now <= plusDays(lastWeek(t), 7)) ||
+      terms.find((t) => t[0] > now) || terms[terms.length - 1] || [];
+    return termClasses(items, term);
+  }
+
+  /** The same for every quarter in the entries: [{ q, courses, first, last }], oldest first. */
+  function quartersFromAppointments(appts) {
+    const items = appointmentItems(appts);
+    const weeks = new Map(); // quarter -> its weeks
+    for (const t of splitTerms(items)) {
+      const q = quarterOf(new Date(`${t[Math.floor((t.length - 1) / 2)]}T12:00:00`));
+      weeks.set(q, [...(weeks.get(q) || []), ...t]);
+    }
+    return [...weeks].map(([q, t]) => ({ q, ...termClasses(items, t) })).filter((x) => x.courses.length).sort((a, b) => a.q.localeCompare(b.q));
+  }
+
+  /*
+   * Quarters as sortable keys: "2027-1" Winter, "2027-2" Spring, "2027-3" Summer, "2027-4" Fall.
+   */
+  const QUARTERS = ['', 'Winter', 'Spring', 'Summer', 'Fall'];
+
+  /** The quarter a day of classes falls in. */
+  function quarterOf(d) {
+    const md = (d.getMonth() + 1) * 100 + d.getDate();
+    return `${d.getFullYear()}-${md < 326 ? 1 : md < 615 ? 2 : md < 915 ? 3 : 4}`;
+  }
+
+  /** The quarter to plan for on a day: the one going on, or the next one once its classes are over. */
+  function planningQuarter(d) {
+    const md = (d.getMonth() + 1) * 100 + d.getDate();
+    const y = d.getFullYear();
+    return md > 1212 ? `${y + 1}-1` : `${y}-${md <= 320 ? 1 : md <= 612 ? 2 : md <= 905 ? 3 : 4}`;
+  }
+
+  function nextQuarter(q) {
+    const [y, n] = q.split('-').map(Number);
+    return n === 4 ? `${y + 1}-1` : `${y}-${n + 1}`;
+  }
+
+  /** "Winter 2027" for "2027-1". */
+  function quarterLabel(q) {
+    const [y, n] = String(q).split('-');
+    return `${QUARTERS[n] || ''} ${y}`.trim();
+  }
+
+  /** The key for TSS's "Winter Quarter 2026/2027" or "2026/2027 Winter Quarter", or ''. */
+  function quarterFromTerm(term) {
+    const n = QUARTERS.findIndex((x) => x && new RegExp(x, 'i').test(term));
+    const m = /(\d{4})(\s*\/\s*(\d{4}|\d{2}))?/.exec(term);
+    if (n < 1 || !m) return '';
+    return `${Number(m[1]) + (m[2] && n !== 4 ? 1 : 0)}-${n}`;
+  }
+
+  /** The class meetings among UI5 calendar entries, one per entry. */
+  function appointmentItems(appts) {
     const items = [];
     for (const a of appts || []) {
       const s = new Date(a.start);
@@ -703,7 +763,11 @@
       items.push({ key, code, title, type, start, end, location, day: JS_DAYS[s.getDay()], iso: isoDay(s), week: weekOf(s) });
     }
 
-    // Split the weeks into quarters at breaks, then keep one quarter.
+    return items;
+  }
+
+  /** The weeks with classes, split into quarters at the breaks. */
+  function splitTerms(items) {
     const weeks = [...new Set(items.map((i) => i.week))].sort();
     const terms = [];
     for (const w of weeks) {
@@ -711,11 +775,11 @@
       if (t && (Date.parse(w) - Date.parse(t[t.length - 1])) / 864e5 < TERM_GAP_DAYS) t.push(w);
       else terms.push([w]);
     }
-    const now = weekOf(today);
-    const lastWeek = (t) => t[t.length - 1];
-    const plusDays = (iso, n) => isoDay(new Date(Date.parse(`${iso}T12:00:00`) + n * 864e5));
-    const term = terms.find((t) => t[0] <= now && now <= plusDays(lastWeek(t), 7)) ||
-      terms.find((t) => t[0] > now) || terms[terms.length - 1] || [];
+    return terms;
+  }
+
+  /** The weekly meetings per course in one quarter's weeks. */
+  function termClasses(items, term) {
     const inTerm = new Set(term);
     let kept = items.filter((i) => inTerm.has(i.week));
 
@@ -935,7 +999,8 @@
   }
 
   const api = {
-    summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments,
+    summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments, quartersFromAppointments,
+    quarterOf, planningQuarter, nextQuarter, quarterLabel, quarterFromTerm,
     formatEventSchedule, professorQuery, pickProfessor,
     to12h,
     routeKey, planCapture, timetableWeek, nextClassWeek, weekOf, isoDay, TYPE_NAMES,

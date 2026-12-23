@@ -278,11 +278,44 @@ html.tssp-ovpdesk .sapUshellEasyScanLayoutInner > .tssp-pass-card {
   border-bottom: 1px solid var(--tssp-line);
   box-shadow: none !important;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   column-gap: 32px;
 }
+/* Two or more classes: side by side. */
+html.tssp-ovpdesk .sapUshellEasyScanLayoutInner > .tssp-pass-card:has(.tssp-pass-row ~ .tssp-pass-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  html.tssp-ovpdesk .sapUshellEasyScanLayoutInner > .tssp-pass-card.tssp-pass-card { grid-template-columns: minmax(0, 1fr); }
+}
 html.tssp-ovpdesk .sapUshellEasyScanLayoutInner > .tssp-pass-card > .tssp-pass-head { grid-column: 1 / -1; }
-html.tssp-ovpdesk.tssp-ovpflow [data-tssp-me] .tssp-me { padding: 8px 24px; }
+html.tssp-ovpdesk.tssp-ovpflow [data-tssp-me] .tssp-me { padding: 8px 24px; border-bottom: 0; }
+html.tssp-ovpdesk .tssp-me-text { flex: 0 1 auto; }
+html.tssp-ovpdesk .tssp-me:hover .tssp-me-name { color: var(--tssp-link); }
+/* Opened: one line under the name with your photo, email and address. */
+html.tssp-ovpdesk [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMNavItem, .sapMScrollCont, .sapMScrollContScroll) {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+html.tssp-ovpdesk [data-tssp-me="open"] .sapMQuickViewPage { padding: 4px 24px 16px !important; box-sizing: border-box; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapMScrollContScroll { display: flex !important; align-items: center; gap: 24px; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapMQuickViewCard :is(.sapUiHLayout, .sapUiHLayoutChildWrapper, .sapUiSimpleForm) { margin: 0 !important; padding: 0 !important; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapMQuickViewCard .sapFAvatar { width: 56px !important; height: 56px !important; margin: 0 !important; border-radius: 50% !important; overflow: hidden; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapMQuickViewCard .sapFAvatar .sapFAvatarImageHolder { border-radius: 50% !important; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapUiFormResGridCont {
+  display: grid !important;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: 2px 40px;
+  width: auto !important;
+  padding: 0 !important;
+}
+html.tssp-ovpdesk [data-tssp-me="open"] .sapUiFormResGridCont::before,
+html.tssp-ovpdesk [data-tssp-me="open"] .sapUiFormResGridCont::after { display: none !important; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapUiFormResGridCont > * { float: none !important; width: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; text-align: left !important; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapUiFormResGridCont .sapMLabel { width: auto !important; text-align: left !important; font-size: 12.5px !important; }
+html.tssp-ovpdesk [data-tssp-me="open"] .sapUiFormResGridCont :is(.sapMText, .sapMLnk) { font-size: 14px !important; white-space: nowrap !important; }
 html.tssp-ovpdesk [data-tssp-spot="me"] { grid-row: 2; border-bottom: 1px solid var(--tssp-line) !important; }
 html.tssp-ovpdesk [data-tssp-spot="apps"] { grid-row: 3; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] { grid-row: 4; border-top: 1px solid var(--tssp-line) !important; }
@@ -384,12 +417,14 @@ html.tssp-ovpdesk [data-tssp-spot="courses"] .sapMObjLNumberDiv { grid-column: 2
 html.tssp-ovpdesk [data-tssp-spot="courses"] .sapMObjectNumberInner { white-space: nowrap; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] :is(.sapMObjectNumberText, .sapMObjectNumberUnit) { display: inline !important; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] .sapMObjectNumberUnit { margin-left: 4px !important; }
-html.tssp-ovpdesk [data-tssp-me="open"] .sapMQuickViewPage { padding: 0 8px !important; box-sizing: border-box; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] :is(.sapMObjLAttrDiv, .sapMObjLAttrRow, .sapMObjLBottomRow) { width: 100% !important; max-width: none !important; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] .sapMObjLTitle { font-size: 14px !important; font-weight: 700 !important; text-align: left !important; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] .sapMObjectNumberText { font-size: 14px !important; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] :is(.sapMObjectNumberUnit, .sapMObjLAttrDiv .sapMText) { font-size: 12.5px !important; }
 html.tssp-ovpdesk [data-tssp-spot="courses"] :is(.sapMObjLBottomRow, .sapMObjLAttrRow, .sapMObjLAttrDiv) { padding: 0 !important; margin: 0 !important; min-height: 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="courses"] :is(.sapMObjLItem, .ovpHeaderContainer .sapOvpCardTitle) { cursor: pointer; }
+html.tssp-ovpdesk .easyScanLayoutItemWrapper:not(#a#a)[data-tssp-spot="courses"] .sapMObjLItem:hover { background-color: var(--tssp-hover) !important; }
+html.tssp-ovpdesk [data-tssp-spot="courses"] .ovpHeaderContainer .sapOvpCardTitle:hover { color: var(--tssp-link) !important; }
 /* The calendar beside them. */
 html.tssp-ovpdesk [data-tssp-spot="classes"] .ovpHeaderContainer { padding: 12px 16px 0 20px !important; }
 html.tssp-ovpdesk [data-tssp-spot="classes"] .sapOvpCardContentContainer { overflow: hidden auto !important; }
@@ -1177,9 +1212,23 @@ html.tssp-ovpflow [data-tssp-me="open"] .tssp-me { border-bottom: 1px solid var(
 html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard .sapUiHLayout .sapUiHLayoutChildWrapper:not(:first-child) { display: none !important; }
 html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMQuickViewPage) { height: auto !important; }
 
+/* My Courses: courses you are taking on top, completed ones under their own heading (courses.js sets the order). */
+ul[data-tssp-sorted] { display: flex !important; flex-direction: column !important; }
+ul[data-tssp-sorted] > li { flex: none; }
+ul[data-tssp-sorted] > li[data-tssp-done] { margin-top: 48px !important; border-top: 1px solid var(--tssp-line); }
+ul[data-tssp-sorted] > li[data-tssp-done]::before {
+  content: "Completed";
+  position: absolute;
+  top: -34px;
+  left: 16px;
+  color: var(--tssp-text);
+  font: 700 16px/20px var(--tssp-font);
+}
+
 /* Enrollment page on every screen: no decorative round icon, no empty space under the fields, and the status in the size of the rest. */
 [data-tssp-enroll-page] :is(.sapUxAPObjectPageHeaderContentImageContainer, .sapUxAPObjectPageHeaderObjectImageContainer),
-[data-tssp-enroll-page] .sapUxAPObjectPageHeaderContent > .sapUiVlt:not(:has(.sapUiVltCell > *)) {
+[data-tssp-enroll-page] .sapUxAPObjectPageHeaderContent > .sapUiVlt:not(:has(.sapUiVltCell > *)),
+[data-tssp-fields] > .sapMFlexItem:not([data-tssp-field]):not(:has(.sapMLabel, .sapMText, .sapMObjStatus)) {
   display: none !important;
 }
 @media (min-width: 641px) {

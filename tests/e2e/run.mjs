@@ -31,6 +31,9 @@ const ctx = await chromium.launchPersistentContext(userDir, {
   args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`]
 });
 await ctx.route('https://tss.ucsd.edu/**', serve);
+// RateMyProfessors is always on: a stand-in that knows nobody answers, so tests never reach the real site.
+const noRatings = (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { newSearch: { teachers: { edges: [] } } } }) });
+await ctx.route('https://www.ratemyprofessors.com/**', noRatings);
 
 let failures = 0;
 const check = (name, ok, extra = '') => {
@@ -144,6 +147,51 @@ await page.waitForTimeout(400);
 check('turning main campus mode off brings the web component card back', await shown('#wc-des'));
 await setSettings({ mainCampusMode: true });
 await page.waitForTimeout(400);
+
+// Enrolled Courses: the title opens My Courses, a course opens that course (TSS's own rows do nothing)
+const clickHash = async (sel) => {
+  await page.locator(sel).first().click();
+  const out = await page.evaluate(() => ({ hash: location.hash, want: JSON.parse(sessionStorage.getItem('tssp-open-course') || 'null') }));
+  await page.evaluate(() => { sessionStorage.removeItem('tssp-open-course'); location.hash = '#Shell-home'; });
+  await page.waitForTimeout(200);
+  return out;
+};
+await page.evaluate(() => {
+  const li = document.querySelector('#card05 .sapMObjLItem');
+  window.__liWas = li.innerHTML;
+  li.innerHTML = '<div class="sapMObjLTitle">Example Studies</div><div class="sapMObjectAttributeDiv"><span class="sapMText">ABC-125</span></div><div class="sapMObjectAttributeDiv"><span class="sapMText">2026/2027 Winter Quarter</span></div>';
+});
+const toList = await clickHash('#card05 .sapOvpCardTitle');
+const toCourse = await clickHash('#card05 .sapMObjLItem');
+check('home: "Enrolled Courses" opens My Courses', /^#ZUSModule-display/.test(toList.hash) && toList.want === null, JSON.stringify(toList));
+check('home: a course under it opens that course', /^#ZUSModule-display/.test(toCourse.hash) && toCourse.want && toCourse.want.code === 'ABC 125' && toCourse.want.q === '2027-1', JSON.stringify(toCourse));
+await page.evaluate(() => { document.querySelector('#card05 .sapMObjLItem').innerHTML = window.__liWas; });
+
+// Holding and dragging an icon. A copy of how TSS's drag code listens (sap.ovp UIActions): press on a card, then any move drags it until it sees a release.
+await page.evaluate(() => {
+  const root = document.querySelector('.sapUshellEasyScanLayout');
+  const st = (window.__drag = { el: null, dragged: 0, ends: 0 });
+  root.addEventListener('mousedown', (e) => { st.el = e.target.closest('.easyScanLayoutItemWrapper'); });
+  root.addEventListener('mousemove', () => { if (st.el) st.dragged++; }, true);
+  root.addEventListener('mouseup', () => { st.el = null; st.ends++; });
+});
+const icon = await page.locator('#card01 [data-tssp-tile]').first().boundingBox();
+await page.mouse.move(icon.x + 40, icon.y + 30);
+await page.mouse.down();
+await page.mouse.move(icon.x + 120, icon.y + 60, { steps: 6 });
+await page.mouse.move(icon.x + 120, 20, { steps: 6 }); // off the cards
+await page.mouse.up();
+await page.mouse.move(icon.x + 60, icon.y + 40, { steps: 6 });
+const dragged = await page.evaluate(() => ({ ...window.__drag, el: !!window.__drag.el }));
+check('home: holding and dragging an icon moves nothing, wherever you let go', dragged.dragged === 0 && !dragged.el && dragged.ends >= 1, JSON.stringify(dragged));
+
+// The bar with your name: opened, it is one line with the photo, email and address.
+await page.evaluate(() => document.querySelector('.tssp-me').click());
+await page.waitForTimeout(200);
+const meOpen = await page.evaluate(() => { const c = document.querySelector('[data-tssp-spot="me"]').getBoundingClientRect(); return { h: Math.round(c.height), state: document.querySelector('[data-tssp-me]').getAttribute('data-tssp-me') }; });
+check('computer: the opened name bar stays small', meOpen.state === 'open' && meOpen.h < 190, JSON.stringify(meOpen));
+if (shots) await page.screenshot({ path: path.join(shots, 'desktop-me.png') });
+await page.evaluate(() => document.querySelector('.tssp-me').click());
 
 // Focus rings are for the keyboard, not for focus TSS moves by script
 const ring = () => page.evaluate(() => { const e = document.createElement('button'); document.body.append(e); e.focus({ focusVisible: true }); const o = getComputedStyle(e).outlineColor + getComputedStyle(e).outlineWidth; e.remove(); return o; });
@@ -322,6 +370,37 @@ await page.waitForTimeout(300);
   check('computer: "Go To Enrollment" stays a normal button', soc.btn > 0 && soc.btn < 300, JSON.stringify(soc));
   check('instructor in a form gets a rating, and tags shown as text are cleaned up', soc.chip && soc.tags === 'Upload it below.' && soc.mods === 'Courses (7)', JSON.stringify(soc));
   await dp.evaluate(() => { document.getElementById('soc-wide').remove(); document.getElementById('form-wide').remove(); });
+  // "Go To Enrollment" opens in this tab; with Ctrl or Command held it still gets its own.
+  await dp.evaluate(() => {
+    const b = document.getElementById('soc-enroll');
+    b.onclick = () => setTimeout(() => { window.__opened = Boolean(window.open('https://tss.ucsd.edu/pages#ZUSModule-display?TileType=MYMOD&/Detail/x', '_blank', 'noopener,noreferrer')); }, 300);
+  });
+  const tabs = ctx.pages().length;
+  await dp.locator('#soc-enroll').click();
+  await dp.waitForTimeout(700);
+  const here = await dp.evaluate(() => ({ hash: location.hash, opened: window.__opened }));
+  check('"Go To Enrollment" opens in the same tab', /^#ZUSModule-display/.test(here.hash) && here.opened && ctx.pages().length === tabs, JSON.stringify([here, ctx.pages().length - tabs]));
+  await dp.evaluate(() => { location.hash = '#YSchedule-view'; });
+  const popup2 = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
+  await dp.locator('#soc-enroll').click({ modifiers: ['Control'] });
+  const own = await popup2;
+  check('"Go To Enrollment" with Ctrl held still opens a new tab', !!own && (await dp.evaluate(() => location.hash)) === '#YSchedule-view');
+  if (own) await own.close();
+  // My Courses: current courses first, completed ones after, and the course picked on the home page opens.
+  await dp.evaluate(() => {
+    const li = (code, term, status) => `<li class="sapMLIB sapMObjLItem" id="mc-${code}" onclick="window.__course = '${code}'"><span class="sapMObjLTitle">${code}</span><div class="sapMObjectAttributeDiv">${code} (P-001-001)</div><div class="sapMObjectAttributeDiv">${term}</div><span class="sapMObjStatusText">${status}</span></li>`;
+    sessionStorage.setItem('tssp-open-course', JSON.stringify({ code: 'XYZ 10', q: '2027-1', at: Date.now() }));
+    const ul = document.createElement('ul');
+    ul.id = '__xmlview2--mymodList-listUl';
+    ul.innerHTML = li('ABC-125', 'Fall Quarter 2026/2027', 'Completed with Success') + li('ABC-101', 'Spring Quarter 2026/2027', 'Enrolled') + li('XYZ-005', 'Spring Quarter 2025/2026', 'Completed with Success') + li('XYZ-010', 'Winter Quarter 2026/2027', 'Enrolled');
+    document.body.append(ul);
+    location.hash = '#ZUSModule-display?TileType=MYMOD&/MyModules';
+  });
+  await dp.waitForFunction(() => window.__course && document.querySelector('[data-tssp-sorted]'), null, { timeout: 5000 }).catch(() => {});
+  const mc = await dp.evaluate(() => ({ order: [...document.querySelectorAll('[data-tssp-sorted] > li')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((x) => x.id.slice(3)), heading: document.querySelector('[data-tssp-done]')?.id, opened: window.__course, left: sessionStorage.getItem('tssp-open-course') }));
+  check('My Courses: completed courses are at the bottom, newest first', JSON.stringify(mc.order) === JSON.stringify(['XYZ-010', 'ABC-101', 'ABC-125', 'XYZ-005']) && mc.heading === 'mc-ABC-125', JSON.stringify(mc));
+  check('My Courses opens the course picked on the home page', mc.opened === 'XYZ-010' && mc.left === null, JSON.stringify(mc));
+  await dp.evaluate(() => { document.getElementById('__xmlview2--mymodList-listUl').remove(); location.hash = '#YStudent-myAcademicHistory'; });
   const d = await dp.evaluate(() => ({
     pop: Math.round(document.querySelector('.sapMListTblSubRow').getBoundingClientRect().height),
     photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),
@@ -368,7 +447,7 @@ synced: { first: '2026-09-24', last: '2027-01-08', at: 1 } } }));
 await page.evaluate(() => document.body.append(document.createElement('i')));
 await page.waitForTimeout(2000);
 const migrated = await sw.evaluate(async () => (await chrome.storage.local.get('planner')).planner);
-check('planner starts over from data an older TS+ saved', migrated.v === 2 && !migrated.courses.some((c) => c.code === 'OLD 1') && migrated.synced.first === '2027-01-11', JSON.stringify({ v: migrated.v, codes: migrated.courses.map((c) => c.code), synced: migrated.synced }));
+check('planner starts over from data an older TS+ saved', migrated.v === 3 && !migrated.courses.some((c) => c.code === 'OLD 1') && migrated.syncs['2027-1'].first === '2027-01-11' && migrated.courses.every((c) => c.q === '2027-1'), JSON.stringify({ v: migrated.v, codes: migrated.courses.map((c) => c.code), syncs: migrated.syncs }));
 
 // Class planner: a button in the home page's Upcoming Classes card, between the title and the count.
 await page.waitForTimeout(1200);
@@ -405,6 +484,19 @@ await plan(`[...s.querySelectorAll('button')].find((b) => b.textContent.includes
 const file = await dl;
 const ics = fs.readFileSync(await file.path(), 'utf8');
 check('ics export has 4 weekly events', (ics.match(/BEGIN:VEVENT/g) || []).length === 4);
+
+// The quarter menu: each quarter has its own classes, and courses you add go to the one showing.
+const pickQuarter = (q) => plan(`const m = s.querySelector('.plan-q select'); m.value = '${q}'; m.dispatchEvent(new Event('change')); return { now: m.isConnected ? m.value : s.querySelector('.plan-q select').value, courses: [...s.querySelectorAll('.course .code')].map((c) => c.textContent), names: [...s.querySelectorAll('.plan-q option')].map((o) => o.textContent) }`);
+const spring = await pickQuarter('2027-2');
+check('planner: another quarter starts empty', spring.now === '2027-2' && spring.courses.length === 0 && spring.names.includes('Winter 2027') && spring.names.includes('Spring 2027'), JSON.stringify(spring));
+await plan(`[...s.querySelectorAll('button')].find((b) => b.textContent === '+ Add a course').click()`);
+await plan(`const [code] = s.querySelectorAll('.section.card input'); code.value = 'ABC 125'; [...s.querySelectorAll('button')].find((b) => b.textContent === 'Add to planner').click()`);
+await page.waitForTimeout(400);
+const winterAgain = await pickQuarter('2027-1');
+const springAgain = await pickQuarter('2027-2');
+const savedPlan = await sw.evaluate(async () => (await chrome.storage.local.get('planner')).planner.courses.map((c) => `${c.q} ${c.code}`));
+check('planner: a course you add stays in its quarter', winterAgain.courses.length === 3 && JSON.stringify(springAgain.courses) === '["ABC 125"]' && savedPlan.includes('2027-2 ABC 125') && savedPlan.length === 4, JSON.stringify([winterAgain.courses, springAgain.courses, savedPlan]));
+await pickQuarter('2027-1');
 
 // "Timetable" brings back TSS's own calendar, and the choice is remembered.
 await plan(`[...s.querySelectorAll('.seg button')].find((b) => b.textContent === 'Timetable').click()`);
@@ -673,6 +765,16 @@ const extId = sw.url().split('/')[2];
 const popup = await ctx.newPage();
 await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
 check('popup renders settings', (await popup.locator('.opt').count()) > 10);
+{
+  const op = await ctx.newPage();
+  const errs = [];
+  op.on('pageerror', (e) => errs.push(e.message));
+  await op.goto(popup.url().replace('popup.html', 'options.html'));
+  await op.waitForTimeout(500);
+  const o = { opts: await op.locator('.opt').count(), ratings: await op.locator('#ratings').isVisible(), errs };
+  check('settings page renders, with nothing to allow for ratings', o.opts > 10 && !o.ratings && !errs.length, JSON.stringify(o));
+  await op.close();
+}
 await popup.fill('#rem-label', 'First pass');
 await popup.fill('#rem-at', '2030-01-10T09:00');
 await popup.click('#add-reminder button');
@@ -697,6 +799,7 @@ await ctx.close();
     args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`, '--touch-events=enabled']
   });
   await phone.route('https://tss.ucsd.edu/**', serve);
+  await phone.route('https://www.ratemyprofessors.com/**', noRatings);
   const p = await phone.newPage();
   // Chromium on Linux reports a fine pointer even with touch on, so force the coarse-pointer media query.
   const cdp = await phone.newCDPSession(p);
@@ -1110,12 +1213,12 @@ await ctx.close();
   check('phone: "UC San Diego" location and "Scheduled" hidden, "Cancelled" stands out', !soc.loc && !soc.status && soc.cancelled === 'alert', JSON.stringify(soc));
   await pg.locator('#soc-enroll').tap();
   check('phone: the enrollment button still works', await pg.evaluate(() => window.__enroll === true));
-  // RateMyProfessors: before ratemyprofessors.com is allowed, the chip offers it.
+  // RateMyProfessors: on without asking.
   const chip = await pg.evaluate(() => {
     const c = document.querySelector('#soc-prof + .tssp-rmp');
     return { text: c && c.textContent, state: c && c.getAttribute('data-state'), staff: !!document.querySelector('#soc-events-body .sapMListTblSubCntVal .sapMText + .tssp-rmp') };
   });
-  check('phone: instructor gets a ratings chip (none for "Staff")', chip.state === 'noperm' && /Ratings/.test(chip.text) && !chip.staff, JSON.stringify(chip));
+  check('phone: instructor gets a ratings chip (none for "Staff")', chip.state === 'none' && /No ratings/.test(chip.text) && !chip.staff, JSON.stringify(chip));
   const chipFit = await pg.evaluate(() => {
     const c = document.querySelector('#soc-prof + .tssp-rmp');
     const row = c.closest('.sapMListTblSubCntRow').getBoundingClientRect();
@@ -1127,7 +1230,7 @@ await ctx.close();
   await pg.locator('#soc-prof + .tssp-rmp').tap();
   await pg.waitForTimeout(300);
   const rmpPanel = await pg.evaluate(() => ({ panel: document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '', rowTap: window.__rowTap || 0 }));
-  check('phone: tapping it explains and offers to allow ratings, without tapping the TSS row', /Allow ratings/.test(rmpPanel.panel) && /instructor names/.test(rmpPanel.panel) && rmpPanel.rowTap === 0, JSON.stringify(rmpPanel));
+  check('phone: tapping it opens the ratings panel, without tapping the TSS row', /No ratings found for/.test(rmpPanel.panel) && rmpPanel.rowTap === 0, JSON.stringify(rmpPanel));
   await pg.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel-scrim').click());
   if (shots) await pg.locator('#soc-pkg').screenshot({ path: path.join(shots, 'phone-soc-section.png') });
   if (shots) await pg.locator('#soc-list').screenshot({ path: path.join(shots, 'phone-soc-list.png') });
@@ -1135,12 +1238,12 @@ await ctx.close();
   // Each fix has its own switch.
   await phone.serviceWorkers()[0].evaluate(async () => {
     const cur = (await chrome.storage.sync.get('settings')).settings || {};
-    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false, gpa: false, tidyClasses: false, rmpRatings: false }) });
+    await chrome.storage.sync.set({ settings: Object.assign(cur, { compactTables: false, compactFilters: false, gpa: false, tidyClasses: false }) });
   });
   await pg.waitForTimeout(500);
   const off = await pg.evaluate(() => ({ pop: Math.round([...document.querySelectorAll('#ah-body > .sapMListTblSubRow')].find((r) => !r.textContent.includes('writing requirement')).getBoundingClientRect().height), btn: !!document.querySelector('.tssp-filter-toggle'), hidden: document.querySelectorAll('[data-tssp-hide="filters"]').length }));
   check('phone: turning the settings off restores TSS\'s layout', off.pop > 200 && !off.btn && off.hidden === 0, JSON.stringify(off));
-  const socOff = await pg.evaluate(() => ({ cards: getComputedStyle(document.getElementById('soc-cards')).display !== 'none', added: document.querySelectorAll('[data-tssp-soc-add], .tssp-rmp').length,
+  const socOff = await pg.evaluate(() => ({ cards: getComputedStyle(document.getElementById('soc-cards')).display !== 'none', added: document.querySelectorAll('[data-tssp-soc-add]').length,
     raw: getComputedStyle(document.querySelector('#soc-events-body .sapMListTblSubCntVal > .sapMText')).display !== 'none' }));
   check('phone: turning off the Schedule of Classes tidy-up and ratings puts TSS back', socOff.cards && socOff.raw && socOff.added === 0, JSON.stringify(socOff));
   const tssRows = await ahRows();
@@ -1243,6 +1346,7 @@ await ctx.close();
     args: [`--disable-extensions-except=${copy}`, `--load-extension=${copy}`]
   });
   await sc.route('https://tss.ucsd.edu/**', serve);
+  await sc.route('https://www.ratemyprofessors.com/**', noRatings);
   let ssw = sc.serviceWorkers()[0] || await sc.waitForEvent('serviceworker');
   const pg = await sc.newPage();
   await pg.goto('https://tss.ucsd.edu/shell#YStudent-Overview');

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TS+ (TSS Plus)",
   "short_name": "TS+",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "description": "Makes UC San Diego's Triton Student System faster to use and nicer to look at: weekly planner, GPA calculator, command palette, themes and more.",
   "icons": {
     "16": "icons/icon16.png",
@@ -29,10 +29,10 @@
   ],
   "host_permissions": [
     "https://tss.ucsd.edu/*",
-    "https://sis.ucsd.edu/*"
+    "https://sis.ucsd.edu/*",
+    "https://www.ratemyprofessors.com/*"
   ],
   "optional_host_permissions": [
-    "https://www.ratemyprofessors.com/*",
     "<all_urls>"
   ],
   "content_scripts": [
@@ -67,6 +67,7 @@
         "src/content/features/back.js",
         "src/content/features/pass.js",
         "src/content/features/rmp.js",
+        "src/content/features/courses.js",
         "src/content/features/home.js",
         "src/content/features/phone.js",
         "src/content/features/calendar.js",

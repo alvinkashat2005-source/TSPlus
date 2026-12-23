@@ -3,8 +3,8 @@
  *  - booking window reminders (alarms + notifications)
  *  - right-click "Look up on RateMyProfessors"
  *  - opening the settings page for content scripts
- *  - RateMyProfessors ratings next to instructors (only after you allow
- *    ratemyprofessors.com in the settings; only instructor names are sent)
+ *  - RateMyProfessors ratings next to instructors (only
+ *    instructor names are sent to ratemyprofessors.com)
  */
 // Chrome runs this as a service worker; Firefox loads it as an event page with
 // settings.js listed before it in the manifest.

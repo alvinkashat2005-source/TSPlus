@@ -249,6 +249,30 @@ test('classesFromAppointments turns a week of timetable entries into weekly meet
   assert.equal(r.last, '2027-01-15');
 });
 
+test('quarters: keys, labels and TSS terms', () => {
+  assert.equal(P.quarterOf(new Date(2026, 9, 1)), '2026-4');
+  assert.equal(P.quarterOf(new Date(2027, 0, 4)), '2027-1');
+  assert.equal(P.planningQuarter(new Date(2026, 11, 1)), '2026-4');
+  assert.equal(P.planningQuarter(new Date(2026, 11, 23)), '2027-1'); // winter break
+  assert.equal(P.planningQuarter(new Date(2027, 2, 25)), '2027-2'); // spring break
+  assert.equal(P.nextQuarter('2026-4'), '2027-1');
+  assert.equal(P.quarterLabel('2027-1'), 'Winter 2027');
+  assert.equal(P.quarterFromTerm('Fall Quarter 2026/2027'), '2026-4');
+  assert.equal(P.quarterFromTerm('2026/2027 Winter Quarter'), '2027-1');
+  assert.equal(P.quarterFromTerm('2024/2025 Summer Session 1'), '2025-3');
+  assert.equal(P.quarterFromTerm('ABC-125'), '');
+});
+
+test('quartersFromAppointments splits a timetable into its quarters', () => {
+  const appts = [];
+  const add = (y, m, d, title) => appts.push({ start: +new Date(y, m, d, 11, 0), end: +new Date(y, m, d, 12, 20), title });
+  for (let w = 0; w < 10; w++) add(2026, 8, 29 + 7 * w, 'ABC-125-LE (001-000)');
+  for (let w = 0; w < 5; w++) add(2027, 0, 5 + 7 * w, 'XYZ-010-LE (001-000)');
+  const qs = P.quartersFromAppointments(appts);
+  assert.deepEqual(qs.map((x) => [x.q, x.courses.map((c) => c.code)]), [['2026-4', ['ABC 125']], ['2027-1', ['XYZ 10']]]);
+  assert.equal(qs[1].first, '2027-01-05');
+});
+
 test('classesFromAppointments keeps one quarter and leaves out finals and one-offs', () => {
   // Like My Timetable: "CODE-TYPE (section)" titles and nothing else, a fall quarter and the start of winter.
   const at = (y, mo, d, h, m, mins, title) => ({ start: +new Date(y, mo, d, h, m), end: +new Date(y, mo, d, h, m + mins), title, text: '', description: '', type: 'Type01', data: {} });

@@ -7,6 +7,8 @@
  *    through UI5 (main-world.js) and keeps your classes up to date; My Courses
  *    adds titles and lists enrolled courses whose times it has not seen yet
  *  - courses you are only thinking about can be added by hand
+ *  - one quarter at a time, picked from a menu; it opens on the quarter going on, or
+ *    the next one between quarters (TSS's timetable covers several at once)
  *  - overlapping meetings are flagged as conflicts
  *  - export to .ics for Google Calendar, Apple Calendar or Outlook
  * Everything stays in the browser's extension storage.
@@ -20,7 +22,7 @@
   // a class or meeting missing from a reading stays only if it was seen within the week before.
   const MERGE_DAYS = 14;
   const KEEP_DAYS = 7;
-  const DATA_VERSION = 2; // 2: one quarter at a time, finals left out
+  const DATA_VERSION = 3; // 2: one quarter, finals left out; 3: every course says its quarter (c.q)
   const TAB_KEY = 'plannerTab';
   const TT_KEY = 'timetableView'; // 'list' (TS+'s readable week on phones) or 'grid' (TSS's own)
   const HIDE = 'planner'; // reason TSS's calendar is hidden while the planner shows
@@ -34,11 +36,14 @@
 .seg button.on { background: var(--navy); color: #fff; box-shadow: inset 0 -3px 0 var(--gold); }
 .inpage-body > .section:first-child { margin-top: 0; }
 .inpage .plan .section { margin-top: 0; }
+.plan-q { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 13px; color: var(--fg-2); }
+.plan-q select { flex: 1; min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; font-weight: 700; }
 @media (min-width: 900px) {
+  .inpage .plan .plan-q { margin: 0; }
   /* On computers: the week on the left, everything else beside it. */
-  .plan { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: repeat(6, auto) 1fr; gap: 12px 16px; align-items: start; }
+  .plan { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: repeat(7, auto) 1fr; gap: 12px 16px; align-items: start; }
   .plan > * { grid-column: 2; min-width: 0; }
-  .plan > .plan-cal { grid-column: 1; grid-row: 1 / span 7; }
+  .plan > .plan-cal { grid-column: 1; grid-row: 1 / span 8; }
   .plan .course { flex-wrap: wrap; }
 }
 .tt-nav { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
@@ -127,6 +132,24 @@
     return a.type === b.type && a.start === b.start && a.end === b.end && a.location === b.location;
   }
 
+  /** Brings what an older TS+ saved up to date: its one quarter becomes the quarter it was read from. */
+  function upgrade(data) {
+    data.courses = data.courses || [];
+    if (data.v === DATA_VERSION) return data;
+    const P = globalThis.TSSPlusParse;
+    // Before version 2, TSS's classes could mix quarters and hold finals: those are read again.
+    if (data.v !== 2) {
+      data.courses = data.courses.filter((c) => c.source !== 'tss');
+      data.synced = null;
+    }
+    const q = data.synced && data.synced.first ? P.quarterOf(new Date(`${data.synced.first}T12:00:00`)) : P.planningQuarter(new Date());
+    for (const c of data.courses) c.q = c.q || q;
+    data.syncs = data.synced ? { [q]: data.synced } : {};
+    delete data.synced;
+    data.v = DATA_VERSION;
+    return data;
+  }
+
   function shortDate(iso) {
     const d = new Date(`${iso}T12:00:00`);
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -183,7 +206,8 @@
       const s = this.ctx.settings;
       const courses = this.courses || [];
       const out = [
-        `Planner settings: plannerSync=${s.plannerSync !== false} clock12=${s.clock12} quarter=${s.quarterStart || '?'} to ${s.quarterEnd || '?'}, view=${this.view || 'main'}`,
+        `Planner settings: plannerSync=${s.plannerSync !== false} clock12=${s.clock12} dates=${this.all ? JSON.stringify(this.termDates()) : '?'}, view=${this.view || 'main'}`,
+        `Quarter shown: ${this.q || '?'}; quarters with classes: ${this.all ? [...this.quartersWithClasses()].sort().join(', ') : '?'}`,
         `Synced: ${this.synced ? JSON.stringify({ ...this.synced, at: new Date(this.synced.at).toISOString() }) : 'never'}`,
         `Courses: ${courses.length} (${courses.filter((c) => c.source === 'tss').length} from TSS, ${courses.filter((c) => c.source !== 'tss').length} typed, ${courses.filter((c) => c.hidden).length} hidden)`
       ];
@@ -212,21 +236,20 @@
 
     async sync() {
       const P = this.ctx.parse;
-      const data = await this.ctx.store.get(KEY, { courses: [] });
-      data.courses = data.courses || [];
-      const before = JSON.stringify(data);
+      const saved = await this.ctx.store.get(KEY, { courses: [] });
+      const before = JSON.stringify(saved);
+      const data = upgrade(saved);
       if (document.querySelector(CALENDAR)) {
         const entries = readEntries();
         if (this.keepEntries(entries) && this.listOn()) this.paint();
         if (entries && entries.length) {
-          const found = P.classesFromAppointments(entries);
-          if (found.courses.length) this.merge(data, found);
+          for (const found of P.quartersFromAppointments(entries)) this.merge(data, found);
         }
       }
       const mine = readMyCourses(document);
       if (mine.length && JSON.stringify((data.enrolled || {}).list) !== JSON.stringify(mine)) data.enrolled = { list: mine, at: Date.now() };
       // A reading that found the same classes changes only the time stamp: nothing to save or redraw.
-      const same = (d) => JSON.stringify({ ...d, synced: d.synced && { ...d.synced, at: 0 } });
+      const same = (d) => JSON.stringify(d).replace(/"at":\d+/g, '');
       if (same(data) === same(JSON.parse(before))) return;
       await this.ctx.store.set(KEY, data);
       this.use(data);
@@ -234,7 +257,7 @@
     },
 
     /**
-     * Puts the classes read from My Timetable in place of the last ones.
+     * Puts the classes read from My Timetable for one quarter in place of that quarter's last ones.
      * Readings a week or two apart add up, so a Monday holiday does not drop
      * Monday; a class or meeting missing from this reading stays only if it was
      * seen the week before, so a class you dropped (or last quarter's) goes away. Courses you typed in with the same
@@ -245,18 +268,14 @@
       // Only readings from before this one count: this reading already covers its own dates.
       const within = (seen, n) => Boolean(seen) && seen < found.first && daysApart(seen, found.first) <= n;
       const recent = (seen) => within(seen, KEEP_DAYS);
-      if (data.v !== DATA_VERSION) {
-        // Saved by an older TS+ that could mix quarters and keep finals: start the TSS classes over, keeping colors.
-        for (const c of data.courses) if (c.source === 'tss') Object.assign(c, { meetings: [], seen: null });
-        data.synced = null;
-        data.v = DATA_VERSION;
-      }
+      const { q } = found;
+      const here = data.courses.filter((c) => c.q === q);
       const keyOf = (c) => c.code || c.title;
-      const old = data.courses.filter((c) => c.source === 'tss');
+      const old = here.filter((c) => c.source === 'tss');
       const codes = new Set(found.courses.map(keyOf));
-      const typed = data.courses.filter((c) => c.source !== 'tss' && !codes.has(keyOf(c)));
-      const replaced = data.courses.filter((c) => c.source !== 'tss' && codes.has(keyOf(c)));
-      const used = new Set(data.courses.map((c) => c.color));
+      const typed = here.filter((c) => c.source !== 'tss' && !codes.has(keyOf(c)));
+      const replaced = here.filter((c) => c.source !== 'tss' && codes.has(keyOf(c)));
+      const used = new Set(here.map((c) => c.color));
       const color = () => {
         const c = COLORS.find((x) => !used.has(x)) || COLORS[used.size % COLORS.length];
         used.add(c);
@@ -272,13 +291,13 @@
           else if (!m && recent(om.seen)) meetings.push({ ...om, days: [...om.days] });
         }
         return { id: o ? o.id : this.ctx.uid(), color: o ? o.color : color(), hidden: o ? Boolean(o.hidden) : false,
-          code: fc.code, title: fc.title || (o && o.title) || '', meetings, source: 'tss', seen: found.last };
+          q, code: fc.code, title: fc.title || (o && o.title) || '', meetings, source: 'tss', seen: found.last };
       });
       for (const o of old) if (!codes.has(keyOf(o)) && recent(o.seen)) next.push(o);
-      data.courses = [...next, ...typed];
-      const prev = data.synced;
+      data.courses = [...data.courses.filter((c) => c.q !== q), ...next, ...typed];
+      const prev = data.syncs[q];
       const kept = prev && within(prev.last, MERGE_DAYS);
-      data.synced = {
+      data.syncs[q] = {
         first: kept && prev.first < found.first ? prev.first : found.first,
         last: kept && prev.last > found.last ? prev.last : found.last,
         at: Date.now()
@@ -301,20 +320,62 @@
     },
 
     use(data) {
-      this.courses = data.courses || [];
-      if (data.v !== DATA_VERSION) {
-        // Until My Timetable is opened again, at least hide the finals an older TS+ took for classes.
-        for (const c of this.courses) if (c.source === 'tss') c.meetings = c.meetings.filter((m) => m.end - m.start < 179);
-      }
-      this.synced = data.synced || null;
+      upgrade(data);
+      this.all = data.courses;
+      this.syncs = data.syncs || {};
+      this.dates = data.dates || {};
       this.enrolled = (data.enrolled && data.enrolled.list) || [];
+      this.pick(this.q || this.startQuarter());
+    },
+
+    /** Shows one quarter's classes. */
+    pick(q) {
+      this.q = q;
+      this.courses = this.all.filter((c) => c.q === q);
+      this.synced = this.syncs[q] || null;
+    },
+
+    /** The quarter going on, or the next one between quarters; after spring, fall unless there are summer classes. */
+    startQuarter() {
+      const P = this.ctx.parse;
+      const q = P.planningQuarter(new Date());
+      return q.endsWith('-3') && !this.quartersWithClasses().has(q) ? P.nextQuarter(q) : q;
+    },
+
+    quartersWithClasses() {
+      return new Set([...this.all.map((c) => c.q), ...this.enrolled.map((e) => this.ctx.parse.quarterFromTerm(e.term))].filter(Boolean));
+    },
+
+    /** What the menu lists: quarters with classes, the one going on and the two after it. */
+    quarters() {
+      const P = this.ctx.parse;
+      const list = this.quartersWithClasses();
+      let q = P.planningQuarter(new Date());
+      for (let i = 0; i < 3; i++, q = P.nextQuarter(q)) list.add(q);
+      list.add(this.q);
+      return [...list].sort();
+    },
+
+    /** First and last day of instruction for the calendar file: what you set, or what TS+ knows. */
+    termDates() {
+      const s = this.ctx.settings;
+      const mine = this.dates[this.q] || {};
+      const typed = s.quarterStart && this.ctx.parse.quarterOf(new Date(`${s.quarterStart}T12:00:00`)) === this.q; // set before dates were per quarter
+      return { start: mine.start || (typed && s.quarterStart) || (this.synced && this.synced.first) || '', end: mine.end || (typed && s.quarterEnd) || '' };
+    },
+
+    async setDate(which, value) {
+      this.dates[this.q] = { ...this.dates[this.q], [which]: value };
+      const data = upgrade(await this.ctx.store.get(KEY, { courses: [] }));
+      data.dates = this.dates;
+      return this.ctx.store.set(KEY, data);
     },
     async load() {
       this.use(await this.ctx.store.get(KEY, { courses: [] }));
     },
     async save() {
-      const data = await this.ctx.store.get(KEY, { courses: [] });
-      data.courses = this.courses;
+      const data = upgrade(await this.ctx.store.get(KEY, { courses: [] }));
+      this.all = data.courses = [...this.all.filter((c) => c.q !== this.q), ...this.courses];
       return this.ctx.store.set(KEY, data);
     },
     nextColor() {
@@ -327,7 +388,7 @@
         existing.meetings = c.meetings;
         if (c.title) existing.title = c.title;
       } else {
-        this.courses.push({ id: this.ctx.uid(), color: this.nextColor(), hidden: false, ...c });
+        this.courses.push({ id: this.ctx.uid(), color: this.nextColor(), hidden: false, q: this.q, ...c });
       }
     },
     titleOf(c) {
@@ -336,14 +397,11 @@
       return e ? e.title : '';
     },
 
-    /** Enrolled courses in the newest term on My Courses that the planner has no times for. */
+    /** Courses you are enrolled in this quarter (from My Courses) that the planner has no times for. */
     missing() {
-      const enrolled = this.enrolled.filter((e) => /enrol/i.test(e.status));
-      if (!enrolled.length) return null;
-      const newest = enrolled.reduce((a, b) => (termOrder(b.term).order > termOrder(a.term).order ? b : a)).term;
       const have = new Set(this.courses.filter((c) => c.meetings.length).map((c) => c.code));
-      const list = enrolled.filter((e) => e.term === newest && !have.has(e.code));
-      return list.length ? { term: termOrder(newest).label, list } : null;
+      const list = this.enrolled.filter((e) => /enrol/i.test(e.status) && this.ctx.parse.quarterFromTerm(e.term) === this.q && !have.has(e.code));
+      return list.length ? { term: termOrder(list[0].term).label, list } : null;
     },
 
     onTimetable() {
@@ -583,7 +641,8 @@
           h('div', { class: 'tt-time' }, it.allDay ? 'All day' : P.formatMinutes(it.start), it.allDay ? null : h('span', {}, P.formatMinutes(it.end % 1440))),
           h('div', { class: 'tt-what' }, h('b', {}, it.title), it.kind === 'holiday' ? h('div', { class: 'sub' }, 'Holiday') : null));
       }
-      const course = (this.courses || []).find((c) => c.code === it.code);
+      const same = (this.all || []).filter((c) => c.code === it.code);
+      const course = same.find((c) => c.q === P.quarterOf(new Date(`${this.ttWeek}T12:00:00`))) || same[0];
       const title = (course && course.title) || ((this.enrolled || []).find((e) => e.code === it.code) || {}).title || it.title || '';
       const room = course && ((course.meetings || []).find((m) => m.type === it.type && m.location) || {}).location;
       const sub = [title, room].filter(Boolean).join(' \u00b7 ');
@@ -599,11 +658,14 @@
       const P = this.ctx.parse;
       const conflicts = P.findConflicts(this.courses);
       const conflictIds = new Set([...conflicts].flatMap((k) => k.split('|')));
-      const s = this.ctx.settings;
+      const dates = this.termDates();
 
       const missing = this.missing();
       const viaTss = this.courses.some((c) => c.source === 'tss');
       body.append(...[
+        h('label', { class: 'section plan-q' }, h('span', {}, 'Quarter'),
+          h('select', { onchange: (e) => { this.pick(e.target.value); this.view = 'main'; this.panel.rerender(); } },
+            this.quarters().map((q) => h('option', { value: q, selected: q === this.q }, P.quarterLabel(q))))),
         h('div', { class: 'row section' },
           h('button', { class: 'btn', onclick: () => { this.view = this.view === 'add' ? 'main' : 'add'; this.panel.rerender(); } }, '+ Add a course'),
           h('span', { style: { flex: 1 } }),
@@ -617,14 +679,14 @@
         h('div', { class: 'section' },
           h('h3', {}, `Courses (${this.courses.length})`),
           this.courses.length ? h('div', { class: 'course-list' }, this.courses.map((c) => this.renderCourse(c, conflictIds.has(c.id))))
-            : h('div', { class: 'empty' }, 'No classes yet. They appear here by themselves once you open My Timetable in TSS.')),
+            : h('div', { class: 'empty' }, `No classes for ${P.quarterLabel(this.q)} yet.`)),
         h('div', { class: 'section' },
           h('h3', {}, 'Calendar export'),
           h('div', { class: 'row' },
             h('label', { class: 'field' }, 'First day of instruction',
-              h('input', { type: 'date', value: s.quarterStart, onchange: (e) => this.ctx.saveSettings({ quarterStart: e.target.value }) })),
+              h('input', { type: 'date', value: dates.start, onchange: (e) => this.setDate('start', e.target.value) })),
             h('label', { class: 'field' }, 'Last day of instruction',
-              h('input', { type: 'date', value: s.quarterEnd, onchange: (e) => this.ctx.saveSettings({ quarterEnd: e.target.value }) }))),
+              h('input', { type: 'date', value: dates.end, onchange: (e) => this.setDate('end', e.target.value) }))),
           h('p', { class: 'muted' }, 'Used for the .ics file so classes repeat weekly for the whole quarter. Finals are not included.'))
       ].filter(Boolean));
     },
@@ -634,6 +696,11 @@
       const { h } = this.ctx;
       const link = (label) => h('button', { type: 'button', class: 'btn small', onclick: () => this.openTimetable() }, label);
       if (this.ctx.settings.plannerSync === false) return null;
+      if (!viaTss && Object.keys(this.syncs).length) {
+        // Other quarters came through, so TS+ is reading the timetable: this one has nothing in it.
+        return h('div', { class: 'section sync-note muted' }, missing
+          ? `No times yet for ${missing.list.map((e) => e.code).join(', ')}.` : 'Classes appear here by themselves once you enroll. Until then, add the ones you are thinking about.');
+      }
       if (!viaTss) {
         return h('div', { class: 'section card sync-note' },
           h('b', {}, 'Your classes fill in by themselves.'),
@@ -791,9 +858,9 @@
     },
 
     exportIcs() {
-      const s = this.ctx.settings;
+      const { start, end } = this.termDates();
       try {
-        const ics = this.ctx.parse.buildIcs(this.courses, { quarterStart: s.quarterStart, quarterEnd: s.quarterEnd });
+        const ics = this.ctx.parse.buildIcs(this.courses, { quarterStart: start, quarterEnd: end });
         this.ctx.download('ucsd-schedule.ics', ics, 'text/calendar');
       } catch (e) {
         this.ctx.toast(e.message, { id: 'ics' });
