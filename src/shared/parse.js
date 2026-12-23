@@ -306,11 +306,14 @@
     const end = parseDate(quarterEnd);
     if (!start || !end || end < start) throw new Error('Set the first and last day of instruction first.');
     const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+    // The standard wants the end of a repeat in UTC: just before midnight Pacific on the last day.
+    const after = new Date(end);
+    after.setDate(after.getDate() + 1);
+    const until = `${icsDate(after)}T075959Z`;
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TS+//TSS Plus//EN', 'CALSCALE:GREGORIAN', ...VTIMEZONE];
-    let n = 0;
     for (const c of courses) {
       if (c.hidden) continue;
-      for (const mt of c.meetings || []) {
+      for (const [n, mt] of (c.meetings || []).entries()) {
         if (!mt.days.length) continue;
         // First date on or after the quarter start that falls on one of the meeting days.
         const first = new Date(start);
@@ -322,14 +325,14 @@
         const title = [c.code, mt.type, c.section].filter(Boolean).join(' ');
         lines.push(
           'BEGIN:VEVENT',
-          `UID:tssplus-${c.id}-${n++}@tssplus`,
+          `UID:tssplus-${c.id}-${n}@tssplus`,
           `DTSTAMP:${stamp}`,
           `SUMMARY:${icsEscape(title)}`,
           `DESCRIPTION:${icsEscape(c.title || '')}`,
           mt.location ? `LOCATION:${icsEscape(mt.location)}` : null,
           `DTSTART;TZID=America/Los_Angeles:${st}`,
           `DTEND;TZID=America/Los_Angeles:${en}`,
-          `RRULE:FREQ=WEEKLY;BYDAY=${mt.days.map((d) => BYDAY[d]).join(',')};UNTIL=${icsDate(end)}T235959`,
+          `RRULE:FREQ=WEEKLY;BYDAY=${mt.days.map((d) => BYDAY[d]).join(',')};UNTIL=${until}`,
           'END:VEVENT'
         );
       }
@@ -578,10 +581,15 @@
       }
       term.courses.push({ ...c, ...splitCourse(c.code), grade, attempted, earned, points });
     }
+    // Classes taken again after a D, F or NP. UCSD leaves the first grade out of the GPA (for up to 16 units,
+    // with exceptions TSS does not show here), which these totals do not do: history.js says so.
+    const when = (c) => termOf(c.session, c.year).order;
+    const repeated = [...new Set(courses.filter((c) => /^(D[+-]?|F|NP)$/i.test(String(c.grade || '').trim()) &&
+      courses.some((o) => o.code === c.code && when(o) > when(c))).map((c) => c.code))];
     // Newest term first, courses in each term by subject and number, as TritonLink listed them.
     const list = [...terms.values()].sort((a, b) => b.order - a.order).map(finish);
     for (const t of list) t.courses.sort(compareCourses);
-    return { terms: list, letter: finish(letter), pnp: finish(pnp), total: finish(total), upperPassed: Math.round(upperPassed * 100) / 100, inProgress };
+    return { terms: list, letter: finish(letter), pnp: finish(pnp), total: finish(total), upperPassed: Math.round(upperPassed * 100) / 100, inProgress, repeated };
   }
 
   // Exam credit is P/NP; a class at another college has a letter grade.

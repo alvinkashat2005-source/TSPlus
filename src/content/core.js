@@ -42,10 +42,10 @@
     return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05;
   }
 
-  /** The document plus any same-origin iframes inside it. */
+  /** The document plus any same-origin iframes inside it, but not TS+'s own hidden pages (pass.js). */
   function allDocuments(root = document) {
     const docs = [root];
-    for (const f of root.querySelectorAll('iframe')) {
+    for (const f of root.querySelectorAll('iframe:not(.tssp-pass-frame)')) {
       try {
         if (f.contentDocument && f.contentDocument.body) docs.push(...allDocuments(f.contentDocument));
       } catch (_) {
@@ -161,8 +161,37 @@
     },
     set(key, value) {
       return chrome.storage.local.set({ [key]: value });
+    },
+    /**
+     * Changes a value with fn(what is stored now), one change at a time in all open TSS
+     * tabs, so none undoes another. Nothing is written when fn returns undefined.
+     */
+    change(key, fallback, fn) {
+      return oneTab(`tssp-${key}`, async () => {
+        const next = fn(await store.get(key, fallback));
+        if (next !== undefined) await store.set(key, next);
+        return next;
+      });
     }
   };
+
+  /**
+   * Runs fn while no other TSS tab runs one of this name, until fn's promise settles; gives
+   * what it gives. The browser itself lets go when a tab closes. With `tooLong` ({ ms, run }):
+   * run() is called instead of fn when the wait takes longer than ms.
+   */
+  async function oneTab(name, fn, tooLong) {
+    let began = false;
+    try {
+      return await navigator.locks.request(name, tooLong ? { signal: AbortSignal.timeout(tooLong.ms) } : {}, () => {
+        began = true;
+        return fn();
+      });
+    } catch (e) {
+      if (began) throw e;
+      return tooLong && e && e.name === 'TimeoutError' ? tooLong.run() : fn(); // or a browser without locks
+    }
+  }
 
   // ---------- Shadow UI root ----------
 
@@ -346,6 +375,7 @@
     download,
     uid,
     store,
+    oneTab,
     ui,
     toast,
     openPanel,

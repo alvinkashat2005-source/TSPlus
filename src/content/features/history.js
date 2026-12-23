@@ -441,6 +441,7 @@
             (this.left || []).includes(t.label) ? h('span', { class: 'tssp-ah-left' },
               `${t.courses.map((c) => `${c.code} ${c.grade || 'in progress'}`).join(', ')}. TSS leaves this quarter out of the list below.`) : null);
         })),
+        s.repeated.length ? h('div', { class: 'tssp-ah-note tssp-ah-repeat' }, `You took ${s.repeated.join(', ')} again. UCSD leaves the first D, F or NP out of the GPA (for up to 16 repeated units); TS+ counts both, so your official GPA may be higher.`) : null,
         this.unsure ? h('div', { class: 'tssp-ah-note tssp-ah-unsure' }, 'TSS\'s By Quarter list can leave a quarter out. If one is missing, press By Course below and TS+ will count everything.') : null,
         h('div', { class: 'tssp-ah-note' }, 'Calculated by TS+ from the courses below, using TSS\'s grade points. Not an official GPA.'));
     },

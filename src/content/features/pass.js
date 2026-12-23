@@ -68,24 +68,6 @@
   // Pacific time, as TSS gives it (a phone set to another time zone would show another day).
   const when = (t) => `${new Date(t).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} PT`;
 
-  /**
-   * Runs fn while no other TSS tab runs one of this name, until fn's promise settles. The browser
-   * itself lets go when a tab closes. With `tooLong`: called instead of fn when the wait is too long.
-   */
-  async function oneTab(name, fn, tooLong) {
-    let began = false;
-    try {
-      await navigator.locks.request(name, tooLong ? { signal: AbortSignal.timeout(PRESS_BY_MS) } : {}, () => {
-        began = true;
-        return fn();
-      });
-    } catch (e) {
-      if (began) throw e;
-      if (tooLong && e && e.name === 'TimeoutError') tooLong();
-      else await fn(); // a browser without locks
-    }
-  }
-
   /** Presses TSS's own button through UI5 (main-world.js); a plain click when UI5 is not there. */
   function press(btn) {
     if (btn.id) {
@@ -462,11 +444,7 @@
     saveClasses(change) {
       this.classes = change(this.classes);
       this.sig = null;
-      this.changeStored(CLASSES, change).then(this.run);
-    },
-    /** From what is stored now, not from this tab's copy: another TSS tab may have just changed it. */
-    changeStored(name, change) {
-      return oneTab(`tssp-${name}`, async () => this.ctx.store.set(name, change(await this.ctx.store.get(name, []))));
+      this.ctx.store.change(CLASSES, [], change).then(this.run);
     },
 
     apply() {
@@ -493,7 +471,7 @@
       if (JSON.stringify(next) === JSON.stringify(this.passes)) return;
       this.passes = next;
       this.sig = null;
-      this.changeStored(PASSES, merge);
+      this.ctx.store.change(PASSES, [], merge);
     },
 
     /**
@@ -653,7 +631,7 @@
     setDismissed(key, on) {
       const change = (list) => [...list.filter((k) => k !== key), ...(on ? [key] : [])].slice(-100);
       this.dismissed = change(this.dismissed);
-      this.changeStored(DISMISSED, change);
+      this.ctx.store.change(DISMISSED, [], change);
     },
 
     /** After "Open and enroll": press Enroll / Save on this page once, as soon as it is ready. */
@@ -670,14 +648,14 @@
         this.autoBusy = false;
         this.finish(item, state, msg);
       };
-      oneTab(RUN_LOCK, () => new Promise((done) => {
+      this.ctx.oneTab(RUN_LOCK, () => new Promise((done) => {
         if (!this.autoBusy) return done(); // turned off while waiting
         this.stopRun = runHere((state, msg) => {
           if (BUSY_STATES.includes(state)) return;
           over(state, msg);
           done();
         }, { key, code: item.code, grading: item.grading });
-      }), () => over('fail', OTHER_TAB));
+      }), { ms: PRESS_BY_MS, run: () => over('fail', OTHER_TAB) });
     },
 
     // ---------- The home page card ----------
@@ -777,7 +755,7 @@
         this.finish(c, state, msg);
         this.next();
       };
-      oneTab(RUN_LOCK, () => new Promise((free) => {
+      this.ctx.oneTab(RUN_LOCK, () => new Promise((free) => {
         if (this.current !== run) return free(); // turned off while waiting
         const id = this.ctx.uid();
         // The frame's name carries the job: which run it is, the class, and the grading option to pick.
@@ -813,7 +791,7 @@
         let limit = setTimeout(giveUp, HELLO_MS, 'noframe', 'TS+ could not open the page in the background.');
         this.setRun(c.key, 'loading', '');
         document.body.append(frame);
-      }), () => this.current === run && over('fail', OTHER_TAB));
+      }), { ms: PRESS_BY_MS, run: () => this.current === run && over('fail', OTHER_TAB) });
     },
 
     finish(c, state, msg) {

@@ -107,7 +107,7 @@ test('buildIcs', () => {
     { quarterStart: '2027-01-04', quarterEnd: '2027-03-12', now: new Date(Date.UTC(2026, 11, 18)) }
   );
   assert.match(ics, /DTSTART;TZID=America\/Los_Angeles:20270105T110000/); // Jan 4 2027 is a Monday
-  assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270312T235959/);
+  assert.match(ics, /RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270313T075959Z/);
   assert.match(ics, /LOCATION:PCYNH 106/);
   assert.throws(() => P.buildIcs([], { quarterStart: '', quarterEnd: '' }));
 });
@@ -415,4 +415,26 @@ test('enrollAnswer: only plain success wording counts as enrolled or waitlisted'
   // Neither, or both: the page's Status field decides, else "Check My Courses".
   says('', ['Your request was received.', 'Processing', '', null, 'Enrolled students get an email.', 'Do you want to be added to the waitlist?', 'A waitlist is available.',
     'You are enrolled in ABC-125 at that time.', 'Your booking was successful. You have not paid your fees.']);
+});
+
+test('buildIcs follows the calendar standard, and a class keeps its id', () => {
+  const a = { id: 'aaa', code: 'ABC 125', meetings: [{ type: 'LE', days: ['Tu', 'Th'], start: 600, end: 650, location: '' }] };
+  const b = { id: 'bbb', code: 'ABC 7', meetings: [{ type: 'LE', days: ['F'], start: 1020, end: 1190, location: '' }, { type: 'DI', days: ['M'], start: 480, end: 530, location: '' }] };
+  const dates = { quarterStart: '2027-01-04', quarterEnd: '2027-03-12' };
+  const lines = (list) => P.buildIcs(list, dates).split('\r\n');
+  // With a time zone on the start, a repeat has to end in UTC. The last day ends at midnight Pacific, so its evening class counts.
+  const untils = lines([a, b]).filter((l) => l.startsWith('RRULE') && l.includes('WEEKLY')).map((l) => /UNTIL=([^;]+)/.exec(l)[1]);
+  assert.deepEqual([...new Set(untils)], ['20270313T075959Z']);
+  // Exported again without another class, the ids stay, so importing again does not double it.
+  const uids = (list) => lines(list).filter((l) => l.startsWith('UID')).filter((l) => l.includes('bbb'));
+  assert.deepEqual(uids([a, b]), uids([{ ...a, hidden: true }, b]));
+  assert.equal(new Set(lines([a, b]).filter((l) => l.startsWith('UID'))).size, 3);
+});
+
+test('summarizeHistory says which classes were taken again after a D, F or NP', () => {
+  const row = (code, grade, session) => ({ code, grade, year: '2026/2027', session, units: '4.00' });
+  const again = (list) => P.summarizeHistory(list).repeated;
+  assert.deepEqual(again([row('ABC-125', 'F', 'Fall Quarter'), row('ABC-125', 'B', 'Winter Quarter'), row('ABC-010', 'NP', 'Fall Quarter'), row('ABC-010', '', 'Spring Quarter')]), ['ABC-125', 'ABC-010']);
+  // A class taken twice for credit, a D not taken again, and a D after a better grade are not repeats of that kind.
+  assert.deepEqual(again([row('COMM-080', 'A', 'Fall Quarter'), row('COMM-080', '', 'Winter Quarter'), row('ABC-011', 'D+', 'Fall Quarter'), row('ABC-012', 'B', 'Fall Quarter'), row('ABC-012', 'D', 'Winter Quarter')]), []);
 });

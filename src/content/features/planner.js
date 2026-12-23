@@ -204,6 +204,13 @@
         }
       };
       window.addEventListener('resize', this.onResize);
+      // Changed in another TSS tab: show that here too (once a course being typed in is added).
+      this.onStore = (changes, area) => {
+        if (area !== 'local' || !changes[KEY] || !changes[KEY].newValue || !this.all) return;
+        this.use(changes[KEY].newValue);
+        if (this.panel && this.view !== 'add') this.panel.rerender();
+      };
+      chrome.storage.onChanged.addListener(this.onStore);
       Promise.all([ctx.store.get(TAB_KEY, 'planner'), ctx.store.get(TT_KEY, 'list')]).then(([t, v]) => {
         this.tab = t === 'timetable' ? 'timetable' : 'planner';
         this.ttView = v === 'grid' ? 'grid' : 'list';
@@ -215,6 +222,7 @@
       clearTimeout(this.syncTimer);
       window.removeEventListener('hashchange', this.onHash);
       window.removeEventListener('resize', this.onResize);
+      chrome.storage.onChanged.removeListener(this.onStore);
       this.unmount();
       document.querySelectorAll('.tssp-plan-btn').forEach((b) => b.remove());
       document.querySelectorAll('[data-tssp-title]').forEach((t) => t.removeAttribute('data-tssp-title'));
@@ -251,26 +259,22 @@
 
     async sync() {
       const P = this.ctx.parse;
-      const saved = await this.ctx.store.get(KEY, { courses: [] });
-      const before = JSON.stringify(saved);
-      const data = upgrade(saved);
-      if (document.querySelector(CALENDAR)) {
-        const entries = readEntries();
-        if (this.keepEntries(entries) && this.listOn()) this.paint();
+      const entries = document.querySelector(CALENDAR) ? readEntries() : null;
+      if (this.keepEntries(entries) && this.listOn()) this.paint();
+      const mine = readMyCourses(document);
+      const home = readHomeCourses(document);
+      await this.ctx.store.change(KEY, { courses: [] }, (saved) => {
+        const before = JSON.stringify(saved);
+        const data = upgrade(saved);
         if (entries && entries.length) {
           for (const found of P.quartersFromAppointments(entries)) this.merge(data, found);
         }
-      }
-      const mine = readMyCourses(document);
-      if (mine.length && JSON.stringify((data.enrolled || {}).list) !== JSON.stringify(mine)) data.enrolled = { list: mine, at: Date.now() };
-      const home = readHomeCourses(document);
-      if (home) this.mergeHome(data, home);
-      // A reading that found the same classes changes only the time stamp: nothing to save or redraw.
-      const same = (d) => JSON.stringify(d).replace(/"at":\d+/g, '');
-      if (same(data) === same(JSON.parse(before))) return;
-      await this.ctx.store.set(KEY, data);
-      this.use(data);
-      if (this.panel) this.panel.rerender();
+        if (mine.length && JSON.stringify((data.enrolled || {}).list) !== JSON.stringify(mine)) data.enrolled = { list: mine, at: Date.now() };
+        if (home) this.mergeHome(data, home);
+        // A reading that found the same classes changes only the time stamp: nothing to save or redraw (onStore).
+        const same = (d) => JSON.stringify(d).replace(/"at":\d+/g, '');
+        return same(data) === same(JSON.parse(before)) ? undefined : data;
+      });
     },
 
     /**
@@ -403,32 +407,39 @@
       return { start: mine.start || (typed && s.quarterStart) || (this.synced && this.synced.first) || '', end: mine.end || (typed && s.quarterEnd) || '' };
     },
 
-    async setDate(which, value) {
-      this.dates[this.q] = { ...this.dates[this.q], [which]: value };
-      const data = upgrade(await this.ctx.store.get(KEY, { courses: [] }));
-      data.dates = this.dates;
-      return this.ctx.store.set(KEY, data);
+    setDate(which, value) {
+      const { q } = this;
+      return this.ctx.store.change(KEY, { courses: [] }, (saved) => {
+        const data = upgrade(saved);
+        const dates = data.dates || {};
+        data.dates = { ...dates, [q]: { ...dates[q], [which]: value } };
+        return data;
+      });
     },
     async load() {
       this.use(await this.ctx.store.get(KEY, { courses: [] }));
     },
-    async save() {
-      const data = upgrade(await this.ctx.store.get(KEY, { courses: [] }));
-      this.all = data.courses = [...this.all.filter((c) => c.q !== this.q), ...this.courses];
-      return this.ctx.store.set(KEY, data);
+    /** Changes the quarter's courses with `fn` (a list in, a list out); onStore shows them. */
+    async change(fn) {
+      const { q } = this;
+      await this.ctx.store.change(KEY, { courses: [] }, (saved) => {
+        const data = upgrade(saved);
+        data.courses = [...data.courses.filter((c) => c.q !== q), ...fn(data.courses.filter((c) => c.q === q))];
+        return data;
+      });
     },
-    nextColor() {
-      const used = new Set(this.courses.map((c) => c.color));
-      return COLORS.find((c) => !used.has(c)) || COLORS[this.courses.length % COLORS.length];
+    changeCourse(id, patch) {
+      return this.change((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
     },
     addCourse(c) {
-      const existing = this.courses.find((x) => x.code === c.code && (x.section || '') === (c.section || ''));
-      if (existing) {
-        existing.meetings = c.meetings;
-        if (c.title) existing.title = c.title;
-      } else {
-        this.courses.push({ id: this.ctx.uid(), color: this.nextColor(), hidden: false, q: this.q, ...c });
-      }
+      const { q } = this;
+      return this.change((list) => {
+        const same = list.find((x) => x.code === c.code && (x.section || '') === (c.section || ''));
+        if (same) return list.map((x) => (x === same ? { ...x, meetings: c.meetings, title: c.title || x.title } : x));
+        const used = new Set(list.map((x) => x.color));
+        const color = COLORS.find((x) => !used.has(x)) || COLORS[list.length % COLORS.length];
+        return [...list, { id: this.ctx.uid(), color, hidden: false, q, ...c }];
+      });
     },
     titleOf(c) {
       if (c.title) return c.title;
@@ -858,17 +869,17 @@
         h('input', {
           type: 'color', value: c.color, title: 'Color',
           style: { width: '22px', height: '22px', padding: 0, border: 0, background: 'none', cursor: 'pointer' },
-          onchange: async (e) => { c.color = e.target.value; await this.save(); this.panel.rerender(); }
+          onchange: (e) => this.changeCourse(c.id, { color: e.target.value })
         }),
         h('div', { class: 'grow' },
           h('div', {}, h('span', { class: 'code' }, c.code || this.titleOf(c)), c.section ? ` ${c.section}` : '', c.code && this.titleOf(c) ? h('span', { class: 'muted' }, ` · ${this.titleOf(c)}`) : '',
             c.source === 'tss' ? null : h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'added by you'),
             conflict ? h('span', { class: 'badge bad', style: { marginLeft: '6px' } }, 'conflict') : null),
           h('div', { class: 'muted' }, c.meetings.length ? c.meetings.map(meetingText).join('  ·  ') : 'No meeting times')),
-        h('button', { class: 'btn small', onclick: async () => { c.hidden = !c.hidden; await this.save(); this.panel.rerender(); } }, c.hidden ? 'Show' : 'Hide'),
+        h('button', { class: 'btn small', onclick: () => this.changeCourse(c.id, { hidden: !c.hidden }) }, c.hidden ? 'Show' : 'Hide'),
         c.source === 'tss' ? null : h('button', {
           class: 'btn small danger',
-          onclick: async () => { this.courses = this.courses.filter((x) => x !== c); await this.save(); this.panel.rerender(); }
+          onclick: () => this.change((list) => list.filter((x) => x.id !== c.id))
         }, 'Remove'));
     },
 
@@ -900,8 +911,7 @@
             onclick: async () => {
               const c = P.findCourseCode(code.value.toUpperCase().trim()) || code.value.trim().toUpperCase();
               if (!c) { err.textContent = 'Enter a course code.'; return; }
-              this.addCourse({ code: c, section: section.value.trim().toUpperCase(), title: title.value.trim(), meetings: parseMeetings() });
-              await this.save();
+              await this.addCourse({ code: c, section: section.value.trim().toUpperCase(), title: title.value.trim(), meetings: parseMeetings() });
               this.view = 'main';
               this.panel.rerender();
             }

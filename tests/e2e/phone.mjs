@@ -343,6 +343,24 @@ import { launch, check, fail, done, shots } from './common.mjs';
     termAt('Fall Qtr 2025') > 0 && termAt('Fall Qtr 2025') < termAt('Winter Qtr 2025') && termAt('Winter Qtr 2025') < termAt('Fall Qtr 2024') &&
     pdfRow('CAT-001') > 0 && pdfRow('CAT-001') < pdfRow('CSE-008A') && pdfRow('CSE-008A') < pdfRow('MATH-020A'),
     JSON.stringify([termAt('Fall Qtr 2025'), termAt('Winter Qtr 2025'), termAt('Fall Qtr 2024'), pdfRow('CAT-001'), pdfRow('CSE-008A'), pdfRow('MATH-020A')]));
+  // A class taken again after a D or F: TS+ counts both grades, UCSD only the newer one, and the page says so.
+  const again = await pg.evaluate(async () => {
+    const wait = () => new Promise((r) => { setTimeout(r, 900); });
+    const rows = [...document.querySelectorAll('tr.sapMListTblRow[data-tssp-ah-idx]')];
+    const cells = (r) => [...r.querySelectorAll(':scope > td.sapMListTblCell')];
+    const [newest, oldest] = [rows[0], rows[rows.length - 1]];
+    const code = cells(newest)[0].textContent.trim();
+    const before = oldest.innerHTML;
+    const early = Boolean(document.querySelector('.tssp-ah-repeat'));
+    cells(oldest)[0].textContent = code;
+    cells(oldest)[2].textContent = 'F';
+    await wait();
+    const says = document.querySelector('.tssp-ah-repeat')?.textContent || '';
+    oldest.innerHTML = before;
+    await wait();
+    return { early, code, says, after: Boolean(document.querySelector('.tssp-ah-repeat')) };
+  });
+  check('phone: a class repeated after an F: a note that the official GPA may be higher, and only then', !again.early && again.says.includes(`You took ${again.code} again`) && /official GPA may be higher/.test(again.says) && !again.after, JSON.stringify(again));
   if (shots) fs.copyFileSync(pdfFile, path.join(shots, 'transcript.pdf'));
   if (shots) await pg.screenshot({ path: path.join(shots, 'phone-pages.png'), fullPage: true });
   // Schedule of Classes, tidied
