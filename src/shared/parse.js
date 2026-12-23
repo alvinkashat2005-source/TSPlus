@@ -492,6 +492,7 @@
   // How the TritonLink academic history wrote terms: "Fall Qtr 2025", "Sum Ses II 2025".
   const SHORT_SESSION = ['Fall Qtr', 'Winter Qtr', 'Spring Qtr', 'Sum Ses I', 'Sum Ses II', 'Summer'];
   const PASS_NO_PASS = new Set(['P', 'NP', 'S', 'U']);
+  const PASSING = /^([ABCD][+-]?|P|S)$/;
 
   function toNumber(v) {
     const n = parseFloat(String(v ?? '').replace(/,/g, ''));
@@ -543,7 +544,7 @@
   }
 
   /**
-   * courses: [{ code, title, grade, year, session, level, attempted, earned, points }]
+   * courses: [{ code, title, grade, year, session, level, attempted, earned, units, points }]
    * -> { terms: [{ label, order, courses, ...totals }], letter, pnp, total, upperPassed, inProgress }
    * Letter grades (A+ to F) count toward GPA; P/NP/S/U only toward units; a
    * course with no grade yet (or W, I, IP) counts toward neither.
@@ -558,7 +559,11 @@
     for (const c of courses) {
       const grade = String(c.grade || '').trim().toUpperCase();
       const attempted = toNumber(c.attempted) ?? toNumber(c.units) ?? 0;
-      const earned = toNumber(c.earned) ?? 0;
+      // The computer layout has Units but no Attempted, Earned or Acad. Level: a passing grade earns the units,
+      // and course numbers 100 to 199 are upper division.
+      const earned = toNumber(c.earned) ?? (toNumber(c.units) !== null && PASSING.test(grade) ? attempted : 0);
+      const number = parseInt(splitCourse(c.code).number, 10);
+      const upper = c.level ? /upper/i.test(c.level) : number >= 100 && number < 200;
       const t = termOf(c.session, c.year);
       if (!terms.has(t.label)) terms.set(t.label, { label: t.label, short: t.short, order: t.order, courses: [], ...bucket() });
       const term = terms.get(t.label);
@@ -578,7 +583,7 @@
       }
       if (grade && earned) {
         for (const b of [grade in GRADE_POINTS ? letter : PASS_NO_PASS.has(grade) ? pnp : null, total, term]) if (b) b.passed += earned;
-        if (/upper/i.test(c.level || '')) upperPassed += earned;
+        if (upper) upperPassed += earned;
       }
       term.courses.push({ ...c, ...splitCourse(c.code), grade, attempted, earned, points });
     }

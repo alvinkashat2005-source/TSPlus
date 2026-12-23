@@ -202,6 +202,16 @@ test('summarizeHistory', () => {
   assert.equal(P.whatIfGpa(s, [{ units: 4, grade: 'A' }]), 3.8);
 });
 
+test('summarizeHistory works from Units alone (the computer layout)', () => {
+  const row = (code, grade, points) => ({ code, title: code, grade, points, units: '4.00', attempted: '', earned: '', level: '', session: 'Fall Quarter', year: '2024/2025' });
+  const s = P.summarizeHistory([row('ABC-125', 'A', '16.0000'), row('ABC-010', 'F', '0.0000'), row('ABC-110A', 'P', ''), row('ABC-200', 'NP', ''), row('ABC-101', '', '')]);
+  assert.equal(s.letter.gpa, 2);
+  assert.equal(s.total.attempted, 16);
+  assert.equal(s.total.passed, 8);
+  assert.equal(s.upperPassed, 8);
+  assert.equal(s.inProgress, 1);
+});
+
 test('compareCourses puts newer terms first and sorts naturally inside a term', () => {
   const c = (code, session, year) => ({ code, session, year });
   const list = [c('POLI-030', 'Summer Session 1', '2024/2025'), c('CSE-006R', 'Spring Quarter', '2024/2025'),

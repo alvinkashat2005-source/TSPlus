@@ -20,6 +20,7 @@
   const MY_HOME = '[id$="homeApp-component---myhome"]';
   const SETTLE_MS = 2500; // the wrong screen must stay this long (TSS passes through it while loading)
   const APP_SETTLE_MS = 5000; // an app can take a while to load on a phone, with My Home still up
+  const APP_SETTLE_DESK_MS = 3000; // computers are quicker
   const ERROR_BOX = '.sapMDialogError, .sapMMessageDialog';
   const FAILED_RE = /component of the application could not be loaded|failed to load ui5 component/i;
   const FAILED_SETTLE_MS = 200;
@@ -65,7 +66,7 @@
       const shown = [...document.querySelectorAll(`[id^="application-${app[1]}"]`)].some((el) => this.ctx.isVisible(el));
       if (shown) return 0;
       if ([...document.querySelectorAll(BUSY)].some((el) => this.ctx.isVisible(el) && !el.closest(MY_HOME))) return 0;
-      return APP_SETTLE_MS;
+      return this.ctx.isTouch() ? APP_SETTLE_MS : APP_SETTLE_DESK_MS;
     },
 
     /** TSS's own error box: "App could not be opened because the SAP UI5 component of the application could not be loaded." */

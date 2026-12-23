@@ -14,6 +14,10 @@
  *    term). The rows are only moved, so turning the feature off puts them
  *    back in TSS's order.
  *
+ * On computers TSS lays the same page out differently: one table per term
+ * (Course, Course Title, Units, Grading Option, Grade, Grade Points) under a
+ * "2026/2027 Fall Quarter" title, already newest first. TS+ reads all of them.
+ *
  * "Transcript PDF" saves an unofficial transcript laid out like TritonLink's
  * (shared/transcript.js). Everything is computed on the phone from what the
  * page shows; nothing is sent anywhere. Structure from a snapshot of the real
@@ -30,6 +34,7 @@
     level: /^(acad\.?\s*level|level)$/i,
     attempted: /^attempted$/i,
     earned: /^earned$/i,
+    units: /^units$/i,
     points: /^grade points$/i
   };
   const UNIT_CHOICES = [1, 2, 3, 4, 5, 6, 8, 12];
@@ -89,8 +94,19 @@
     return null;
   }
 
-  /** The course table: has Course and Grade, and per-course units or grade points. */
+  /** "2026/2027 Fall Quarter" above a term's own table, as { year, session }, or null. */
+  function termAbove(table) {
+    const item = table.closest('.sapFGLI, .sapMLIB');
+    for (const t of item ? item.querySelectorAll('.sapMTitle') : []) {
+      const m = /^(\d{4}\s*\/\s*\d{4})\s+(.+)$/.exec(text(t));
+      if (m) return { year: m[1], session: m[2] };
+    }
+    return null;
+  }
+
+  /** The course table, or all of them when each term has its own: Course and Grade, and per-course units or grade points. */
   function findCourses() {
+    let found = null;
     for (const table of document.querySelectorAll('table.sapMListTbl')) {
       if (table.closest('#tssplus-root') || !shown(table)) continue;
       const recs = readTable(table);
@@ -99,9 +115,12 @@
       const has = (re) => [...keys].some((k) => re.test(k));
       if (!has(FIELDS.code) || !has(FIELDS.grade) || !(has(FIELDS.attempted) || has(FIELDS.points))) continue;
       const courses = recs.map((r) => Object.fromEntries(Object.entries(FIELDS).map(([f, re]) => [f, pick(r, re)]))).filter((c) => c.code);
-      return { table, courses };
+      const term = termAbove(table);
+      if (!term) return found || { table, courses };
+      found = found || { table, courses: [], perTerm: true };
+      found.courses.push(...courses.map((c) => ({ ...c, ...term })));
     }
-    return null;
+    return found;
   }
 
   function student() {
@@ -173,7 +192,7 @@
         return;
       }
       const P = globalThis.TSSPlusParse;
-      this.sortRows(this.found.table);
+      if (!this.found.perTerm) this.sortRows(this.found.table); // terms with their own tables are in order already
       this.summary = P.summarizeHistory(this.found.courses);
       const historySec = sectionByTitle(/^academic history$/i) || this.found.table.closest('.sapUxAPObjectPageSection');
       this.career = text(historySec && historySec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';

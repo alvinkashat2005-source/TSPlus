@@ -9,7 +9,7 @@
     tritonColors: true, // UCSD navy and gold shell
     declutter: true, // "Hide things on this page"
     mainCampusMode: true, // hide the Extended Studies (DES) and UCSD Alumni sections
-    appGrid: true, // phones: link lists become a grid of icons
+    appGrid: true, // link lists become a grid of icons
     compactTables: true, // phones: the stacked extra columns under table rows become a tight grid
     compactFilters: true, // phones: unused filter fields fold away behind "More filters"
     phoneFit: true, // phones: smaller header photos, full-width timetable and form fields
@@ -17,10 +17,10 @@
     cleanCalendar: true, // home page calendar: fills the card, dots for class days
     autoHideHeader: true, // phones: the top bar slides away while scrolling down
     tidyEmpty: true, // drop big illustrations from empty widgets
-    compactProfile: true, // phones: the home page's profile card becomes a name + TSN bar
+    compactProfile: true, // the home page's profile card becomes a name + TSN bar
     tidyEnroll: true, // phones: enrollment page tidied, Enroll / Save a big full-width button
     readableTimetable: true, // phones: My Timetable as a list of days in place of TSS's 7-column grid
-    mergeLinks: true, // phones: More Links joins TSS Apps (without Canvas, Class Planner, voter registration)
+    mergeLinks: true, // More Links joins TSS Apps (without Canvas, Class Planner, voter registration)
     textScale: 100, // percent
     focusRings: true, // clearer keyboard focus outlines
 

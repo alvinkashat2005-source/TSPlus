@@ -11,6 +11,7 @@ TSSPlus.register({
     this.onMedia = () => this.apply(ctx.settings);
     this.media.addEventListener('change', this.onMedia);
     this.apply(ctx.settings);
+    this.watchKeys();
     ctx.onReady(() => this.apply(ctx.settings));
     // Compact density is TS+'s standard. UI5 re-renders containers with sapUiSizeCozy, so keep it applied.
     ctx.onMutations(() => {
@@ -44,6 +45,16 @@ TSSPlus.register({
       img.src = this.brandLogo;
     }
   },
+  /** Remembers whether the keyboard is in use, so focus rings show for it and not when TSS moves focus by script. */
+  watchKeys() {
+    const html = document.documentElement;
+    this.onKey = (e) => {
+      if (/^(Tab|Arrow|Home$|End$|Page|F6$)/.test(e.key)) html.classList.add('tssp-keys');
+    };
+    this.onPress = () => html.classList.remove('tssp-keys');
+    window.addEventListener('keydown', this.onKey, true);
+    window.addEventListener('pointerdown', this.onPress, true);
+  },
   update(settings) {
     this.apply(settings);
   },
@@ -72,5 +83,9 @@ TSSPlus.register({
     document.body.classList.add('sapUiSizeCompact');
     document.querySelectorAll('.sapUiSizeCozy').forEach((el) => el.classList.replace('sapUiSizeCozy', 'sapUiSizeCompact'));
   },
-  stop() {}
+  stop() {
+    window.removeEventListener('keydown', this.onKey, true);
+    window.removeEventListener('pointerdown', this.onPress, true);
+    document.documentElement.classList.remove('tssp-keys');
+  }
 });

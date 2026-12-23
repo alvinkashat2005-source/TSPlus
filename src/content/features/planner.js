@@ -33,6 +33,14 @@
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--navy); color: #fff; box-shadow: inset 0 -3px 0 var(--gold); }
 .inpage-body > .section:first-child { margin-top: 0; }
+.inpage .plan .section { margin-top: 0; }
+@media (min-width: 900px) {
+  /* On computers: the week on the left, everything else beside it. */
+  .plan { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: repeat(6, auto) 1fr; gap: 12px 16px; align-items: start; }
+  .plan > * { grid-column: 2; min-width: 0; }
+  .plan > .plan-cal { grid-column: 1; grid-row: 1 / span 7; }
+  .plan .course { flex-wrap: wrap; }
+}
 .tt-nav { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
 .tt-nav .btn { min-width: 44px; min-height: 40px; font-size: 18px; line-height: 1; }
 .tt-nav .btn.today { font-size: 14px; }
@@ -429,6 +437,7 @@
       const keep = this.host && this.host.isConnected ? this.scrollState() : null;
       if (keep) body.style.minHeight = body.offsetHeight + 'px';
       body.replaceChildren();
+      body.classList.toggle('plan', this.tab === 'planner');
       if (this.tab === 'planner') this.render(body);
       else if (this.listOn()) this.renderTimetable(body);
       else if (this.ctx.settings.readableTimetable !== false && this.ctx.isNarrow()) body.append(this.ttSwitch('Show as a list', 'list'));
@@ -603,7 +612,7 @@
         conflicts.size ? h('div', { class: 'section card', style: { borderColor: 'var(--danger)' } },
           h('b', { style: { color: 'var(--danger)' } }, `⚠ ${conflicts.size} time conflict${conflicts.size > 1 ? 's' : ''}: `),
           [...conflicts].map((k) => k.split('|').map((id) => this.courses.find((c) => c.id === id)?.code).join(' and ')).join('; ')) : null,
-        h('div', { class: 'section' }, this.renderCalendar(conflictIds)),
+        h('div', { class: 'section plan-cal' }, this.renderCalendar(conflictIds)),
         h('div', { class: 'section' },
           h('h3', {}, `Courses (${this.courses.length})`),
           this.courses.length ? h('div', { class: 'course-list' }, this.courses.map((c) => this.renderCourse(c, conflictIds.has(c.id))))
@@ -658,7 +667,8 @@
         startH = Math.min(startH, Math.floor(m.start / 60));
         endH = Math.max(endH, Math.ceil(m.end / 60));
       }
-      const pxPerMin = 0.8;
+      // On a computer the week fits the window, within reason.
+      const pxPerMin = narrow || !this.host ? 0.8 : Math.min(0.9, Math.max(0.6, (innerHeight - 190) / ((endH - startH) * 60)));
       const height = (endH - startH) * 60 * pxPerMin;
       const top = (mins) => (mins - startH * 60) * pxPerMin;
 

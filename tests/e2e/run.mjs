@@ -97,15 +97,39 @@ await page.waitForFunction(() => window.__ovpReady && document.querySelector('#c
 const shown = (sel) => page.evaluate((x) => { const e = document.querySelector(x); return !!e && getComputedStyle(e).display !== 'none'; }, sel);
 check('home cards found by their real title class', (await page.evaluate(() => document.getElementById('card01').getAttribute('data-tssp-section'))) === 'TSS Apps - Main Campus');
 check('card title is the header, not "No classes"', (await page.evaluate(() => document.getElementById('card12').getAttribute('data-tssp-section'))) === 'Upcoming Classes');
-check('computer: script-placed cards are left alone (no holes)', await shown('#card02') && await shown('#card00') && !(await page.evaluate(() => document.documentElement.classList.contains('tssp-ovpflow'))));
+await page.waitForFunction(() => document.querySelector('#card01 [data-tssp-copy][data-tssp-tile]'), null, { timeout: 5000 }).catch(() => {});
+const desk = await page.evaluate(() => {
+  const box = (e) => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+  const by = (spot) => { const e = document.querySelector(`[data-tssp-spot="${spot}"]`); return e && { id: e.id, ...box(e) }; };
+  const panel = document.querySelector('.sapUshellEasyScanLayoutInner');
+  const card = document.querySelector('[data-tssp-spot="apps"] .sapOvpBaseCard');
+  const grid = document.querySelector('#card01 [data-tssp-grid]');
+  return { panel: { ...box(panel), radius: getComputedStyle(panel).borderRadius }, me: by('me'), apps: by('apps'), courses: by('courses'), classes: by('classes'),
+    cardShadow: getComputedStyle(card).boxShadow, cardBg: getComputedStyle(card).backgroundColor, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+    copies: [...document.querySelectorAll('#card01 [data-tssp-copy]')].map((e) => e.getAttribute('data-tssp-copy')), vh: innerHeight };
+});
+check('computer: the cards are one panel (calendar beside the apps, no boxes inside)', !!desk.apps && !!desk.classes && desk.classes.l >= desk.apps.r - 1 && Math.abs(desk.classes.t - desk.apps.t) < 2 &&
+  desk.classes.r <= desk.panel.r && desk.panel.radius === '16px' && desk.cardShadow === 'none' && desk.cardBg === 'rgba(0, 0, 0, 0)' && (!desk.me || desk.me.b <= desk.apps.t + 1) && (!desk.courses || desk.courses.t >= desk.apps.b - 1), JSON.stringify(desk));
+check('computer: the apps are a grid of icons, with the useful More Links among them', desk.cols >= 4 && desk.copies.length > 0, JSON.stringify(desk));
+check('computer: the home page fits the window without scrolling', desk.panel.b <= desk.vh, JSON.stringify(desk));
+check('computer: main campus mode hides Alumni and Extended Studies', !(await shown('#card02')) && !(await shown('#card00')));
+if (shots) await page.screenshot({ path: path.join(shots, 'desktop-home.png') });
 check('main campus mode hides a web component card (title in shadow DOM)', !(await shown('#wc-des')), await page.evaluate(() => { const e = document.getElementById('wc-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')}`; }));
 check('empty widget illustration removed', !(await shown('#upcoming-empty svg')) && (await page.evaluate(() => document.getElementById('upcoming-empty').textContent.includes('No classes'))));
-check('desktop keeps the normal list (no grid)', (await page.evaluate(() => getComputedStyle(document.querySelector('#card01 ul')).display)) !== 'grid');
 await setSettings({ mainCampusMode: false });
 await page.waitForTimeout(400);
 check('turning main campus mode off brings the web component card back', await shown('#wc-des'));
 await setSettings({ mainCampusMode: true });
 await page.waitForTimeout(400);
+
+// Focus rings are for the keyboard, not for focus TSS moves by script
+const ring = () => page.evaluate(() => { const e = document.createElement('button'); document.body.append(e); e.focus({ focusVisible: true }); const o = getComputedStyle(e).outlineColor + getComputedStyle(e).outlineWidth; e.remove(); return o; });
+await page.mouse.click(5, 300);
+const ringMouse = await ring();
+await page.keyboard.press('Tab');
+const ringKeys = await ring();
+check('focus rings show for the keyboard only', ringMouse !== 'rgb(255, 205, 0)3px' && ringKeys === 'rgb(255, 205, 0)3px', `${ringMouse} / ${ringKeys}`);
+await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); }); // Tab may have scrolled the page
 
 // Hide things on this page
 await page.evaluate(() => { window.__clicked = undefined; });
@@ -144,7 +168,7 @@ check('snapshot masks personal details shown in titles and labels', !/Jordan|Qui
 check('snapshot keeps card titles and link names', snap.includes('"TSS Apps - Main Campus"') && snap.includes('"Schedule of Classes"'));
 check('snapshot says what the planner reads from the timetable, field names only', /UI5 calendar entries \(10\)/.test(snap) && /fields: title, text, type; data: Room\n/.test(snap) &&
   /planner understood 3 courses, using 2027-01-11 to 2027-01-15\n/.test(snap) && !/CENTR|Basic Data|"Room":/.test(snap.slice(0, snap.indexOf('body.'))), snap.slice(snap.indexOf('UI5 calendar'), snap.indexOf('UI5 calendar') + 300));
-check('snapshot records script positioning', /easyScanLayoutItemWrapper[^\n]*pos=absolute[^\n]*fixed-h/.test(snap));
+check('snapshot records positioning and heights set by script', /easyScanLayoutItemWrapper[^\n]*fixed-h/.test(snap) && /pos=(absolute|fixed)/.test(snap), (/[^\n]*easyScanLayoutItemWrapper[^\n]*/.exec(snap) || [''])[0].trim());
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
 await page.keyboard.press('Escape');
 
@@ -229,6 +253,28 @@ await page.waitForTimeout(300);
   await dp.goto('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
   await dp.waitForFunction(() => document.documentElement.classList.contains('tssp-tables'));
   await dp.waitForTimeout(500);
+  // On computers TSS gives each term its own table, with Units and no Attempted, Earned or Acad. Level.
+  await dp.evaluate(() => {
+    const cell = (t) => `<td class="sapMListTblCell"><span class="sapMText">${t}</span></td>`;
+    const heads = ['Course', 'Course Title', 'Units', 'Grading Option', 'Grade', 'Grade Points'];
+    const term = (name, rows) => `<li class="sapMLIB sapFGLI"><div class="sapMTitle"><span>${name}</span></div><table class="sapMListTbl"><thead><tr class="sapMListTblHeader">${
+      heads.map((x) => `<th class="sapMListTblHeaderCell" role="columnheader">${x}</th>`).join('')}<th class="sapMListTblDummyCell"></th></tr></thead><tbody>${
+      rows.map((r) => `<tr class="sapMListTblRow">${r.map(cell).join('')}<td class="sapMListTblDummyCell"></td></tr>`).join('')}</tbody></table></li>`;
+    window.__ahOld = [...document.querySelectorAll('table.sapMListTbl')].find((t) => /Grade/.test(t.tHead.textContent) && /Course/.test(t.tHead.textContent));
+    const ul = document.createElement('ul');
+    ul.id = 'ah-terms';
+    ul.innerHTML = term('2026/2027 Winter Quarter', [['ABC-101', 'Now', '4.00', 'Letter Grade', '', '']]) +
+      term('2026/2027 Fall Quarter', [['ABC-125', 'Examples', '4.00', 'Letter Grade', 'A', '16.0000'], ['XYZ-010', 'Basics', '4.00', 'Letter Grade', 'B', '12.0000']]) +
+      term('2025/2026 Summer Session 2', [['XYZ-006R', 'Pass', '4.00', 'CNV - Pass/No Pass', 'P', '']]);
+    window.__ahOld.before(ul);
+    window.__ahOld.remove();
+  });
+  await dp.waitForFunction(() => /3\.500/.test(document.querySelector('.tssp-ah-big')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  const byTerm = await dp.evaluate(() => ({ gpa: document.querySelector('.tssp-ah-big')?.textContent, sub: document.querySelector('.tssp-ah-sub')?.textContent,
+    terms: [...document.querySelectorAll('.tssp-ah-term')].map((t) => t.innerText.replace(/\s+/g, ' ')), dummy: Math.round(document.querySelector('.sapMListTblDummyCell').getBoundingClientRect().width) }));
+  check('computer: the GPA is read from a table per term', byTerm.gpa === '3.500' && /12 units passed · 8 GPA units/.test(byTerm.sub) &&
+    JSON.stringify(byTerm.terms) === JSON.stringify(['Winter Quarter 2027 1 course in progress', 'Fall Quarter 2026 8 units · GPA 3.500', 'Summer Session 2 2026 4 units · P/NP only']), JSON.stringify(byTerm));
+  await dp.evaluate(() => { document.getElementById('ah-terms').replaceWith(window.__ahOld); });
   const d = await dp.evaluate(() => ({
     pop: Math.round(document.querySelector('.sapMListTblSubRow').getBoundingClientRect().height),
     photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),
@@ -295,12 +341,14 @@ const planned = await plan(`return {
   note: s.querySelector('.sync-note')?.textContent || '', courses: [...s.querySelectorAll('.course')].map((c) => c.textContent), scan: [...s.querySelectorAll('button')].some((b) => /scan/i.test(b.textContent)) }`);
 check('the button opens My Timetable showing the class planner, not a panel', planned.hash === '#ZTimetable-display' && planned.panels === 0 && planned.above && planned.tssHidden && JSON.stringify(planned.tabs) === '["Class planner*","Timetable"]', JSON.stringify(planned));
 check('planner filled itself in from My Timetable, with no scan button', planned.courses.length === 3 && !planned.scan && /From your timetable, Jan 11 to Jan 15/.test(planned.note), JSON.stringify(planned));
+const cols = await plan(`const b = (q) => s.querySelector(q).getBoundingClientRect(); return { cal: b('.plan-cal').right, course: b('.course').left, top: Math.abs(b('.plan-cal').top - s.querySelector('.plan').getBoundingClientRect().top) }`);
+check('computer: the planner has the week on the left and the courses beside it', cols.course > cols.cal && cols.top < 2, JSON.stringify(cols));
 check('planner left out the final exam', !planned.courses.some((c) => /8:00a/.test(c)), JSON.stringify(planned.courses));
 check('planner names the course it has no times for, from My Courses', /No times yet for CAT 124 \(Winter Quarter 2027\)/.test(planned.note), planned.note);
 check('planner titles and rooms come through', planned.courses.some((c) => /COGS 108 · Data Science in Practice/.test(c) && /CSB 001/.test(c)) && planned.courses.some((c) => /MATH 20C · Calculus III/.test(c) && /PCYNH 106/.test(c)), JSON.stringify(planned.courses));
 check('planner draws calendar blocks', (await plan(`return s.querySelectorAll('.blk').length`)) === 3 + 1 + 3 + 2, String(await plan(`return s.querySelectorAll('.blk').length`)));
 check('planner flags CSE 12 / MATH 20C conflict', (await plan(`return s.querySelectorAll('.blk.conflict').length`)) === 6);
-if (shots) await page.screenshot({ path: path.join(shots, 'planner.png') });
+if (shots) await page.locator('#tssp-planner').screenshot({ path: path.join(shots, 'planner.png') });
 
 // .ics export needs quarter dates
 await setSettings({ quarterStart: '2027-01-04', quarterEnd: '2027-03-12' });

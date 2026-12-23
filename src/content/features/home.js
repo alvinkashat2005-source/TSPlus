@@ -1,15 +1,19 @@
 /*
- * Tidies the TSS home page, mostly for phones:
+ * Tidies the TSS home page:
+ *  - One page: on computers, TSS's separate cards become one panel: your name,
+ *    the apps as icons, your courses in a row, and the calendar beside them, so
+ *    there is nothing to scroll to (data-tssp-spot says what each card is;
+ *    page.css lays them out under html.tssp-ovpdesk)
  *  - Main campus mode: hides the "Extended Studies (DES)" and "UCSD Alumni"
  *    sections, which do not apply to main campus students
- *  - App grid: on phones, turns long link lists ("TSS Apps", "More Links")
+ *  - App grid: turns long link lists ("TSS Apps", "More Links")
  *    into a grid of icons, like a phone's home screen
  *  - Empty widgets: drops big "nothing here" illustrations
- *  - One link card: on phones, the useful "More Links - Main Campus" links
+ *  - One link card: the useful "More Links - Main Campus" links
  *    join "TSS Apps - Main Campus" and the More Links card goes away (Canvas,
  *    Class Planner and the voter registration link are left out). The added
  *    tiles are copies that press TSS's own link, which stays in the page.
- *  - Profile: on phones, the big card with your photo, email and address
+ *  - Profile: the big card with your photo, email and address
  *    becomes a slim bar at the top with your name and TSN; tap it to see
  *    the rest (TSS's own card, unchanged)
  *  - Marks each section so dark mode can outline it
@@ -18,7 +22,7 @@
  * each section is a card (.easyScanLayoutItemWrapper) titled by
  * .sapOvpCardTitle, and the cards are positioned by script, in an order that
  * differs from the page source. This was confirmed from a TS+ snapshot of the
- * real page. On phones the cards are put back into normal flow (keeping their
+ * real page. The cards are put back into normal flow (on phones, keeping their
  * on-screen order) so hidden or shrunken cards do not leave holes.
  *
  * Other pages fall back to finding sections from their titles: a section is
@@ -37,13 +41,16 @@
   const NOT_APPS = '.sapUiForm, .sapMWizard'; // lists inside a form are never app links
   const OVP_CARD = '.easyScanLayoutItemWrapper';
   const TOP_GAP = 8; // px between the top bar and the first home card on phones
+  const DESK_GAP = 16; // the same on computers
   const NOT_FOR_MAIN_CAMPUS = [/^Extended Studies(\s*\(DES\))?$/i, /^UCSD Alumni$/i];
   const VOLATILE = /^(sapMFocus|sapMLIBFocus|sapUiFocus|sapMPressed|sapMActive|sapMHover|tssp-)/;
   const MARKS = ['data-tssp-section', 'data-tssp-grid', 'data-tssp-tile', 'data-tssp-tile-icon',
-    'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat', 'data-tssp-me'];
+    'data-tssp-tile-text', 'data-tssp-tile-extra', 'data-tssp-flat', 'data-tssp-me', 'data-tssp-spot'];
   const PHONE = '(max-width: 640px)';
   const APPS_CARD = /^TSS Apps\b/i;
   const LINKS_CARD = /^More Links\b/i;
+  const DES_CARD = /^Extended Studies\b/i;
+  const COURSES_CARD = /^Enrolled (Courses|Modules)$/i;
   const LINKS_LEFT_OUT = [/^canvas$/i, /^class planner$/i, /register to vote/i];
 
   const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -194,16 +201,31 @@
       this.timers = [600, 1500, 3000, 6000, 10000].map((ms) => setTimeout(this.run, ms));
       this.onHash = () => [300, 1200, 3000].forEach((ms) => this.timers.push(setTimeout(this.run, ms)));
       window.addEventListener('hashchange', this.onHash);
-      this.phone.addEventListener('change', this.run);
+      this.onWidth = () => {
+        // Off phones, only the home page's cards have icon grids.
+        if (!this.phone.matches) {
+          for (const m of MARKS) document.querySelectorAll(`[${m}]`).forEach((el) => el.closest(OVP_CARD) || el.removeAttribute(m));
+        }
+        this.apply();
+      };
+      this.phone.addEventListener('change', this.onWidth);
+      // TSS lets a mouse drag its cards around, which makes no sense for the parts of one panel.
+      this.noDrag = (e) => {
+        if ((e.buttons & 1) && document.documentElement.classList.contains('tssp-ovpdesk') && e.target.closest?.(OVP_CARD)) e.stopImmediatePropagation();
+      };
+      window.addEventListener('mousemove', this.noDrag, true);
     },
     update() {
       this.apply();
     },
     clear() {
       const html = document.documentElement;
-      html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow');
+      html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow', 'tssp-ovpdesk');
       html.style.removeProperty('--tssp-ovp-pull');
-      document.querySelectorAll(OVP_CARD).forEach((c) => c.style.removeProperty('order'));
+      document.querySelectorAll(OVP_CARD).forEach((c) => {
+        c.style.removeProperty('order');
+        c.style.removeProperty('--tssp-row');
+      });
       document.querySelectorAll('.tssp-me').forEach((b) => b.remove());
       document.querySelectorAll('[data-tssp-copy]').forEach((el) => el.remove());
       this.ctx.unhideAll('links');
@@ -233,66 +255,79 @@
           this.ctx.hideEl(section, 'campus');
           continue;
         }
-        if (s.appGrid && !section.querySelector('[data-tssp-grid]')) gridify(section);
+        if (s.appGrid && this.phone.matches && !section.querySelector('[data-tssp-grid]')) gridify(section);
         if (s.tidyEmpty) tidyEmpty(section, this.ctx);
       }
     },
-    /** Puts Overview Page cards into normal flow on phones, keeping their on-screen order. */
+    /** Puts Overview Page cards into normal flow, keeping their on-screen order. */
     flowCards(cards, s) {
       const html = document.documentElement;
+      const desk = !this.phone.matches;
       const known = (c) => this.order.has(c) || c.hasAttribute('data-tssp-hide');
       if (!cards.every(known)) {
         // Measure where TSS put each card, with our layout switched off for a moment.
-        html.classList.remove('tssp-ovpflow');
+        html.classList.remove('tssp-ovpflow', 'tssp-ovpdesk');
         const spots = cards.map((c) => ({ c, r: c.getBoundingClientRect() }));
         for (const { c, r } of spots) if (!c.hasAttribute('data-tssp-hide') && r.height) this.order.set(c, r.top * 10000 + r.left);
       }
       html.classList.add('tssp-ovpflow');
+      html.classList.toggle('tssp-ovpdesk', desk);
       const sorted = cards.filter((c) => this.order.has(c)).sort((a, b) => this.order.get(a) - this.order.get(b));
       const me = s.compactProfile && sorted.find((c) => profileOf(c));
       if (me) sorted.unshift(...sorted.splice(sorted.indexOf(me), 1)); // the profile bar goes first
       sorted.forEach((c, i) => {
         if (c.style.getPropertyValue('order') !== String(i)) c.style.setProperty('order', String(i), 'important');
       });
-      this.trimTop(sorted);
+      if (desk) this.placeCards(sorted, me);
+      this.trimTop(sorted, desk);
     },
 
-    /** Removes the empty band between the top bar and the first card, leaving TOP_GAP. */
-    trimTop(sorted) {
+    /** On computers, says what each card is, so page.css can give it its place in the panel. */
+    placeCards(sorted, me) {
+      const seen = new Set();
+      const appsRe = sorted.some((c) => APPS_CARD.test(ovpTitle(c))) ? APPS_CARD : DES_CARD;
+      let row = 5; // rows 1 to 4: classes saved for your pass, you, apps, courses
+      for (const c of sorted) {
+        const title = ovpTitle(c);
+        let spot = c === me ? 'me' : appsRe.test(title) ? 'apps' : COURSES_CARD.test(title) ? 'courses' : c.querySelector('.sapUiCal') ? 'classes' : 'more';
+        if (spot !== 'more' && seen.has(spot)) spot = 'more';
+        seen.add(spot);
+        if (c.getAttribute('data-tssp-spot') !== spot) c.setAttribute('data-tssp-spot', spot);
+        const at = spot === 'more' ? String(row++) : '';
+        if (c.style.getPropertyValue('--tssp-row') !== at) c.style.setProperty('--tssp-row', at);
+      }
+    },
+
+    /** Removes the empty band between the top bar and the first card (on computers, the panel), leaving a small gap. */
+    trimTop(sorted, desk) {
       const html = document.documentElement;
       // TS+'s pass card (pass.js) goes above the cards when it is there.
       const mine = document.querySelector('.sapUshellEasyScanLayoutInner > .tssp-pass-card');
       const first = mine || sorted.find((c) => !c.hasAttribute('data-tssp-hide') && c.getBoundingClientRect().height);
       const scroller = first && first.closest('.sapFDynamicPageContentWrapper');
-      const box = first && (first.querySelector('.sapOvpBaseCard') || first);
+      const box = first && (desk ? first.closest('.sapUshellEasyScanLayoutInner') : first.querySelector('.sapOvpBaseCard') || first);
       if (!scroller || !box) return;
       const pull = parseFloat(html.style.getPropertyValue('--tssp-ovp-pull')) || 0;
       const gap = box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop + pull;
-      const next = Math.max(0, Math.round(gap - TOP_GAP));
+      const next = Math.max(0, Math.round(gap - (desk ? DESK_GAP : TOP_GAP)));
       if (next !== pull) html.style.setProperty('--tssp-ovp-pull', next + 'px');
     },
 
     applyOverview(s) {
       const cards = [...document.querySelectorAll(OVP_CARD)];
-      const flow = cards.length > 0 && this.phone.matches;
-      if (flow) this.flowCards(cards, s);
-      else if (document.documentElement.classList.contains('tssp-ovpflow')) {
-        document.documentElement.classList.remove('tssp-ovpflow');
-        cards.forEach((c) => c.style.removeProperty('order'));
-        document.documentElement.style.removeProperty('--tssp-ovp-pull');
-      }
-      this.mergeLinks(cards, flow && s.mergeLinks);
+      if (!cards.length) return;
+      this.flowCards(cards, s);
+      this.mergeLinks(cards, s.mergeLinks);
       for (const card of cards) {
         const title = ovpTitle(card);
         if (title && card.getAttribute('data-tssp-section') !== title) card.setAttribute('data-tssp-section', title);
         const campus = NOT_FOR_MAIN_CAMPUS.some((re) => re.test(title));
-        // Cards are placed by script on wider screens, so hiding one there would leave a hole.
-        if (campus && s.mainCampusMode && flow) {
+        if (campus && s.mainCampusMode) {
           this.ctx.hideEl(card, 'campus');
           continue;
         }
         if (card.getAttribute('data-tssp-hide') === 'campus') this.ctx.unhideEl(card);
-        this.profileBar(card, flow && s.compactProfile);
+        this.profileBar(card, s.compactProfile);
         // Again when the grid has a row that is not a tile yet: a link copied from More Links after TSS redrew
         // that card comes without the tile marks (seen on the real site: icon cut off, arrow, no name).
         if (s.appGrid && (!card.querySelector('[data-tssp-grid]') || card.querySelector('[data-tssp-grid] > li:not([data-tssp-tile])'))) gridify(card);
@@ -300,7 +335,7 @@
       }
     },
 
-    /** On phones, More Links joins TSS Apps: copies of the kept links, More Links hidden. */
+    /** More Links joins TSS Apps: copies of the kept links, More Links hidden. */
     mergeLinks(cards, on) {
       const apps = cards.find((c) => APPS_CARD.test(ovpTitle(c)));
       const links = cards.find((c) => LINKS_CARD.test(ovpTitle(c)));
@@ -365,7 +400,7 @@
       return copy;
     },
 
-    /** On phones, the profile card shows only a bar with name and TSN until it is tapped. */
+    /** The profile card shows only a bar with name and TSN until it is tapped. */
     profileBar(card, on) {
       const bar = card.querySelector('.tssp-me');
       const who = on && profileOf(card);
@@ -395,7 +430,8 @@
     },
 
     stop() {
-      this.phone && this.phone.removeEventListener('change', this.run);
+      this.phone && this.phone.removeEventListener('change', this.onWidth);
+      window.removeEventListener('mousemove', this.noDrag, true);
       this.unsub && this.unsub();
       (this.timers || []).forEach(clearTimeout);
       window.removeEventListener('hashchange', this.onHash);
