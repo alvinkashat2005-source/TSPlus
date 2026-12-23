@@ -98,7 +98,6 @@
    */
   async function mount(host, { canNotify, draft = false }) {
     let changes = {}; // not stored yet
-    let collectOn = null;
     let settings = await S.load();
     host.classList.add('set');
 
@@ -166,30 +165,7 @@
       if (soon) next.replaceChildren(el('div', {}, 'Next: ', el('b', {}, soon.label || 'Enrollment window'), ` in ${fmtLeft(Date.parse(soon.at) - Date.now())}`), el('small', {}, fmtWhen(soon.at)));
     }
 
-    // Collect mode, for testing (removed before 1.0). TSS pages follow the saved state: a pill
-    // appears at the top of the page, and tapping it saves, shares or stops.
-    const readCollect = async () => (await chrome.storage.local.get('collect')).collect || { entries: [] };
-    const collect = el('input', { type: 'checkbox', id: 'collect', 'aria-label': 'Collect pages', onchange: () => {
-      if (draft) collectOn = collect.checked;
-      else setCollect(collect.checked);
-    } });
-    const setCollect = async (on) => {
-      await chrome.storage.local.set({ collect: { entries: [], ...(await readCollect()), on, ...(on ? { startedAt: Date.now(), full: false } : {}) } });
-    };
-    const collectHelp = el('small', { id: 'collect-help' });
-    const testing = el('section', { class: 'group', id: 'testing' }, el('h2', {}, 'Testing'),
-      el('div', { class: 'opt' }, el('div', { class: 'txt' }, 'Collect pages', collectHelp), el('label', { class: 'switch' }, collect, el('span'))));
-    async function drawCollect() {
-      const st = await readCollect();
-      const n = (st.entries || []).length;
-      collect.checked = Boolean(st.on);
-      collectHelp.textContent = st.on
-        ? `On, ${n} saved. In TSS, tap the "Collecting" pill at the top to share or stop.`
-        : `Saves the TSS pages you open, to report a problem.${n ? ` ${n} still saved: turn it on to share them.` : ''}`;
-    }
-
     const onStorage = (what, area) => {
-      if (area === 'local' && what.collect && collectOn === null) drawCollect();
       // Changed somewhere else (another tab, the popup).
       if (area === 'sync' && what[S.STORAGE_KEY]) {
         const now = S.merge(what[S.STORAGE_KEY].newValue);
@@ -200,22 +176,14 @@
     };
     chrome.storage.onChanged.addListener(onStorage);
     draw();
-    await drawCollect();
-    host.replaceChildren(el('style', {}, css), problem, next, choices, windows, testing);
+    host.replaceChildren(el('style', {}, css), problem, next, choices, windows);
     return {
       stop: () => chrome.storage.onChanged.removeListener(onStorage),
-      async commit() {
-        const on = collectOn;
-        collectOn = null;
-        if (on !== null) await setCollect(on);
-        return commit();
-      },
+      commit,
       async revert() {
         changes = {};
-        collectOn = null;
         settings = await S.load();
         draw();
-        await drawCollect();
       }
     };
   }

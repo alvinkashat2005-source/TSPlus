@@ -36,7 +36,14 @@ async function syncAll() {
 chrome.runtime.onInstalled.addListener(() => {
   syncAll();
   chrome.storage.local.remove(['hiddenItems', 'launcherPos']); // "Hide things" and the floating button, both gone since 0.20.0
+  clearCollected();
 });
+
+/** Test versions could save TSS pages, with their text and pictures ("Collect pages"). What is left of them goes. */
+async function clearCollected() {
+  const old = Object.keys(await chrome.storage.local.get(null)).filter((k) => k === 'collect' || k.startsWith('collect:') || k.startsWith('collect-shot:'));
+  if (old.length) await chrome.storage.local.remove(old);
+}
 chrome.runtime.onStartup.addListener(syncAll);
 TSSPlusSettings.onChange(async (next, prev) => {
   if (JSON.stringify([next.reminders, next.bookingReminders]) !==
@@ -66,28 +73,6 @@ chrome.notifications?.onClicked.addListener((nid) => {
     chrome.notifications.clear(nid);
   }
 });
-
-// Screenshots for collect mode. Browsers only allow tabs.captureVisibleTab with
-// access to all sites, so TS+ asks for that separately (options page, #screenshots)
-// and only captures TSS tabs, only when collect mode asks.
-const ALL_SITES = { origins: ['<all_urls>'] };
-
-async function shotStatus() {
-  // Firefox only adds captureVisibleTab once the permission is granted.
-  if (!(await chrome.permissions.contains(ALL_SITES))) return 'needs-permission';
-  return chrome.tabs && chrome.tabs.captureVisibleTab ? 'on' : 'unsupported';
-}
-
-async function captureTab(tab) {
-  try {
-    if (!tab || !/^https:\/\/tss\.ucsd\.edu\//.test(tab.url || '')) return { error: 'not a TSS tab' };
-    if (!tab.active) return { error: 'tab not in front' }; // the picture is of the front tab
-    const data = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 });
-    return { data };
-  } catch (e) {
-    return { error: String((e && e.message) || e) };
-  }
-}
 
 // Firefox answers a message with the listener's promise; Chrome with sendResponse.
 const ANSWERS_WITH_PROMISE = typeof browser !== 'undefined';
@@ -168,9 +153,6 @@ async function rmpLookup(msg) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return;
   if (msg.type === 'canNotify') return answer(Promise.resolve(HAS_NOTIFICATIONS), sendResponse);
-  if (msg.type === 'openScreenshots') chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/options.html#screenshots') });
-  if (msg.type === 'shotStatus') return answer(shotStatus().catch(() => 'unsupported'), sendResponse);
-  if (msg.type === 'capture') return answer(captureTab(sender.tab), sendResponse);
   if (msg.type === 'rmpSearch' || msg.type === 'rmpDetails') return answer(rmpLookup(msg), sendResponse);
   if (msg.type === 'rmpStatus') return answer(chrome.permissions.contains(RMP).catch(() => false), sendResponse);
   if (msg.type === 'openRatings') chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/options.html#ratings') });

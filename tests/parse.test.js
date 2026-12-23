@@ -131,22 +131,6 @@ test('routeKey', () => {
   assert.equal(P.routeKey('https://tss.ucsd.edu/fiori'), 'tss.ucsd.edu/fiori#');
 });
 
-test('planCapture', () => {
-  const e = (id, route, lines, time) => ({ id, route, lines, time });
-  assert.deepEqual(P.planCapture([], '#A', 500), { action: 'add' });
-  // Nearly the same size: replace (latest wins).
-  assert.deepEqual(P.planCapture([e('1', '#A', 500, 1)], '#A', 520), { action: 'replace', id: '1' });
-  // Much bigger (search results loaded): keep both.
-  assert.deepEqual(P.planCapture([e('1', '#A', 500, 1)], '#A', 2000), { action: 'add' });
-  // Route already has 3 states: replace its oldest.
-  const three = [e('1', '#A', 100, 5), e('2', '#A', 1000, 2), e('3', '#A', 3000, 9)];
-  assert.deepEqual(P.planCapture(three, '#A', 6000), { action: 'replace', id: '2' });
-  // Full: a new route is refused, an existing one can still be updated.
-  const full = [e('1', '#A', 100, 1), e('2', '#B', 100, 1)];
-  assert.deepEqual(P.planCapture(full, '#C', 100, { maxTotal: 2 }), { action: 'full' });
-  assert.deepEqual(P.planCapture(full, '#B', 105, { maxTotal: 2 }), { action: 'replace', id: '2' });
-});
-
 test('to12h', () => {
   assert.equal(P.to12h('11:00 - 12:20 (01:20hr)'), '11:00 AM - 12:20 PM (1h 20m)');
   assert.equal(P.to12h('19:00 - 19:50 (00:50hr)'), '7:00 PM - 7:50 PM (50m)');

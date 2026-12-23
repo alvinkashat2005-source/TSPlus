@@ -67,66 +67,13 @@
     /* leave the browser's own versions */
   }
 
-  // Errors on the page, kept for collect mode's snapshots (debug only; they stay in this tab).
-  const pageErrors = [];
-  const note = (kind, msg, where) => {
-    if (pageErrors.length >= 60) return;
-    pageErrors.push({ at: Date.now(), kind, msg: String(msg || '').slice(0, 400), where: String(where || '').slice(0, 900) });
-  };
-  window.addEventListener('error', (e) => {
-    if (e.target && e.target !== window && !e.message) {
-      note('failed to load', e.target.tagName, e.target.src || e.target.href);
-    } else {
-      note('script error', e.message, `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}\n${(e.error && e.error.stack) || ''}`);
-    }
-  }, true);
-  window.addEventListener('unhandledrejection', (e) => {
-    const r = e.reason;
-    note('unhandled rejection', (r && r.message) || r, r && r.stack);
-  });
-
-  /** TSS's own log (UI5): errors, plus warnings that say something failed. */
-  function ui5Log() {
-    try {
-      const Log = sap.ui.require && sap.ui.require('sap/base/Log');
-      if (!Log || !Log.getLogEntries) return [];
-      return Log.getLogEntries()
-        .filter((l) => l.level <= 1 || (l.level === 2 && /fail|error|exception|abort|timeout|cannot|could not|not found|invalid/i.test(`${l.message} ${l.details}`)))
-        .slice(-80)
-        .map((l) => ({ at: l.timestamp, kind: l.level <= 1 ? 'UI5 error' : 'UI5 warning', msg: String(l.message || '').slice(0, 400),
-          where: `${l.component || ''} ${String(l.details || '').slice(0, 600)}`.trim() }));
-    } catch (_) {
-      return [];
-    }
-  }
-
-  // Requests TSS made that came back with an error status (when the browser reports statuses).
-  function failedRequests() {
-    try {
-      return performance.getEntriesByType('resource')
-        .filter((r) => r.responseStatus >= 400)
-        .slice(-40)
-        .map((r) => ({ at: Math.round(performance.timeOrigin + r.startTime), kind: `HTTP ${r.responseStatus}`, msg: r.name.slice(0, 400), where: r.initiatorType }));
-    } catch (_) {
-      return [];
-    }
-  }
-
-  // Address changes and taps on TSS's back button, for collect mode (to see why "back" did nothing).
-  const nav = [];
-  const noteNav = (kind, msg) => {
-    nav.push({ at: Date.now(), kind, msg: String(msg || '').slice(0, 300), where: '' });
-    if (nav.length > 40) nav.shift();
-  };
-  window.addEventListener('hashchange', (e) => noteNav('address changed', `${new URL(e.oldURL).hash.slice(0, 140)}  ->  ${new URL(e.newURL).hash.slice(0, 140)}`));
-
   /*
    * One way home. TSS's logo and back button go to #Shell-home, SAP's own start
    * page, and TSS then sends you on to the Student Overview. The launchpad often
    * trips over the two quick changes, most of all from the Student Overview itself:
    * it builds the app again before the old one is gone ("adding element with
-   * duplicate id"), and My Home or half a page is left on screen (seen in collected
-   * pages, computer and phone). So for someone whose home is the Student Overview,
+   * duplicate id"), and My Home or half a page is left on screen (seen on computers
+   * and phones). So for someone whose home is the Student Overview,
    * #Shell-home becomes the Student Overview before TSS sees it, and going home
    * from home does nothing. This listener is added before any of TSS's.
    */
@@ -199,10 +146,6 @@
       };
     }
   }, 200);
-  document.addEventListener('click', (e) => {
-    const back = e.target && e.target.closest && e.target.closest('#backBtn, .sapUshellShellHeadItm[id*="back" i], .sapMNavBack, .sapMBarChild.sapMBtnBack');
-    if (back) noteNav('back button tapped', `${back.id || back.className} on ${location.hash.slice(0, 140)}`);
-  }, true);
 
   /*
    * TSS's launchpad can fail to close an app ("exception when trying to close
@@ -315,106 +258,6 @@
   } catch (_) {
     /* leave requests alone */
   }
-
-  /*
-   * What TSS told you and what it sent, for collect mode (debug only; it stays
-   * in this tab): toasts and dialogs as they appear (a toast is gone in about
-   * three seconds, often before a view is saved), and the server's replies to
-   * requests that change something (enroll, drop, save), with any messages
-   * the server attached. Plain reads are left out.
-   */
-  const said = [];
-  const noteSaid = (kind, msg, where) => {
-    said.push({ at: Date.now(), kind, msg: String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 500), where: String(where || '').slice(0, 900) });
-    if (said.length > 60) said.shift();
-  };
-  const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-  try {
-    new MutationObserver((records) => {
-      for (const r of records) {
-        for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || typeof n.className !== 'string') continue;
-          if (/\bsapMMessageToast\b/.test(n.className)) noteSaid('toast', textOf(n));
-          else if (/\bsapM(Dialog|MessageBox)\b/.test(n.className) || /dialog/.test(n.getAttribute('role') || '')) {
-            setTimeout(() => { if (n.isConnected) noteSaid('dialog', textOf(n) || '(empty)'); }, 400); // UI5 fills it after adding it
-          }
-        }
-      }
-    }).observe(document, { childList: true, subtree: true });
-  } catch (_) {
-    /* no observer, no log */
-  }
-
-  // The server's own messages in a reply: sap-message headers (also inside $batch parts) and error texts.
-  function serverMessages(xhr, text) {
-    const out = [];
-    const add = (s) => { s = String(s || '').trim(); if (s && !out.includes(s) && out.length < 8) out.push(s.slice(0, 300)); };
-    const fromHeader = (h) => {
-      try {
-        const m = JSON.parse(h);
-        add(`${m.severity || ''} ${m.message || ''}`);
-        for (const d of m.details || []) add(`${d.severity || ''} ${d.message || ''}`);
-      } catch (_) { add(h); }
-    };
-    try { const h = xhr.getResponseHeader('sap-message'); if (h) fromHeader(h); } catch (_) { /* not readable */ }
-    if (text) {
-      for (const m of text.matchAll(/^sap-message:\s*(.+)$/gim)) fromHeader(m[1]);
-      for (const m of text.matchAll(/"message"\s*:\s*(?:\{[^{}]*?"value"\s*:\s*)?"((?:[^"\\]|\\.){1,300})"/g)) add(m[1].replace(/\\(.)/g, '$1'));
-      for (const m of text.matchAll(/<message[^>]*>([^<]{1,300})<\/message>/g)) add(m[1]);
-    }
-    return out;
-  }
-  try {
-    const XHR = XMLHttpRequest.prototype;
-    const open = XHR.open;
-    const send = XHR.send;
-    XHR.open = function (method, url) {
-      this.__tssp = { method: String(method || 'GET').toUpperCase(), url: String(url || '') };
-      return open.apply(this, arguments);
-    };
-    XHR.send = function (body) {
-      const info = this.__tssp;
-      // Left out: HEAD (security token checks) and the launchpad's own bookkeeping.
-      if (info && info.method !== 'HEAD' && /\/sap\/(opu|bc)\//.test(info.url) && !/\/UI2\/INTEROP\/|ysd_fiori_utils/i.test(info.url)) {
-        const parts = typeof body === 'string' ? [...body.matchAll(/^(POST|PUT|PATCH|MERGE|DELETE) (\S+)/gm)].map((m) => `${m[1]} ${m[2].split('?')[0]}`) : [];
-        const changes = info.method !== 'GET' && (!/\$batch/.test(info.url) || parts.length);
-        this.addEventListener('loadend', () => {
-          let text = '';
-          try { if (!this.responseType || this.responseType === 'text') text = String(this.responseText || '').slice(0, 200000); } catch (_) { /* binary */ }
-          if (!changes && this.status < 400 && !text.includes('sap-message')) text = ''; // a plain read: only its header is checked
-          const msgs = serverMessages(this, text);
-          if (!changes && this.status < 400 && !msgs.length) return;
-          const statuses = [...text.matchAll(/^HTTP\/1\.1 (\d{3}[^\r\n]*)/gm)].map((m) => m[1].trim());
-          const where = [
-            parts.length ? `sent: ${parts.slice(0, 6).join(', ')}` : '',
-            statuses.length ? `answers: ${statuses.slice(0, 8).join(', ')}` : '',
-            ...msgs.map((m) => `says: ${m}`)
-          ].filter(Boolean).join('\n');
-          noteSaid(`request ${this.status || 'failed'}`, `${info.method} ${info.url.split('?')[0].replace(/^https?:\/\/[^/]+/, '').slice(0, 200)}`, where);
-        });
-      }
-      return send.apply(this, arguments);
-    };
-  } catch (_) {
-    /* leave requests alone */
-  }
-
-  // TSS's current message list (the messages button in its apps), read when a view is saved.
-  function messageList() {
-    try {
-      const Messaging = sap.ui.require && sap.ui.require('sap/ui/core/Messaging');
-      const data = Messaging && Messaging.getMessageModel && Messaging.getMessageModel().getData();
-      return (data || []).slice(-20).map((m) => `${m.type || ''} ${m.message || ''}${m.description ? ` (${String(m.description).slice(0, 200)})` : ''}`.trim().slice(0, 400));
-    } catch (_) {
-      return [];
-    }
-  }
-
-  document.addEventListener('tssplus:read-errors', () => {
-    const errors = [...pageErrors, ...(ui5Ready() ? ui5Log() : []), ...failedRequests()].sort((a, b) => a.at - b.at);
-    const messages = ui5Ready() ? messageList() : [];
-    document.dispatchEvent(new CustomEvent('tssplus:errors', { detail: JSON.stringify({ errors, nav, said, messages }) }));
-  });
 
   /*
    * Schedule of Classes' "Go To Enrollment" opens the enrollment page in a new

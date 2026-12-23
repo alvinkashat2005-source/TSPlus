@@ -189,23 +189,23 @@ await page.waitForSelector('.tssp-pass-save', { timeout: 8000 }).catch(() => {})
 const upcoming = await page.locator('.tssp-pass-save').textContent().catch(() => '');
 check('...and the enrollment page says when it will show up', /Saved for your pass/.test(upcoming) && /when your pass opens, /.test(upcoming), upcoming);
 
-// Debug only: with collect mode on, a class you are already in can be saved, and Enroll only checks it.
+// A class you are already in is not offered for saving; one saved before you enrolled elsewhere is only looked at.
 await sw.evaluate(async () => {
-  const { passTimes } = await chrome.storage.local.get('passTimes');
-  await chrome.storage.local.set({ collect: { on: true, startedAt: Date.now(), entries: [] }, passTimes: passTimes.map((p) => ({ ...p, opens: 1, closes: Date.now() + 864e5 })) });
+  const { passTimes, passClasses } = await chrome.storage.local.get(['passTimes', 'passClasses']);
+  const like = passClasses.find((c) => c.code === 'ABC-130');
+  await chrome.storage.local.set({ passTimes: passTimes.map((p) => ({ ...p, opens: 1, closes: Date.now() + 864e5 })),
+    passClasses: [...passClasses, { ...like, key: like.key.replace('130', '126'), hash: like.hash.replace('130', '126'), code: 'ABC-126', title: 'Example Studies 126' }] });
 });
-await go(pkg(126));
-await page.waitForSelector('.tssp-pass-savebtn', { timeout: 8000 }).catch(() => {});
-const testNote = await page.locator('.tssp-pass-save').textContent().catch(() => '');
-check('collect mode on: a class you are already in can be saved, for a test that presses nothing', /Test \(collect mode is on\)/.test(testNote), testNote);
-await page.locator('.tssp-pass-savebtn').tap();
-await page.waitForSelector('.tssp-pass-saved', { timeout: 3000 }).catch(() => {});
 await go('#Shell-home');
 await page.waitForSelector('.tssp-pass-card', { timeout: 5000 }).catch(() => {});
 await row('ABC-126').locator('.tssp-pass-go').tap();
 await waitState('ABC-126', '^(done|enrolled|fail|ask)$');
 const checked = await row('ABC-126').textContent();
-check('...and Enroll then only reads the hidden page: "Already enrolled.", nothing pressed', /Already enrolled\./.test(checked) && (await row('ABC-126').getAttribute('data-state')) === 'done', checked);
+check('a class you are already in: Enroll only reads the hidden page, "Already enrolled."', /Already enrolled\./.test(checked) && (await row('ABC-126').getAttribute('data-state')) === 'done', checked);
+await go(pkg(126));
+await page.waitForFunction(() => /Enrolled/.test(document.getElementById('fields')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+await page.waitForTimeout(500);
+check('...and its page offers no "Save for my pass"', (await page.locator('.tssp-pass-save').count()) === 0);
 
 // TSS's star is the wishlist: starring a class puts it on the home card, unstarring takes it off.
 await go(pkg(160));

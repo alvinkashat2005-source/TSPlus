@@ -6,9 +6,6 @@
  * Privacy: page text is masked ("Xxxxx 00") except short interface labels
  * such as section titles, buttons and column headers. Form values, table
  * cells, names and grades never appear in the file.
- *
- * build(ctx, { raw: true }) keeps the real text instead. Collect mode uses it,
- * because it is a debugging tool for the developer's own account.
  */
 (function () {
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'WBR']);
@@ -16,7 +13,6 @@
   const LABEL_SEL = '.sapMListTblSubCntHdr, .sapMObjStatusTitle, .sapUxAPAnchorBar, .sapUxAPObjectPageSectionTitle, .sapMSegBBtn, .sapOvpCardTitle, .sapMSLITitleOnly, .sapMSLITitle, .sapUiUnifiedLegendDescription, .sapMTitle, .sapFCardTitle, .sapMPanelHdr, .sapMGTHdrTxt, .sapUshellTileBaseTitle, .sapMBtnContent, ' +
     '.sapMITBText, .sapMLabel, .sapMColumnHeader, th, [role=columnheader], [role=tab], [role=heading], h1, h2, h3, h4, h5, h6, button, label';
   const MAX_LINES = 6000;
-  let raw = false; // set for the length of one build() call
 
   function mask(text) {
     return text.replace(/[A-Za-z]/g, (c) => (c === c.toUpperCase() ? 'X' : 'x')).replace(/\d/g, '0');
@@ -46,7 +42,6 @@
   }
 
   function keepOrMask(t, isUiLabel) {
-    if (raw) return t.slice(0, 200);
     // Mask everything except known words in short interface labels.
     return isUiLabel && t.length <= 60 && !t.includes('@') ? maskWords(t) : mask(t.slice(0, 40));
   }
@@ -67,22 +62,13 @@
     return out.length ? ' ' + out.join(' ') : '';
   }
 
-  function build(ctx, opts = {}) {
-    raw = Boolean(opts.raw);
-    try {
-      return buildLines(ctx);
-    } finally {
-      raw = false;
-    }
-  }
-
-  function buildLines(ctx) {
+  function build(ctx) {
     const lines = [];
     const s = ctx.settings;
     lines.push(
-      raw ? 'TS+ page snapshot (real page text)' : 'TS+ page snapshot (text masked except interface labels)',
+      'TS+ page snapshot (text masked except interface labels)',
       `TS+ ${chrome.runtime.getManifest().version}`,
-      `Page: ${raw ? location.href : 'https://' + TSSPlusParse.routeKey(location.href)}`,
+      `Page: https://${TSSPlusParse.routeKey(location.href)}`,
       `Title: ${keepOrMask(document.title.trim(), true)}`,
       `Viewport: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, touch=${ctx.isTouch()}`,
       `Browser: ${navigator.userAgent}`,
@@ -97,99 +83,21 @@
       ''
     );
 
-    // Script errors, TSS's own logged errors and failed requests on this page (raw snapshots only).
-    if (raw) {
-      let got = null;
-      const on = (e) => { got = typeof e.detail === 'string' ? e.detail : null; };
-      document.addEventListener('tssplus:errors', on);
-      try {
-        document.dispatchEvent(new CustomEvent('tssplus:read-errors'));
-      } finally {
-        document.removeEventListener('tssplus:errors', on);
-      }
-      let errors = null;
-      let nav = [];
-      let said = [];
-      let messages = [];
-      try {
-        const parsed = got ? JSON.parse(got) : null;
-        errors = Array.isArray(parsed) ? parsed : parsed && parsed.errors;
-        nav = (parsed && parsed.nav) || [];
-        said = (parsed && parsed.said) || [];
-        messages = (parsed && parsed.messages) || [];
-      } catch (_) { errors = null; }
-      if (said.length) {
-        lines.push(`What TSS showed and sent in this tab (${said.length}, oldest first):`);
-        for (const s of said) {
-          lines.push(`  ${new Date(s.at).toISOString().slice(11, 19)} ${s.kind}: ${s.msg}`);
-          if (s.where) lines.push(...String(s.where).split('\n').filter(Boolean).slice(0, 12).map((l) => `      ${l.trim()}`));
-        }
-        lines.push('');
-      }
-      if (messages.length) lines.push(`TSS's message list now (${messages.length}):`, ...messages.map((m) => `  ${m}`), '');
-      if (errors && errors.length) {
-        lines.push(`Errors on this page (${errors.length}), oldest first:`);
-        for (const e of errors) {
-          lines.push(`  ${new Date(e.at).toISOString().slice(11, 19)} ${e.kind}: ${e.msg}`);
-          if (e.where) lines.push(...String(e.where).split('\n').filter(Boolean).slice(0, 8).map((l) => `      ${l.trim()}`));
-        }
-        lines.push('');
-      } else if (errors) {
-        lines.push('Errors on this page: none', '');
-      }
-      if (nav.length) {
-        lines.push(`Navigation in this tab (${nav.length}, latest last):`, ...nav.map((n) => `  ${new Date(n.at).toISOString().slice(11, 19)} ${n.kind}: ${n.msg}`), '');
-      }
-      // TSS keeps opened apps around, hidden; which are there and which one shows.
-      const apps = [...document.querySelectorAll('[id^="application-"]')].filter((el) => /^application-[A-Za-z]\w*-[A-Za-z]\w*$/.test(el.id.replace(/-component.*$/, '')) && !el.parentElement.closest('[id^="application-"]'));
-      if (apps.length) {
-        lines.push(`TSS apps open in this tab: ${apps.map((el) => `${el.id} (${el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' ? 'shown' : 'hidden'})`).join(', ')}`, '');
-      }
-      // Icon-only buttons at the foot of the page (the enrollment page's star is TSS's wishlist), as UI5 has them.
-      const footBtns = [...document.querySelectorAll('.sapUxAPObjectPageFooter button.sapMBtn, .sapFDynamicPageFooter button.sapMBtn')].filter((b) => b.id && !b.textContent.trim());
-      if (footBtns.length) {
-        let info = '{}';
-        const onBtns = (e) => { info = typeof e.detail === 'string' ? e.detail : '{}'; };
-        document.addEventListener('tssplus:buttons', onBtns);
-        try {
-          document.dispatchEvent(new CustomEvent('tssplus:read-buttons', { detail: JSON.stringify(footBtns.map((b) => b.id)) }));
-        } finally {
-          document.removeEventListener('tssplus:buttons', onBtns);
-        }
-        let parsed = {};
-        try { parsed = JSON.parse(info) || {}; } catch (_) { /* none */ }
-        lines.push('Icon buttons at the foot of the page:', ...footBtns.map((b) => {
-          const i = parsed[b.id];
-          return `  ${b.id}: ${i ? `icon=${i.icon || '-'} tooltip=${i.tooltip || '-'} type=${i.type || '-'}${i.toggle ? ` toggle pressed=${i.pressed}` : ''}` : 'not a UI5 button'}`;
-        }), '');
-      }
-      const broken = document.documentElement.getAttribute('data-tssp-flp-broken');
-      if (broken) lines.push(`TSS's launchpad failed to close an app at ${new Date(Number(broken)).toISOString().slice(11, 19)}`, '');
-    }
-
     // What the class planner can read from UI5 calendars (My Timetable). Masked: only the field names.
     const planner = ctx.features.planner;
     const entries = planner && planner.readEntries ? planner.readEntries() : null;
     if (entries && entries.length) {
       lines.push(`UI5 calendar entries (${entries.length}), as the class planner reads them:`);
-      for (const e of entries.slice(0, raw ? 1500 : 80)) {
-        if (raw) {
-          // One short line each, with only the fields that have something in them.
-          const day = new Date(e.start);
-          const rest = Object.fromEntries(Object.entries(e).filter(([k, v]) => !['start', 'end'].includes(k) && v !== '' && !(v && typeof v === 'object' && !Object.keys(v).length)));
-          lines.push(`  ${day.toDateString()} ${day.toTimeString().slice(0, 5)}-${new Date(e.end).toTimeString().slice(0, 5)} ${JSON.stringify(rest)}`);
-        } else {
-          lines.push(`  fields: ${['title', 'text', 'description', 'type'].filter((k) => e[k]).join(', ')}; data: ${Object.keys(e.data || {}).join(', ') || 'none'}`);
-        }
+      for (const e of entries.slice(0, 80)) {
+        lines.push(`  fields: ${['title', 'text', 'description', 'type'].filter((k) => e[k]).join(', ')}; data: ${Object.keys(e.data || {}).join(', ') || 'none'}`);
       }
       const found = TSSPlusParse.classesFromAppointments(entries);
-      lines.push(`  -> planner understood ${found.courses.length} course${found.courses.length === 1 ? '' : 's'}, using ${found.first || '?'} to ${found.last || '?'}` +
-        (raw ? `: ${found.courses.map((c) => `${c.code || c.title} (${c.meetings.map((m) => `${m.type} ${m.days.join('')} ${TSSPlusParse.formatMinutes(m.start)}-${TSSPlusParse.formatMinutes(m.end)} ${m.location}`.trim()).join('; ')})`).join(', ')}` : ''), '');
+      lines.push(`  -> planner understood ${found.courses.length} course${found.courses.length === 1 ? '' : 's'}, using ${found.first || '?'} to ${found.last || '?'}`, '');
     } else if (entries) {
       lines.push('UI5 calendar entries: none on this page', '');
     }
     if (planner && planner.host && planner.host.isConnected && planner.debugLines) {
-      lines.push(`Class planner on this page, showing: ${planner.tab}`, ...planner.debugLines(raw).map((l) => '  ' + l), '');
+      lines.push(`Class planner on this page, showing: ${planner.tab}`, ...planner.debugLines().map((l) => '  ' + l), '');
     }
 
     const walk = (el, depth) => {
@@ -216,7 +124,6 @@
       if (cs.backgroundImage !== 'none') line += ' bgimg';
       const text = shownText(el);
       if (text) line += ` fg=${cs.color} "${text}"`;
-      if (raw && /^(input|select|textarea)$/.test(tag)) line += ` value="${String(el.value).slice(0, 80)}"${el.checked ? ' checked' : ''}${el.disabled ? ' disabled' : ''}`;
       if (el.hasAttribute('data-tssp-hide')) line += ` (hidden by TS+: ${el.getAttribute('data-tssp-hide')})`;
       lines.push(line);
       if (tag === 'svg') return;
@@ -235,14 +142,14 @@
       }
       for (const child of el.children) walk(child, depth + 1);
     };
-    // An open TS+ panel (collect mode and so on) lives in TS+'s shadow root, which the page walk skips.
+    // An open TS+ panel lives in TS+'s shadow root, which the page walk skips.
     const panel = ctx.currentPanel && ctx.currentPanel();
-    if (panel && panel.id !== 'snapshot' && panel.id !== 'collect') {
+    if (panel && panel.id !== 'snapshot') {
       lines.push(`TS+ panel open: "${panel.title}" (${panel.id}), narrow=${ctx.isNarrow()}`);
       const feature = ctx.features[panel.id];
       if (feature && feature.debugLines) {
         try {
-          lines.push(...feature.debugLines(raw).map((l) => '  ' + l));
+          lines.push(...feature.debugLines().map((l) => '  ' + l));
         } catch (e) {
           lines.push(`  (could not read its state: ${e && e.message})`);
         }
@@ -275,8 +182,8 @@
       return text;
     },
 
-    /** A panel to share, download or copy a text file. Also used by collect mode. */
-    offer({ title, intro, name, text, extra }) {
+    /** A panel to share, download or copy a text file. */
+    offer({ title, intro, name, text }) {
       const file = typeof File === 'function' ? new File([text], name, { type: 'text/plain' }) : null;
       const canShareFile = Boolean(file && navigator.canShare && navigator.canShare({ files: [file] }));
       this.ctx.openPanel({
@@ -318,7 +225,6 @@
                 }
               }, 'Copy text')),
             status,
-            extra || null,
             h('details', {}, h('summary', { class: 'muted' }, 'Preview'),
               h('pre', { style: { whiteSpace: 'pre', overflow: 'auto', maxHeight: '50vh', fontSize: '11px', background: 'var(--bg-2)', padding: '8px', borderRadius: '8px' } },
                 text.slice(0, 20000))));
@@ -330,6 +236,4 @@
   function stamp() {
     return new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   }
-
-  globalThis.TSSPlusSnapshot = { build, stamp };
 })();

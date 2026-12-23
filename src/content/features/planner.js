@@ -227,25 +227,16 @@
 
     readEntries,
 
-    /** What the planner is working from, for snapshots and collect mode. Masked: counts only. */
-    debugLines(raw) {
+    /** What the planner is working from, for "Report a layout problem": counts only. */
+    debugLines() {
       const courses = this.courses || [];
       const out = [
         `Planner state: dates=${this.all ? JSON.stringify(this.termDates()) : '?'}, view=${this.view || 'main'}`,
         `Quarter shown: ${this.q || '?'}; quarters with classes: ${this.all ? [...this.quartersWithClasses()].sort().join(', ') : '?'}`,
         `Synced: ${this.synced ? JSON.stringify({ ...this.synced, at: new Date(this.synced.at).toISOString() }) : 'never'}`,
-        `Courses: ${courses.length} (${courses.filter((c) => c.source === 'tss').length} from TSS, ${courses.filter((c) => c.source !== 'tss').length} typed, ${courses.filter((c) => c.hidden).length} hidden)`
+        `Courses: ${courses.length} (${courses.filter((c) => c.source === 'tss').length} from TSS, ${courses.filter((c) => c.source !== 'tss').length} typed, ${courses.filter((c) => c.hidden).length} hidden)`,
+        `Enrolled (from My Courses): ${(this.enrolled || []).length}`
       ];
-      if (raw) {
-        for (const c of courses) out.push('  ' + JSON.stringify(c));
-        out.push(`Enrolled (from My Courses): ${JSON.stringify(this.enrolled || [])}`);
-        const missing = this.missing && this.enrolled ? this.missing() : null;
-        out.push(`Missing times: ${missing ? `${missing.term}: ${missing.list.map((e) => e.code).join(', ')}` : 'none'}`);
-        const conflicts = this.ctx.parse.findConflicts(courses);
-        out.push(`Conflicts: ${conflicts.size ? [...conflicts].join('; ') : 'none'}`);
-      } else {
-        out.push(`Enrolled (from My Courses): ${(this.enrolled || []).length}`);
-      }
       return out;
     },
 

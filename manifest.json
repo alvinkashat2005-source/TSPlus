@@ -31,9 +31,6 @@
     "https://sis.ucsd.edu/*",
     "https://www.ratemyprofessors.com/*"
   ],
-  "optional_host_permissions": [
-    "<all_urls>"
-  ],
   "content_scripts": [
     {
       "matches": [
@@ -72,7 +69,6 @@
         "src/content/features/phone.js",
         "src/content/features/calendar.js",
         "src/content/features/snapshot.js",
-        "src/content/features/collect.js",
         "src/content/features/palette.js",
         "src/content/features/header.js",
         "src/content/main.js"

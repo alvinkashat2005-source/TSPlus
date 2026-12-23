@@ -80,21 +80,6 @@ input[type=text], input[type=number], input[type=date], input:not([type]), selec
 .toast-x { background: none; border: 0; color: rgba(255,255,255,.7); font-size: 18px; cursor: pointer; padding: 0 4px; }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
 
-/* ---------- Collect mode ---------- */
-.collect-pill {
-  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: auto;
-  display: inline-flex; align-items: center; gap: 7px; max-width: 86vw; padding: 7px 14px; border-radius: 999px;
-  border: 1px solid var(--gold); background: var(--navy); color: #fff; box-shadow: var(--shadow);
-  font: 600 12.5px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.collect-pill .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ff6b6b; animation: tssp-blink 1.6s infinite; }
-.collect-pill.flash { background: var(--gold); color: var(--navy); }
-.collect-pill .collect-text { overflow: hidden; text-overflow: ellipsis; }
-@keyframes tssp-blink { 50% { opacity: .3; } }
-.collect-list { margin: 8px 0 0; padding: 0 0 0 18px; }
-.collect-list li { margin: 3px 0; }
-
 /* ---------- Banner ---------- */
 .banner {
   position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2;
@@ -106,7 +91,7 @@ input[type=text], input[type=number], input[type=date], input:not([type]), selec
 
 /* ---------- Panels ---------- */
 .panel-body.panel-flush { padding: 4px 4px 16px; }
-.panel-wrap { position: fixed; inset: 0; z-index: 4; } /* above the banner and the collect pill */
+.panel-wrap { position: fixed; inset: 0; z-index: 4; } /* above the banner */
 .panel-scrim { position: absolute; inset: 0; background: rgba(10, 18, 32, .35); animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }
 .panel {

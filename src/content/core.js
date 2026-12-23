@@ -213,21 +213,6 @@
   }
 
   let openPanelState = null;
-  const panelListeners = new Set();
-  /** fn(event, panel) on 'open', 'render' and 'close' of any panel. Returns an unsubscribe function. */
-  function onPanel(fn) {
-    panelListeners.add(fn);
-    return () => panelListeners.delete(fn);
-  }
-  function tellPanel(event, panel) {
-    for (const fn of panelListeners) {
-      try {
-        fn(event, panel);
-      } catch (e) {
-        console.warn('[TS+]', e);
-      }
-    }
-  }
   /** The open panel ({ id, title, el, head, body }), or null. */
   function currentPanel() {
     return openPanelState && openPanelState.body.isConnected ? openPanelState : null;
@@ -254,14 +239,12 @@
         onClose && onClose();
         document.removeEventListener('keydown', onKey, true);
         if (openPanelState === panel) openPanelState = null;
-        tellPanel('close', panel);
       },
       rerender() {
         const scroll = body.scrollTop;
         body.replaceChildren();
         render(body, panel);
         body.scrollTop = scroll;
-        tellPanel('render', panel);
       }
     };
     const onKey = (e) => {
@@ -283,7 +266,6 @@
     document.addEventListener('keydown', onKey, true);
     openPanelState = panel;
     render(body, panel);
-    tellPanel('open', panel);
     return panel;
   }
 
@@ -367,7 +349,6 @@
     ui,
     toast,
     openPanel,
-    onPanel,
     currentPanel,
     isDark,
     isContrast,

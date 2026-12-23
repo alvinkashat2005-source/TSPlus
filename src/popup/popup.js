@@ -11,7 +11,6 @@ if (location.pathname.endsWith('options.html')) document.body.classList.add('ful
 
 // Firefox can install the extension without access to TSS; without it nothing runs.
 const ORIGINS = { origins: ['https://tss.ucsd.edu/*', 'https://sis.ucsd.edu/*'] };
-const ALL_SITES = { origins: ['<all_urls>'] };
 async function checkAccess() {
   const ok = await chrome.permissions.contains(ORIGINS);
   document.getElementById('access').hidden = ok;
@@ -21,27 +20,6 @@ document.getElementById('grant').addEventListener('click', async () => {
   checkAccess();
 });
 checkAccess();
-
-// Collect mode screenshots (options page only, opened at #screenshots).
-const shots = document.getElementById('shots');
-if (shots) {
-  const showShots = async () => {
-    const on = await chrome.permissions.contains(ALL_SITES);
-    shots.hidden = !on && location.hash !== '#screenshots';
-    document.getElementById('allow-shots').hidden = on;
-    document.getElementById('shots-state').textContent = on
-      ? 'Screenshots are on. Go back to TSS: collect mode now saves a picture with each page.'
-      : '';
-  };
-  document.getElementById('allow-shots').addEventListener('click', async () => {
-    // Must be the first call in the click, or the browser refuses to ask.
-    const ok = await chrome.permissions.request(ALL_SITES).catch(() => false);
-    await showShots();
-    if (!ok) document.getElementById('shots-state').textContent = 'Not allowed. Collect mode keeps saving text only.';
-  });
-  addEventListener('hashchange', showShots);
-  showShots();
-}
 
 // RateMyProfessors ratings need access to ratemyprofessors.com (options page, #ratings).
 const ratings = document.getElementById('ratings');

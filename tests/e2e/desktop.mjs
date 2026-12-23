@@ -1,4 +1,4 @@
-// TS+ on a computer: the home page, search, collect mode, the planner, themes and reminders.
+// TS+ on a computer: the home page, search, the planner, themes and reminders.
 // Usage: node tests/e2e/desktop.mjs [screenshotDir]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ const { ctx, sw, setSettings } = await launch();
 
 // Use a fixed daytime clock so the maintenance banner does not interfere (noon PT).
 const page = await ctx.newPage();
-page.on('pageerror', (e) => { console.log('pageerror', e.message); if (!/test failure from the page/.test(e.message)) fail(); }); // the collect test throws one on purpose
+page.on('pageerror', (e) => { console.log('pageerror', e.message); fail(); });
 page.on('console', (m) => { if (/TS\+/.test(m.text())) console.log('console', m.type(), m.text()); });
 await page.goto('https://tss.ucsd.edu/fiori#Shell-home');
 await page.waitForFunction(() => document.getElementById('tssplus-root'));
@@ -199,78 +199,21 @@ check('snapshot records positioning and heights set by script', /easyScanLayoutI
 if (shots) fs.writeFileSync(path.join(shots, 'snapshot.txt'), snap);
 await page.keyboard.press('Escape');
 
-// Collect mode: snapshot every page visited, share them as one file
-const collected = () => sw.evaluate(async () => (await chrome.storage.local.get('collect')).collect || { entries: [] });
-const waitCollected = async (n, ms = 20000) => {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if ((await collected()).entries.length >= n) return true;
-    await page.waitForTimeout(400);
-  }
-  return false;
-};
-const pillText = () => page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-pill')?.textContent || '');
-await openTool('Collect pages');
-await page.waitForTimeout(200);
-await shadowClick('Start collecting');
-check('collect mode saves the page once it settles', await waitCollected(1));
-await page.evaluate(() => { location.hash = '#YSchedule-view'; });
-check('collect mode saves the next page too', await waitCollected(2));
-let col = await collected();
-check('each page is saved under its own name', new Set(col.entries.map((e) => e.route)).size === 2, JSON.stringify(col.entries.map((e) => e.route)));
-check('collect pill shows the count', /Collecting · 2 saved|Saved/.test(await pillText()), await pillText());
-await page.reload();
-await page.waitForFunction(() => document.getElementById('tssplus-root')?.shadowRoot.querySelector('.collect-pill'), null, { timeout: 8000 }).catch(() => {});
-check('collect mode stays on after a reload', (await pillText()).length > 0);
-await page.waitForTimeout(3500);
-check('a reload of the same page updates it instead of adding a copy', (await collected()).entries.length === 2, String((await collected()).entries.length));
-await openTool('Collect pages');
-await page.waitForTimeout(200);
-check('without the screenshot permission, collect mode offers "Allow screenshots"', await page.evaluate(() => [...document.getElementById('tssplus-root').shadowRoot.querySelectorAll('button')].some((b) => b.textContent === 'Allow screenshots')));
-check('and saves text only', (await collected()).entries.every((e) => !e.shot));
-await shadowClick('Save this view now');
-check('"Save this view now" adds a view', await waitCollected(3, 5000));
-// The class planner is part of My Timetable, so it is saved with that page.
+// The same report on My Timetable: what the planner works from, in counts only, and its own outline, masked.
 await page.evaluate(() => { location.hash = '#ZTimetable-display'; });
-check('collect mode saves My Timetable, class planner included', await waitCollected(4, 12000));
-// Some pages (the enrollment page) keep TSS's loading dots up for good: saved anyway after a few seconds.
-await page.evaluate(() => {
-  location.hash = '#ZUSModule-display&/Detail/EventPackage/SM/1';
-  setTimeout(() => { throw new Error('test failure from the page'); }); // an error the snapshot should name
-  const x = new XMLHttpRequest(); // a change sent to the server, and its answer
-  x.open('POST', '/sap/opu/odata4/sap/zenroll/srvd/v0001/$batch?sap-client=100');
-  x.send('--b\r\nContent-Type: application/http\r\n\r\nPOST Packages(\'1\')/Enroll HTTP/1.1\r\n\r\n{}\r\n--b--');
-  const t = document.createElement('div'); // a toast that is gone well before the view is saved
-  t.className = 'sapMMessageToast';
-  t.textContent = 'Your changes were saved';
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 300);
-  document.body.insertAdjacentHTML('beforeend', '<div id="stuck-dots" class="sapMBusyIndicator" style="width:40px;height:16px"></div>');
-});
-check('collect mode saves a page whose loading dots never go away', await waitCollected(5, 15000));
-await page.evaluate(() => document.getElementById('stuck-dots').remove());
+await page.waitForFunction(() => /Add a course/.test(document.getElementById('tssp-planner')?.shadowRoot?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+await openTool('Report a layout problem');
+await page.waitForTimeout(200);
+const planDl = page.waitForEvent('download');
+await shadowClick('Download file');
+const planSnap = fs.readFileSync(await (await planDl).path(), 'utf8');
+check('a report on My Timetable has the planner and its state, masked', /Class planner on this page, showing: planner/.test(planSnap) && /Planner state: dates=/.test(planSnap) &&
+  /Courses: 3 \(3 from TSS, 0 typed, 0 hidden\)/.test(planSnap) && /#tssp-planner[^\n]*\n\s*#shadow-root/.test(planSnap) && !/CENTR|Basic Data|CSE/.test(planSnap), planSnap.slice(planSnap.indexOf('Class planner on this page'), planSnap.indexOf('Class planner on this page') + 400));
+await page.keyboard.press('Escape');
 await page.evaluate(() => { location.hash = '#YSchedule-view'; });
 await page.waitForTimeout(300);
-await openTool('Collect pages');
-await page.waitForTimeout(200);
-await shadowClick('Finish and share');
-await page.waitForTimeout(500);
-const colDl = page.waitForEvent('download');
-await shadowClick('Download file');
-const all = fs.readFileSync(await (await colDl).path(), 'utf8');
-check('combined file lists every view', /Views: 5 from 4 pages/.test(all) && (all.match(/^===== View \d of 5:/gm) || []).length === 5, all.slice(0, 400));
-check('the saved My Timetable view has the planner\'s contents and state', /Class planner on this page, showing: planner/.test(all) && /Planner state: dates=/.test(all) && /#tssp-planner[^\n]*\n\s*#shadow-root[\s\S]*Add a course/.test(all), all.slice(all.indexOf('Class planner on this page'), all.indexOf('Class planner on this page') + 400));
-check('saved views list the page\'s errors and the changed settings', /Errors on this page \(\d+\), oldest first:/.test(all) && /\n  [\d:]+ script error: [^\n]*test failure from the page/.test(all) && /Settings changed from the defaults: /.test(all), (all.match(/.*test failure from the page.*/) || ['no error line'])[0]);
-check('saved views keep a toast that was gone before the save, and what was sent and answered', /What TSS showed and sent in this tab \(\d+, oldest first\):/.test(all) && /[\d:]+ toast: Your changes were saved/.test(all) && /request 200: POST \/sap\/opu\/odata4\/sap\/zenroll\/srvd\/v0001\/\$batch\n\s+sent: POST Packages\('1'\)\/Enroll\n\s+answers: 201 Created\n\s+says: success Enrolled in ABC 125/.test(all), (all.match(/What TSS showed[\s\S]{0,500}/) || ['none'])[0]);
-check('saved views list address changes in the tab', /Navigation in this tab \(\d+, latest last\):\n  [\d:]+ address changed: #[^\n]*->/.test(all), (all.match(/Navigation in this tab[^\n]*\n[^\n]*/) || ['none'])[0]);
-check('combined file names the pages', all.includes('tss.ucsd.edu/fiori#YSchedule-view') && all.includes('tss.ucsd.edu/fiori#Shell-home'));
-check('combined file keeps the real page text', all.includes('(real page text)') && all.includes('"TSS Apps - Main Campus"') && !/Xxx/.test(all), all.match(/.*TSS Apps.*/)?.[0]);
-check('finishing turns collect mode off', !(await collected()).on && (await pillText()) === '');
-await shadowClick('Clear saved pages');
-await page.waitForTimeout(300);
-const leftover = await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('collect:')).length);
-check('clearing removes every saved page', (await collected()).entries.length === 0 && leftover === 0, String(leftover));
-await page.keyboard.press('Escape');
+await page.reload();
+await page.waitForFunction(() => document.getElementById('tssplus-root'));
 await page.evaluate(() => { location.hash = '#Shell-home'; });
 await page.waitForTimeout(300);
 

@@ -14,10 +14,6 @@ const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'), 'utf8');
 const mockShell = fs.readFileSync(path.join(here, 'mock-shell.html'), 'utf8');
 export const serve = (route) => {
   const url = route.request().url();
-  if (url.includes('/sap/opu/')) { // a made-up enroll reply, for collect mode's request log
-    const body = '--b\r\nContent-Type: application/http\r\n\r\nHTTP/1.1 201 Created\r\nsap-message: {"severity":"success","message":"Enrolled in ABC 125","details":[]}\r\n\r\n{}\r\n--b--';
-    return route.fulfill({ status: 200, contentType: 'multipart/mixed; boundary=b', body });
-  }
   return route.fulfill({ status: 200, contentType: 'text/html', body: url.includes('/pages') ? mockPages : url.includes('/shell') ? mockShell : mock });
 };
 // RateMyProfessors is always on: a stand-in that knows nobody answers, so tests never reach the real site.

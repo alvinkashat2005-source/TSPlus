@@ -199,7 +199,7 @@ check('popup has the six settings', JSON.stringify(await labels()) === JSON.stri
   await op.goto(popup.url().replace('popup.html', 'options.html'));
   await op.waitForTimeout(500);
   const o = { opts: await op.locator('.opt').count(), ratings: await op.locator('#ratings').isVisible(), errs };
-  check('settings page renders, with nothing to allow for ratings', o.opts === 7 && !o.ratings && !errs.length, JSON.stringify(o));
+  check('settings page renders, with nothing to allow for ratings', o.opts === 6 && !o.ratings && !errs.length, JSON.stringify(o));
   await op.close();
 }
 await popup.fill('#rem-label', 'First pass');
@@ -221,34 +221,6 @@ check('and back on, they are set again', (await sw.evaluate(async () => (await c
 if (shots) {
   await popup.setViewportSize({ width: 380, height: 760 });
   await popup.screenshot({ path: path.join(shots, 'popup.png'), fullPage: true });
-}
-
-// Collect mode, for testing, starts from the settings: its pill shows up on open TSS pages.
-{
-  const cp = await ctx.newPage();
-  await cp.goto('https://tss.ucsd.edu/fiori#Shell-home');
-  await cp.waitForFunction(() => document.getElementById('tssplus-root'));
-  const pill = () => cp.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-pill')?.textContent || '');
-  await popup.bringToFront();
-  await popup.locator('#testing .switch').click();
-  await cp.bringToFront();
-  await cp.waitForFunction(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-pill'), null, { timeout: 4000 }).catch(() => {});
-  const on = await pill();
-  for (let i = 0; i < 40 && !/1 saved|Saved/.test(await pill()); i++) await cp.waitForTimeout(250);
-  const saved = await pill();
-  const says = await popup.locator('#collect-help').textContent();
-  await cp.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.collect-pill').click());
-  await cp.waitForTimeout(400);
-  const panel = await cp.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.panel')?.textContent || '');
-  check('collect mode turns on from the settings and saves the open page', /Collecting/.test(on) && /1 saved|Saved/.test(saved) && /1 saved/.test(says), JSON.stringify([on, saved, says]));
-  check('its pill opens the panel to share or stop', /Finish and share \(1\)/.test(panel), panel.slice(0, 200));
-  await popup.bringToFront();
-  await popup.locator('#testing .switch').click();
-  await cp.bringToFront();
-  await cp.waitForTimeout(500);
-  check('and turns off there too', (await pill()) === '' && /1 still saved/.test(await popup.locator('#collect-help').textContent()));
-  await sw.evaluate(() => chrome.storage.local.remove('collect'));
-  await cp.close();
 }
 
 // TSS's top bar: TS+'s search in place of TSS's, the title button gone, and TS+ Settings in the profile menu.

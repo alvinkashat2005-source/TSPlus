@@ -104,7 +104,6 @@
       if (f.planner) cmds.push({ label: 'Open class planner', hint: 'TS+', icon: '🗓️', run: () => f.planner.open() });
       if (f.history && f.history.available) cmds.push({ label: 'Download transcript PDF', hint: 'TS+', icon: '🎓', run: () => f.history.downloadPdf() });
       if (f.snapshot) cmds.push({ label: 'Report a layout problem', hint: 'Saves a page snapshot', icon: '🩺', run: () => f.snapshot.save() });
-      if (f.collect) cmds.push({ label: 'Collect pages', hint: 'Snapshot every page you open, share them at once', icon: '📚', run: () => f.collect.open() });
       if (f.settings) cmds.push({ label: 'TS+ settings', hint: 'TS+', icon: '⚙️', run: () => f.settings.open() });
       cmds.push({
         label: 'Toggle dark mode', hint: 'TS+', icon: '🌓',
