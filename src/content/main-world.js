@@ -118,7 +118,87 @@
     nav.push({ at: Date.now(), kind, msg: String(msg || '').slice(0, 300), where: '' });
     if (nav.length > 40) nav.shift();
   };
-  window.addEventListener('hashchange', (e) => noteNav('address changed', `${new URL(e.oldURL).hash.slice(0, 140)}  ->  ${location.hash.slice(0, 140)}`));
+  window.addEventListener('hashchange', (e) => noteNav('address changed', `${new URL(e.oldURL).hash.slice(0, 140)}  ->  ${new URL(e.newURL).hash.slice(0, 140)}`));
+
+  /*
+   * One way home. TSS's logo and back button go to #Shell-home, SAP's own start
+   * page, and TSS then sends you on to the Student Overview. The launchpad often
+   * trips over the two quick changes, most of all from the Student Overview itself:
+   * it builds the app again before the old one is gone ("adding element with
+   * duplicate id"), and My Home or half a page is left on screen (seen in collected
+   * pages, computer and phone). So for someone whose home is the Student Overview,
+   * #Shell-home becomes the Student Overview before TSS sees it, and going home
+   * from home does nothing. This listener is added before any of TSS's.
+   */
+  const STUDENT = 'YStudent-Overview';
+  const HOME_KEY = 'tssp-home';
+  const appOf = (hash) => (/^#?([A-Za-z]\w*-[A-Za-z]\w*)/.exec(String(hash || '')) || [])[1] || '';
+  const isShellHome = (hash) => /^#?Shell-home(?![\w-])/.test(String(hash || ''));
+  const isStudentHome = (hash) => appOf(hash) === STUDENT && !/&\//.test(String(hash || ''));
+  const inLaunchpad = window === window.top && /^\/fiori/.test(location.pathname);
+  let homeKnown = false;
+  try {
+    homeKnown = inLaunchpad && localStorage.getItem(HOME_KEY) === STUDENT;
+  } catch (_) {
+    /* no storage: learned again each time */
+  }
+  const learnHome = () => {
+    if (homeKnown || !inLaunchpad || !isStudentHome(location.hash)) return;
+    homeKnown = true;
+    try {
+      localStorage.setItem(HOME_KEY, STUDENT);
+    } catch (_) {
+      /* this page only, then */
+    }
+  };
+  /** The home page is up and in one piece, so going there again has nothing to do. */
+  const homeIsFine = () => {
+    const wrong = document.querySelector('[id$="homeApp-component---myhome"]');
+    return !(wrong && wrong.getClientRects().length) && !document.documentElement.hasAttribute('data-tssp-app-crashed');
+  };
+  if (homeKnown && (isShellHome(location.hash) || /^#?$/.test(location.hash))) {
+    document.documentElement.setAttribute('data-tssp-arrived', ''); // session.js: this visit began at the front door
+    history.replaceState(history.state, '', `#${STUDENT}`);
+  }
+  learnHome();
+  window.addEventListener('hashchange', (e) => {
+    learnHome();
+    if (!homeKnown) return;
+    const from = new URL(e.oldURL).hash;
+    const to = location.hash;
+    if (!isShellHome(to) && !isStudentHome(to)) return;
+    if (isStudentHome(from) && from !== to) {
+      if (homeIsFine()) history.replaceState(history.state, '', from); // TSS sees no change
+      else location.reload();
+    } else if (isShellHome(to)) {
+      history.replaceState(history.state, '', `#${STUDENT}`);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const logo = e.target && e.target.closest && e.target.closest('#shell-header-logo');
+    if (!logo || !homeKnown || !isStudentHome(location.hash) || !homeIsFine() || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  // The launchpad's own code changes the address through this library, and acts before the address does.
+  let hasherTries = 0;
+  const hasherWait = inLaunchpad && setInterval(() => {
+    const hasher = window.hasher;
+    if (++hasherTries > 600) return clearInterval(hasherWait); // two minutes
+    if (!hasher || typeof hasher.setHash !== 'function') return;
+    clearInterval(hasherWait);
+    for (const name of ['setHash', 'replaceHash']) {
+      const real = hasher[name];
+      if (typeof real !== 'function') continue;
+      hasher[name] = function (path, ...rest) {
+        if (homeKnown && !rest.length && (isShellHome(path) || isStudentHome(path))) {
+          if (isStudentHome(hasher.getHash()) && homeIsFine()) return undefined;
+          if (isShellHome(path)) return real.call(this, STUDENT);
+        }
+        return real.call(this, path, ...rest);
+      };
+    }
+  }, 200);
   document.addEventListener('click', (e) => {
     const back = e.target && e.target.closest && e.target.closest('#backBtn, .sapUshellShellHeadItm[id*="back" i], .sapMNavBack, .sapMBarChild.sapMBtnBack');
     if (back) noteNav('back button tapped', `${back.id || back.className} on ${location.hash.slice(0, 140)}`);
@@ -129,7 +209,10 @@
    * sapui5 application ... This error must be fixed in order for FLP to operate
    * properly"). After that it shows the My Home screen in place of the app the
    * address names. The time goes on <html> so TS+'s stuck-page fix can reload.
+   * The Student Overview built a second time over its old self leaves cards
+   * empty, with My Home nowhere in sight: that is noted separately.
    */
+  const CRASHED_RE = /adding element with duplicate id 'application-YStudent-Overview-component---card/i;
   const FLP_BROKEN_RE = /exception when trying to close sapui5 application/i;
   let logTries = 0;
   const logWait = setInterval(() => {
@@ -143,6 +226,7 @@
           if (entry && FLP_BROKEN_RE.test(String(entry.message || ''))) {
             document.documentElement.setAttribute('data-tssp-flp-broken', String(Date.now()));
           }
+          if (entry && CRASHED_RE.test(String(entry.message || ''))) document.documentElement.setAttribute('data-tssp-app-crashed', String(Date.now()));
         }
       });
     } catch (_) {
@@ -600,13 +684,63 @@
   });
 
   // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.
-  // Puts TSS's profile menu away (header.js: "TS+ Settings" was pressed in it).
-  document.addEventListener('tssplus:close-profile-menu', () => {
+  /*
+   * A "TS+" page in TSS's own Settings, through SAP's way for add-ons to have one
+   * (addUserPreferencesEntry). It holds an empty box that header.js fills; TSS's
+   * Save and Cancel buttons are passed on.
+   */
+  const tell = (name) => document.dispatchEvent(new CustomEvent(name));
+  const SETTINGS_TITLE = 'TS+';
+  let settingsAdded = false;
+  let settingsTries = 0;
+  const settingsWait = window === window.top && setInterval(() => {
+    if (++settingsTries > 480) return clearInterval(settingsWait); // four minutes
     try {
-      const pop = ui5Ready() && byId('sapUshellUserActionsMenuPopover');
-      if (pop && pop.isOpen()) pop.close();
+      const renderer = sap.ushell.Container.getRenderer('fiori2');
+      if (!renderer || typeof renderer.addUserPreferencesEntry !== 'function') return;
+      renderer.addUserPreferencesEntry({
+        title: SETTINGS_TITLE,
+        icon: 'sap-icon://customize',
+        value: () => Promise.resolve('Theme, enrollment, reminders'),
+        content: () => new Promise((resolve) => {
+          sap.ui.require(['sap/ui/core/HTML'], (HTML) => resolve(new HTML({
+            content: '<div id="tssp-settings-host"></div>',
+            preferDOM: true,
+            afterRendering: () => tell('tssplus:settings-shown')
+          })));
+        }),
+        onSave: () => {
+          tell('tssplus:settings-save');
+          return Promise.resolve();
+        },
+        onCancel: () => tell('tssplus:settings-cancel')
+      });
+      settingsAdded = true;
+      clearInterval(settingsWait);
     } catch (_) {
-      /* it closes by itself on the next click */
+      /* the launchpad is not up yet */
+    }
+  }, 500);
+  // Opens TSS's Settings at the TS+ page (from TS+'s search).
+  document.addEventListener('tssplus:open-settings', () => {
+    try {
+      const EventHub = settingsAdded && sap.ui.require('sap/ushell/EventHub');
+      if (!EventHub) return;
+      document.documentElement.setAttribute('data-tssp-settings', 'opening'); // header.js: no need for its own
+      EventHub.emit('openUserSettings', Date.now());
+      let tries = 0;
+      const pick = setInterval(() => {
+        const list = byId('settingsView--userSettingEntryList');
+        const item = list && list.getDomRef() && list.getItems().find((i) => i.getTitle && i.getTitle() === SETTINGS_TITLE);
+        if (!item && ++tries < 40) return;
+        clearInterval(pick);
+        document.documentElement.removeAttribute('data-tssp-settings');
+        if (!item) return;
+        list.setSelectedItem(item);
+        list.fireItemPress({ listItem: item, srcControl: item });
+      }, 100);
+    } catch (_) {
+      document.documentElement.removeAttribute('data-tssp-settings');
     }
   });
 

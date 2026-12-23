@@ -63,7 +63,7 @@
       this.unsub = ctx.onMutations(() => this.scanForExpiry());
     },
     remember() {
-      if (location.hostname !== 'tss.ucsd.edu' || isHome()) return;
+      if (location.hostname !== 'tss.ucsd.edu' || isHome() || /^#YStudent-Overview(?![\w-])/.test(location.hash)) return;
       this.ctx.store.set(LAST_KEY, { href: location.href, title: pageTitle(), at: Date.now() });
     },
     scanForExpiry() {
@@ -93,7 +93,8 @@
       });
     },
     async offerResume() {
-      if (!isHome() || location.hostname !== 'tss.ucsd.edu') return;
+      // main-world.js turns the front door (#Shell-home) into the Student Overview, and leaves a mark.
+      if (!(isHome() || document.documentElement.hasAttribute('data-tssp-arrived')) || location.hostname !== 'tss.ucsd.edu') return;
       const last = await this.ctx.store.get(LAST_KEY, null);
       const resumeAt = await this.ctx.store.get(RESUME_KEY, 0);
       if (!last) return;

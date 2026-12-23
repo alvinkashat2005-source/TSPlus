@@ -278,7 +278,18 @@ if (shots) {
   await hp.mouse.click(box.x + 10, box.y + 10);
   const other = await hp.evaluate(() => ({ menu: !!window.__titleMenu, text: document.querySelector('.sapUshellAppTitleText').getClientRects().length > 0, arrow: document.querySelector('.sapUshellAppTitleMenuIcon').getClientRects().length, tab: document.getElementById('shellAppTitle-button').tabIndex }));
   check('top bar: on other pages the title is plain text', !other.menu && other.text && !other.arrow && other.tab === -1, JSON.stringify(other));
-  const inTs = (js) => hp.evaluate(new Function(`const s = document.getElementById('tssplus-root').shadowRoot; ${js}`));
+  // The bar's missing buttons have their places kept for a while after a page opens.
+  const kept = await hp.evaluate(() => {
+    const logo = () => Math.round(document.getElementById('shell-header-logo').getBoundingClientRect().left);
+    const back = document.getElementById('backBtn');
+    const was = logo();
+    const next = back.nextSibling;
+    back.remove();
+    const without = logo();
+    next.before(back);
+    return { was, without, waiting: document.documentElement.classList.contains('tssp-headwait') };
+  });
+  check('top bar: the logo stays put while the back button is on its way', kept.waiting && Math.abs(kept.was - kept.without) <= 12, JSON.stringify(kept));
   await hp.click('#tssp-search');
   await hp.keyboard.type('holds');
   await hp.waitForTimeout(150);
@@ -286,25 +297,31 @@ if (shots) {
   await hp.waitForTimeout(300);
   check('top bar: search goes to a TSS page from anywhere', (await hp.evaluate(() => location.hash)) === '#YStudent-myHolds');
   // The profile menu, as SAP builds it (sap.ushell UserActionsMenu).
-  const openMenu = () => hp.evaluate(() => {
-    document.getElementById('sapUshellUserActionsMenuPopover')?.remove();
-    const li = (k, t) => `<li id="__list9-0-${k}" class="sapMLIB sapMSLI sapUshellUserActionsMenuActionItem" role="listitem" tabindex="-1" title="${t}" data-sap-ui="__list9-0-${k}"><div class="sapMLIBContent"><span class="sapUiIcon" style="width:16px" data-sap-ui-icon-content="x"></span><div class="sapMSLIDiv"><div class="sapMSLITitleOnly">${t}</div></div></div></li>`;
-    document.body.insertAdjacentHTML('beforeend', `<div id="sapUshellUserActionsMenuPopover" style="position:fixed;top:60px;right:0;background:#fff"><ul class="sapMListUl">${li('openCatalogBtn', 'App Finder')}${li('userSettingsBtn', 'Settings')}${li('logoutBtn', 'Sign Out')}</ul></div>`);
+  const menu = await hp.evaluate(() => {
+    const li = (k, t) => `<li id="__list9-0-${k}" class="sapMLIB">${t}</li>`;
+    document.body.insertAdjacentHTML('beforeend', `<div id="sapUshellUserActionsMenuPopover"><ul class="sapMListUl">${li('openCatalogBtn', 'App Finder')}${li('userSettingsBtn', 'Settings')}${li('aboutBtn', 'About')}${li('logoutBtn', 'Sign Out')}</ul></div>`);
+    return [...document.querySelectorAll('#sapUshellUserActionsMenuPopover li')].filter((l) => l.getClientRects().length).map((l) => l.textContent);
   });
-  await openMenu();
-  await hp.waitForTimeout(500);
-  const menu = await hp.evaluate(() => [...document.querySelectorAll('#sapUshellUserActionsMenuPopover li')].map((l) => `${l.querySelector('.sapMSLITitleOnly').textContent}${l.hasAttribute('data-sap-ui') ? '' : '*'}`));
-  check('profile menu: TS+ Settings sits under TSS\'s Settings', JSON.stringify(menu) === '["App Finder","Settings","TS+ Settings*","Sign Out"]', JSON.stringify(menu));
-  await hp.click('#tssp-settings-item');
-  await hp.waitForTimeout(500);
-  const names = await inTs(`return [...s.querySelectorAll('.panel #choices .opt .txt')].map((e) => e.firstChild.textContent)`);
-  check('profile menu: it opens the same six settings inside TSS', names.length === 6 && names[0] === 'Theme' && names[5] === 'Enrollment window reminders', JSON.stringify(names));
-  await inTs(`const m = s.querySelector('.panel select[aria-label="Text size"]'); m.value = '125'; m.dispatchEvent(new Event('change'));`);
-  await hp.waitForTimeout(400);
-  check('settings changed there apply at once', (await hp.evaluate(() => document.documentElement.style.getPropertyValue('--tssp-scale'))) === '125');
-  await inTs(`const m = s.querySelector('.panel select[aria-label="Text size"]'); m.value = '100'; m.dispatchEvent(new Event('change'));`);
+  check('profile menu: only Settings and Sign Out', JSON.stringify(menu) === '["Settings","Sign Out"]', JSON.stringify(menu));
+  // TS+'s page in TSS's Settings (launchpad.mjs has the real dialog): nothing is saved until Save.
+  await hp.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<div id="tssp-settings-host"></div>'); });
+  await hp.waitForFunction(() => document.getElementById('tssp-settings-host').shadowRoot?.querySelector('#choices .opt'), null, { timeout: 4000 }).catch(() => {});
+  const page = (js) => hp.evaluate(new Function(`const s = document.getElementById('tssp-settings-host').shadowRoot; ${js}`));
+  const size = (v) => page(`const m = s.querySelector('select[aria-label="Text size"]'); m.value = '${v}'; m.dispatchEvent(new Event('change')); return s.querySelectorAll('#choices .opt').length`);
+  const scale = () => hp.evaluate(() => document.documentElement.style.getPropertyValue('--tssp-scale'));
+  const say = async (name) => { await hp.evaluate((n) => document.dispatchEvent(new CustomEvent(n)), name); await hp.waitForTimeout(400); };
+  const count = await size('125');
   await hp.waitForTimeout(300);
-  if (shots) await hp.screenshot({ path: path.join(shots, 'settings-in-tss.png') });
+  const before = await scale();
+  await say('tssplus:settings-cancel');
+  const cancelled = await page(`return s.querySelector('select[aria-label="Text size"]').value`);
+  await say('tssplus:settings-save');
+  const nothing = await scale();
+  await size('125');
+  await say('tssplus:settings-save');
+  check('settings in TSS: Cancel drops a change, Save keeps it', count === 6 && before === '100' && cancelled === '100' && nothing === '100' && (await scale()) === '125', JSON.stringify([count, before, cancelled, nothing, await scale()]));
+  await size('100');
+  await say('tssplus:settings-save');
   await hp.close();
 }
 

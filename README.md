@@ -31,7 +31,7 @@ Firefox for Android only installs add-ons signed by Mozilla, so it has to go thr
    - **Unlisted**: Mozilla signs it but does not publish it; you get a signed `.xpi` to share yourself. Good for private testing.
 3. Mozilla's review usually takes anywhere from minutes to a few days.
 
-On a phone, everything is built into TSS's own pages: search is the magnifier in TSS's top bar, and the settings are in TSS's profile menu (TS+ Settings). The class planner shows one day at a time with a day picker, and buttons and inputs are sized for touch. Enrollment window reminders are hidden on Android, because Firefox for Android has no notifications for add-ons.
+On a phone, everything is built into TSS's own pages: search is the magnifier in TSS's top bar, and the settings are in TSS's own Settings, under TS+. The class planner shows one day at a time with a day picker, and buttons and inputs are sized for touch. Enrollment window reminders are hidden on Android, because Firefox for Android has no notifications for add-ons.
 
 If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an **Allow access** button.
 
@@ -50,7 +50,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Back button that does nothing** | "Go To Enrollment" opens the enrollment page in a new tab, where TSS's back button has nowhere to go and does nothing. In a tab TSS opened, when back does nothing, TS+ closes the tab, which brings back the page you came from just as you left it. A tab you opened yourself is never closed. On other pages where TSS ignores the button (My TEA Requests, opened from a notification), a second tap goes to the home page. | Seen in collect mode: the enrollment page started with no history in its tab. |
 | **GPA and transcript on Academic History** | Fills TSS's "available in a future release" notes on Academic History with your GPA, a line per term (units and term GPA) and a Cumulative Summary table, plus a "What if?" section for planned grades. The course list is sorted newest term first. A "Transcript PDF" button saves an unofficial transcript laid out like the old TritonLink one: courses by term (newest first), totals, transfer credit and academic events. | Academic History shows no GPA, no term summaries and no printable transcript, and lists courses out of term order. |
 | **Search** (`Ctrl+K` / `⌘K`) | The magnifier in TSS's top bar now opens TS+'s search, on computers and phones: type to jump to any TSS page, or any tile, link, tab or button on the one you are on, plus Degree Audit, Canvas, the status page and known issues. | TSS's own search finds SAP objects, nothing a student needs; "29 buttons" of navigation. |
-| **Simpler top bar** | The page title's menu (Home, All My Apps) is gone: no title on the home page, plain text elsewhere. | A second menu for what the home page already shows. |
+| **Simpler top bar** | The page title's menu (Home, All My Apps) is gone: no title on the home page, plain text elsewhere. The profile menu keeps Settings and Sign Out. The back button and bell no longer push the bar around as they load. | A second menu for what the home page already shows. |
 | **Smart course search** | Type `cse 12` or `math20c`; TS+ searches `CSE-012` / `MATH-020C`, the only format TSS accepts. | Search fails unless you use hyphens and leading zeros. |
 | **Themes** | Light, dark, and high contrast through UI5's own theme engine (native, not a color hack). UC San Diego navy and gold header. | Interface rated "worse" or "much worse" by 98.5% of AS survey respondents. |
 | **Accessibility** | Text size (90 to 140%), bright keyboard focus outlines (on computers), high contrast themes. | TSS team said accessibility is "not where we want it to be". |
@@ -68,7 +68,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **Collect pages** | Turn it on under Testing in TS+'s settings, browse TSS, and TS+ saves a snapshot of each page, including its text, (and each state, such as search results or a pop-up) once it finishes loading. Share them all as one file when you're done. Snapshots stay on your device until you share them. Unlike a report, page text is not masked: this is a debugging tool for the developer and will be removed before release. It can also save a screenshot of each view: browsers only allow that with access to all websites, so TS+ asks for it separately ("Allow screenshots" in the Collect pages panel) and only takes screenshots of TSS while collect mode is on. A pill at the top shows it's on, and it turns itself off after 3 hours. | Reviewing the whole site from a phone without sharing one file per page. |
 | **Keep me signed in** | Quietly touches TSS every few minutes so it does not time out while open. | Timeout errors after inactivity. |
 | **Session recovery** | Detects "session expired" dialogs, offers one-click sign-in, and returns you to the page you were on. | Having to start over after a timeout. |
-| **Wrong-page fix** | When TSS opens its "My Home" screen (Pages, Apps, Favorites) in place of the page in the address, TS+ hides it and asks TSS for the right page again, in place, within about a third of a second. If that does not work it reloads, at most twice in two minutes; after that it only offers a Reload button, so it can never loop. | A frequent TSS glitch on the home page that only a reload fixes. |
+| **One way home** | TSS goes home in two quick steps (SAP's start page, then the Student Overview) and often trips over them: the wrong "My Home" screen, or empty cards. TS+ goes straight there, and going home from the home page does nothing. If the wrong screen still shows, TS+ hides it and reloads, at most three times in a row. | A frequent TSS glitch on the home page that only a reload fixes. |
 | **Stuck-loading helper** | If TSS spins for more than 25 seconds, offers a reload. | Endless "loading courses" during booking. |
 | **Maintenance warning** | Banner before and during the nightly 11 p.m. to 7 a.m. PT downtime. | Pages silently failing late at night. |
 | **Enrollment window reminders** | Desktop notifications 15 minutes and 1 minute before each enrollment window. Click to open TSS and sign in early. | Missing or being late to a booking window. |
@@ -78,7 +78,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **RateMyProfessors ratings** | A colored rating chip next to each instructor. Tap it for the rating, difficulty, "would take again", tags and the latest reviews in a TS+ panel, without leaving TSS. Always on. | No instructor info in TSS. |
 | **My Courses in order** (always on) | Courses you are taking are on top, completed ones under them, newest first. A course clicked on the home page opens from here. | Completed and current courses are mixed. |
 
-There are six settings, in TSS's profile menu (TS+ Settings) or under the TS+ icon in the browser: Theme, Text size, Main campus mode, Enroll from the home page, Keep me signed in, and Enrollment window reminders. Everything else is always on. All data (planner, settings) stays in your browser's extension storage. TS+ sends nothing about you anywhere. The one thing it sends is instructor names: the ones shown on the page go to ratemyprofessors.com to look up their ratings (nothing else, and results are kept for three days so each name is asked once).
+There are six settings, in TSS's own Settings (your initials > Settings > TS+) or under the TS+ icon in the browser: Theme, Text size, Main campus mode, Enroll from the home page, Keep me signed in, and Enrollment window reminders. Everything else is always on. All data (planner, settings) stays in your browser's extension storage. TS+ sends nothing about you anywhere. The one thing it sends is instructor names: the ones shown on the page go to ratemyprofessors.com to look up their ratings (nothing else, and results are kept for three days so each name is asked once).
 
 ## How it works
 
@@ -87,7 +87,7 @@ There are six settings, in TSS's profile menu (TS+ Settings) or under the TS+ ic
 - `src/content/main-world.js`: tiny script in the page's own world that calls UI5's theming API (`sap/ui/core/Theming`). It only listens for TS+ theme events.
 - `src/shared/parse.js`: pure parsing (course codes, day and time formats, GPA, `.ics`), unit tested in Node.
 - `src/background.js`: reminders (alarms and notifications) and RateMyProfessors look-ups.
-- `src/shared/settings-ui.js`: the settings, drawn the same in the toolbar popup, the options page (`src/popup/`) and TSS's profile menu.
+- `src/shared/settings-ui.js`: the settings, drawn the same in the toolbar popup, the options page (`src/popup/`) and TSS's Settings dialog (`src/content/features/header.js`).
 - `scripts/build.mjs`: writes the Chrome and Firefox packages. The root `manifest.json` is the Chrome one; the Firefox build swaps the service worker for an event page and adds Firefox's add-on id and minimum versions.
 
 The planner reads My Timetable through UI5's own API (`sap.ui.unified.CalendarAppointment` controls, via `src/content/main-world.js`), not the page layout, and turns the entries into weekly meetings (`classesFromAppointments` in `parse.js`). TSS can hold more than one quarter at once, so the planner splits the entries at breaks and uses the quarter under way (or the next one, during a break). Finals are left out even though TSS names them like classes: a 2:59 block, or a time that comes up in only one week, is an exam or a one-off. Readings a week or two apart add up, so a holiday does not drop a class; a class missing from a newer reading goes away. Typed-in meeting times understand day patterns (`MWF`, `TuTh`, `Mon, Wed`, `Mo We Fr`) and time ranges (`10:00a-10:50a`, `2:00 PM - 3:20 PM`, `11:00-12:20pm`). Academic History reads TSS's table rows and pop-ins.
@@ -98,6 +98,7 @@ The planner reads My Timetable through UI5's own API (`sap.ui.unified.CalendarAp
 npm test              # parser unit tests (Node)
 npm run e2e           # Chromium: every test file in tests/e2e at once, against made-up TSS pages (one alone: node tests/e2e/phone.mjs)
 npm run build         # dist/chrome and dist/firefox, each with a .zip for the stores
+npm run e2e:launchpad # TS+ inside SAP's real launchpad, from ui5.sap.com (needs the internet)
 npm run lint:firefox  # Mozilla's add-on linter on dist/firefox
 FIREFOX_BIN=... GECKODRIVER=... npm run e2e:firefox   # real Firefox via geckodriver
 ```

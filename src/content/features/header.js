@@ -8,16 +8,21 @@
  *    both of which the home page already does better. On the home page it goes
  *    away; elsewhere it stays as plain text, since some pages do not name
  *    themselves (My Academic History). On phones it was only an arrow.
- *  - The profile menu gets "TS+ Settings" under TSS's own Settings.
+ *  - The bar comes in pieces after a page loads: first the logo and your
+ *    initials, then the back button and the bell, pushing the rest aside. Their
+ *    places are kept from the start, with the same icons.
+ *  - The profile menu keeps Settings and Sign Out.
+ *  - TSS's Settings has a "TS+" page (main-world.js adds it, this fills it).
  *
  * Structure from collected snapshots and SAP's source (sap.ushell 1.120): a#sf in
  * #shell-header-hdr-end, #shellAppTitle, and the popover
  * #sapUshellUserActionsMenuPopover, a list with one row per action, whose ids end
- * in the action's (userSettingsBtn, logoutBtn). UI5 redraws both the bar and the
- * menu; what TS+ added is put back before the browser paints.
+ * in the action's (userSettingsBtn, logoutBtn). UI5 redraws the bar as it likes;
+ * what TS+ added is put back before the browser paints.
  */
 (function () {
-  const MENU = '#sapUshellUserActionsMenuPopover';
+  const HOST = 'tssp-settings-host';
+  const WAIT_MS = 8000; // how long the bar's missing buttons are expected
   const HOME = /^#?$|^#(Shell-home|YStudent-Overview|Launchpad-openFLPPage)(?![\w-])/;
   /** The magnifier, drawn to match TSS's icons. */
   function magnifier() {
@@ -38,45 +43,68 @@
       this.ctx = ctx;
       ctx.features.settings = this;
       this.run = () => this.apply();
-      this.onRoute = this.run;
+      this.onRoute = () => {
+        this.expect();
+        this.apply();
+      };
       window.addEventListener('hashchange', this.onRoute);
+      document.documentElement.classList.add('tssp-search');
+      this.expect();
+      // The bar itself: seen the moment TSS adds it, then followed closely.
+      this.arrival = new MutationObserver(() => this.watch() && this.apply());
+      this.arrival.observe(document, { childList: true, subtree: true });
       this.unsub = ctx.onMutations(() => {
         this.watch();
         this.apply();
+        this.fillSettings();
       });
-      ctx.onReady(() => {
-        this.watch();
-        this.apply();
-      });
+      this.onShown = () => this.fillSettings();
+      this.onSave = () => this.page && this.page.commit();
+      this.onCancel = () => this.page && this.page.revert();
+      document.addEventListener('tssplus:settings-shown', this.onShown);
+      document.addEventListener('tssplus:settings-save', this.onSave);
+      document.addEventListener('tssplus:settings-cancel', this.onCancel);
+      this.watch();
+      this.apply();
     },
     stop() {
       this.unsub && this.unsub();
+      this.arrival.disconnect();
+      clearTimeout(this.expectTimer);
       window.removeEventListener('hashchange', this.onRoute);
-      for (const o of [this.bar, this.menu]) o && o.observer.disconnect();
-      document.documentElement.classList.remove('tssp-search', 'tssp-athome');
-      document.querySelectorAll('#tssp-search, #tssp-settings-item').forEach((el) => el.remove());
+      document.removeEventListener('tssplus:settings-shown', this.onShown);
+      document.removeEventListener('tssplus:settings-save', this.onSave);
+      document.removeEventListener('tssplus:settings-cancel', this.onCancel);
+      this.bar && this.bar.observer.disconnect();
+      document.documentElement.classList.remove('tssp-search', 'tssp-athome', 'tssp-headwait');
+      document.querySelectorAll('#tssp-search').forEach((el) => el.remove());
       delete this.ctx.features.settings;
     },
 
-    /** Follows the bar and the profile menu closely: they are redrawn as a whole. */
+    /** For a while after a page opens, the back button and the bell are on their way: page.css keeps their places. */
+    expect() {
+      document.documentElement.classList.add('tssp-headwait');
+      clearTimeout(this.expectTimer);
+      this.expectTimer = setTimeout(() => document.documentElement.classList.remove('tssp-headwait'), WAIT_MS);
+    },
+
+    /** Follows the bar closely, as it is redrawn as a whole. True when it is a new one. */
     watch() {
-      const follow = (was, el, run) => {
-        if (was && was.el === el) return was;
-        was && was.observer.disconnect();
-        if (!el) return null;
-        const observer = new MutationObserver(run);
-        observer.observe(el, { childList: true, subtree: true });
-        return { el, observer };
-      };
-      this.bar = follow(this.bar, document.getElementById('shell-header'), this.run);
-      this.menu = follow(this.menu, document.querySelector(MENU), () => this.settingsRow());
+      const el = document.getElementById('shell-header');
+      if (this.bar && this.bar.el === el) return false;
+      this.bar && this.bar.observer.disconnect();
+      this.bar = null;
+      if (!el) return false;
+      const observer = new MutationObserver(this.run);
+      observer.observe(el, { childList: true, subtree: true });
+      this.bar = { el, observer };
+      return true;
     },
 
     apply() {
       const html = document.documentElement;
       html.classList.toggle('tssp-athome', HOME.test(location.hash));
       this.searchButton();
-      this.settingsRow();
       const title = document.getElementById('shellAppTitle-button');
       if (title && title.getAttribute('tabindex') !== '-1') title.setAttribute('tabindex', '-1'); // no longer a button
     },
@@ -97,51 +125,35 @@
         }, magnifier());
         end.before(btn);
       }
-      // TSS's own only goes once there is something in its place.
-      document.documentElement.classList.toggle('tssp-search', Boolean(btn && btn.isConnected));
     },
 
-    /** "TS+ Settings", a copy of TSS's Settings row, right under it. */
-    settingsRow() {
-      const pop = document.querySelector(MENU);
-      if (!pop || pop.querySelector('#tssp-settings-item')) return;
-      const model = pop.querySelector('li[id$="-userSettingsBtn"]') || pop.querySelector('li[id$="-openCatalogBtn"]') || pop.querySelector('li[id$="-logoutBtn"]');
-      if (!model) return;
-      const row = model.cloneNode(true);
-      for (const el of [row, ...row.querySelectorAll('*')]) {
-        for (const a of [...el.attributes]) if (/^(id|title|data-|aria-(labelledby|describedby|posinset|setsize|selected))/.test(a.name) && a.name !== 'data-sap-ui-icon-content') el.removeAttribute(a.name);
-      }
-      row.id = 'tssp-settings-item';
-      row.classList.remove('sapMLIBSelected', 'sapMLIBFocused', 'sapMLIBActive');
-      row.setAttribute('tabindex', '0');
-      row.setAttribute('aria-label', 'TS+ Settings');
-      const icon = row.querySelector('.sapUiIcon');
-      if (icon) {
-        const mark = this.ctx.h('span', { class: 'tssp-settings-mark', 'aria-hidden': 'true' }, 'TS+');
-        // As wide as the icons above and below it, so the names line up.
-        const cs = getComputedStyle(model.querySelector('.sapUiIcon'));
-        Object.assign(mark.style, { width: cs.width, marginInlineStart: cs.marginInlineStart, marginInlineEnd: cs.marginInlineEnd });
-        icon.replaceWith(mark);
-      }
-      const label = row.querySelector('.sapMSLITitleOnly, .sapMSLITitle, .sapMSLITitleDiv') || row.querySelector('.sapMLIBContent') || row;
-      label.textContent = 'TS+ Settings';
-      const open = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        document.dispatchEvent(new CustomEvent('tssplus:close-profile-menu'));
-        this.open();
-      };
-      // UI5's list would take these for a press on a row it does not know.
-      for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) row.addEventListener(type, (e) => e.stopPropagation());
-      row.addEventListener('click', open);
-      row.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && open(e));
-      if (/userSettingsBtn$/.test(model.id)) model.after(row);
-      else model.before(row);
+    /** Fills the TS+ page in TSS's Settings. Its own shadow root keeps TSS's styles out. */
+    async fillSettings() {
+      const host = document.getElementById(HOST);
+      if (!host) return;
+      const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
+      host.classList.toggle('dark', this.ctx.isDark());
+      host.classList.toggle('contrast', this.ctx.isContrast());
+      if (root.childNodes.length) return;
+      const box = this.ctx.h('div', {});
+      root.append(this.ctx.h('style', {}, `${globalThis.TSSPlusStyles || ''}\n:host { display: block; padding: 8px 18px 24px; background: transparent; }`), box);
+      box.addEventListener('keydown', (e) => e.key !== 'Escape' && e.stopPropagation()); // typing here is not TSS's shortcut
+      this.page && this.page.stop();
+      this.page = await globalThis.TSSPlusSettingsUI.mount(box, { canNotify: await this.canNotify(), draft: true });
     },
 
-    /** The settings, over the page. */
-    async open() {
-      const canNotify = await chrome.runtime.sendMessage({ type: 'canNotify' }).catch(() => false);
+    canNotify() {
+      return chrome.runtime.sendMessage({ type: 'canNotify' }).then(Boolean, () => false);
+    },
+
+    /** TSS's Settings at the TS+ page; over the page as it is, where TSS has no Settings to open. */
+    open() {
+      document.dispatchEvent(new CustomEvent('tssplus:open-settings'));
+      if (!document.documentElement.hasAttribute('data-tssp-settings')) this.openHere();
+    },
+
+    async openHere() {
+      const canNotify = await this.canNotify();
       let stop = null;
       let closed = false;
       this.ctx.openPanel({
@@ -156,9 +168,9 @@
           body.classList.add('panel-flush');
           // Typing here is not a shortcut for the page behind.
           body.addEventListener('keydown', (e) => e.key !== 'Escape' && e.stopPropagation());
-          globalThis.TSSPlusSettingsUI.mount(body, { canNotify: Boolean(canNotify) }).then((s) => {
-            stop = s;
-            if (closed) s();
+          globalThis.TSSPlusSettingsUI.mount(body, { canNotify }).then((page) => {
+            stop = page.stop;
+            if (closed) stop();
           });
         }
       });

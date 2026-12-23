@@ -4,7 +4,7 @@ import { launch, check, done } from './common.mjs';
 
 const { ctx, sw } = await launch();
 
-// Wrong-page glitch: the address names the Student page, but TSS shows My Home. TS+ reloads by itself, at most twice.
+// Wrong-page glitch: the address names the Student page, but TSS shows My Home. TS+ reloads by itself, at most three times in a row.
 {
   const gp = await ctx.newPage();
   await gp.goto('https://tss.ucsd.edu/fiori#Launchpad-openFLPPage?pageId=YUCSD_P_STU&spaceId=YUCSD_SP_STUDENT');
@@ -21,11 +21,11 @@ const { ctx, sw } = await launch();
   await gp.waitForFunction(() => !window.__notReloaded, null, { timeout: 8000 }).catch(() => {});
   check('wrong-page glitch: TS+ reloads by itself', await gp.evaluate(() => !window.__notReloaded && JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length === 1));
   await gp.waitForFunction(() => document.getElementById('tssplus-root'));
-  await gp.evaluate(() => sessionStorage.setItem('tssp-stuck-reloads', JSON.stringify([Date.now(), Date.now()])));
+  await gp.evaluate(() => sessionStorage.setItem('tssp-stuck-reloads', JSON.stringify([Date.now(), Date.now(), Date.now()])));
   await glitch();
   await gp.waitForTimeout(4000);
   const guard = await gp.evaluate(() => ({ stayed: !!window.__notReloaded, toast: document.getElementById('tssplus-root').shadowRoot.querySelector('.toast[data-id=stuck]')?.textContent || '' }));
-  check('wrong-page glitch: never loops, offers Reload after two', guard.stayed && /Reload/.test(guard.toast), JSON.stringify(guard));
+  check('wrong-page glitch: never loops, offers Reload after three', guard.stayed && /Reload/.test(guard.toast), JSON.stringify(guard));
   await gp.evaluate(() => { document.getElementById('__renderer0---homeApp-component---myhome').remove(); window.__notReloaded = true; location.hash = '#Shell-home'; });
   await gp.evaluate(() => {
     const d = document.createElement('div');
@@ -93,27 +93,18 @@ const { ctx, sw } = await launch();
   check('wrong-page glitch: also fixed when the address names an app (Student Overview)', await gp.evaluate(() => !window.__notReloaded && JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length === 1));
   await gp.close();
 
-  // Usually TSS only needs to be asked again: the right page opens in place, with no reload and My Home out of sight meanwhile.
-  const again = await ctx.newPage();
-  await again.goto('https://tss.ucsd.edu/fiori#ZUSModule-display?TileType=MYMOD&/MyModules');
-  await again.waitForFunction(() => document.getElementById('tssplus-root') && performance.now() > 8200); // past the tab's start, when TS+ gives TSS longer
-  await again.evaluate(() => {
-    window.__from = performance.now();
-    window.__visits = [];
-    addEventListener('hashchange', () => {
-      window.__visits.push(location.hash);
-      window.__seen = getComputedStyle(document.getElementById('__renderer0---homeApp-component---myhome')).opacity;
-      window.__took = performance.now() - window.__from;
-      document.getElementById('__renderer0---homeApp-component---myhome').style.display = 'none';
-      document.body.insertAdjacentHTML('beforeend', '<div id="application-ZUSModule-display" style="height:50px">My Courses</div>');
-    });
+  // The Student Overview built twice over itself (UI5's log says so): empty cards, no My Home. Reload, soon.
+  const twice = await ctx.newPage();
+  await twice.goto('https://tss.ucsd.edu/fiori#YStudent-Overview');
+  await twice.waitForFunction(() => document.getElementById('tssplus-root'));
+  await twice.evaluate(() => {
+    window.__notReloaded = true;
+    sessionStorage.removeItem('tssp-stuck-reloads');
+    document.documentElement.setAttribute('data-tssp-app-crashed', String(Date.now()));
   });
-  const steps = await again.evaluate(() => history.length);
-  await showHome(again);
-  await again.waitForTimeout(2500);
-  const fixed = await again.evaluate(() => ({ stayed: !!window.__notReloaded, visits: window.__visits, seen: window.__seen, took: Math.round(window.__took), covered: document.documentElement.classList.contains('tssp-wrongpage'), steps: history.length }));
-  check('wrong-page glitch: the right page opens in place, almost at once', fixed.stayed && JSON.stringify(fixed.visits) === JSON.stringify(['#ZUSModule-display?TileType=MYMOD&sap-app-origin-hint=&/MyModules']) && fixed.seen === '0' && fixed.took < 1200 && !fixed.covered && fixed.steps === steps, JSON.stringify(fixed));
-  await again.close();
+  await twice.waitForFunction(() => !window.__notReloaded, null, { timeout: 3000 }).catch(() => {});
+  check('a home page that TSS built twice is reloaded', await twice.evaluate(() => !window.__notReloaded));
+  await twice.close();
 
   const slow = await ctx.newPage();
   await slow.goto('https://tss.ucsd.edu/fiori#YSchedule-view');
@@ -135,7 +126,7 @@ const { ctx, sw } = await launch();
     };
   }, id);
   const making = await ctx.newPage();
-  await making.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await making.goto('https://tss.ucsd.edu/fiori#YStudent-myHolds');
   await making.waitForFunction(() => document.getElementById('tssplus-root') && performance.now() > 8200);
   await making.evaluate(() => { window.__visits = []; location.hash = '#YStudent-Overview?sap-app-origin-hint='; });
   await making.waitForTimeout(150);
@@ -153,15 +144,15 @@ const { ctx, sw } = await launch();
 
   // The same component from before the address change is an old copy: TS+ asks again as usual.
   const kept = await ctx.newPage();
-  await kept.goto('https://tss.ucsd.edu/fiori#YStudent-Overview');
+  await kept.goto('https://tss.ucsd.edu/fiori#YSchedule-view');
   await kept.waitForFunction(() => document.getElementById('tssplus-root') && performance.now() > 8200);
-  await build(kept, 'application-YStudent-Overview-component');
-  await kept.evaluate(() => { location.hash = '#YStudent-Overview?x=1'; });
+  await build(kept, 'application-YSchedule-view-component');
+  await kept.evaluate(() => { location.hash = '#YSchedule-view?x=1'; });
   await kept.waitForTimeout(150);
   await kept.evaluate(() => { window.__visits = []; addEventListener('hashchange', () => window.__visits.push(location.hash)); });
   await showHome(kept);
-  await kept.waitForTimeout(1500);
-  check('wrong-page glitch: an app from before the address change does not count as on its way', await kept.evaluate(() => window.__visits.length > 0 || !window.__notReloaded));
+  await kept.waitForTimeout(2600);
+  check('wrong-page glitch: an app from before the address change does not count as on its way', await kept.evaluate(() => !window.__notReloaded));
   await kept.close();
 
   // TSS failed to close the Student Overview: its old copy stays on the page, hidden, and My Home shows.
@@ -185,12 +176,28 @@ const { ctx, sw } = await launch();
   check('wrong-page glitch: after TSS fails to close an app, TS+ reloads within a second', await broken.evaluate(() => !window.__notReloaded) && brokenMs < 1500, String(brokenMs));
   await broken.close();
 
+  // The front door: for someone whose home is the Student Overview, SAP's own start page is skipped.
+  const door = await ctx.newPage();
+  await door.goto('https://tss.ucsd.edu/fiori#YStudent-Overview');
+  await door.waitForFunction(() => document.getElementById('tssplus-root'));
+  await door.goto('about:blank');
+  await door.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await door.waitForFunction(() => document.getElementById('tssplus-root'));
+  check('home: a visit to SAP\'s start page opens the Student Overview directly', (await door.evaluate(() => location.hash)) === '#YStudent-Overview');
+  await door.evaluate(() => { location.hash = '#YStudent-myHolds'; });
+  await door.waitForTimeout(100);
+  await door.evaluate(() => { location.hash = '#Shell-home'; });
+  await door.waitForTimeout(100);
+  check('home: ...and so does going there from another page', (await door.evaluate(() => location.hash)) === '#YStudent-Overview');
+  await door.evaluate(() => localStorage.removeItem('tssp-home'));
+  await door.close();
+
   const home = await ctx.newPage();
   await home.goto('https://tss.ucsd.edu/fiori#Shell-home');
   await home.waitForFunction(() => document.getElementById('tssplus-root'));
   await showHome(home);
   await home.waitForTimeout(6500);
-  check('wrong-page glitch: My Home at its own address is left alone', await home.evaluate(() => !!window.__notReloaded));
+  check('wrong-page glitch: My Home at its own address is left alone, for anyone else', await home.evaluate(() => !!window.__notReloaded));
   await home.close();
 }
 

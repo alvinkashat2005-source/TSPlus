@@ -17,6 +17,7 @@
     { label: 'My Privacy Details', icon: '🔒', url: `${TSS}#YSharingPermission-maintain` },
     { label: 'My Bank Accounts', icon: '🏦', url: `${TSS}#ZBankAccount-display` },
     { label: 'Triton Enrollment Authorization (TEA)', hint: 'My requests', icon: '📝', url: `${TSS}#YTEA-studentView` },
+    { label: 'App Finder', hint: 'All TSS apps', icon: '🧭', url: `${TSS}#Shell-appfinder` },
     { label: 'Degree Audit (uAchieve)', hint: 'New tab', icon: '✅', url: 'https://itsuachieve.ucsd.edu/uAchieveDashboard/general/selectinstitution.html?src=institutionrequired' },
     { label: 'Canvas', hint: 'New tab', icon: '📚', url: 'https://canvas.ucsd.edu' },
     { label: 'TSS help articles', hint: 'New tab', icon: '❓', url: 'https://students.ucsd.edu/my-tritonlink/tools/tool-help/index.html' },

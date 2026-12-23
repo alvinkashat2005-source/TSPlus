@@ -1,6 +1,6 @@
 /*
  * The TS+ settings themselves, drawn the same way in the browser's TS+ popup,
- * the full settings page and TSS (profile menu > TS+ Settings).
+ * the full settings page and TSS (Settings > TS+).
  */
 (function (root) {
   const S = root.TSSPlusSettings;
@@ -81,8 +81,14 @@
   const toggle = (attrs) => el('label', { class: 'switch' }, el('input', { type: 'checkbox', ...attrs }), el('span'));
   const option = (label, help, control) => el('div', { class: 'opt' }, el('div', { class: 'txt' }, label, help ? el('small', {}, help) : null), control);
 
-  /** Fills `host` with the settings. canNotify: the browser has notifications (Firefox for Android does not). Returns a function that lets go of them. */
-  async function mount(host, { canNotify }) {
+  /**
+   * Fills `host` with the settings. canNotify: the browser has notifications
+   * (Firefox for Android does not). draft: nothing is saved until commit(), for
+   * TSS's Settings with its own Save and Cancel. Returns { stop, commit, revert }.
+   */
+  async function mount(host, { canNotify, draft = false }) {
+    let changes = {}; // not saved yet
+    let collectOn = null;
     let settings = await S.load();
     host.classList.add('set');
 
@@ -103,7 +109,12 @@
       } }, label, at, el('button', { type: 'submit' }, 'Add')));
 
     async function save(patch) {
-      settings = await S.save(patch);
+      if (draft) {
+        Object.assign(changes, patch);
+        settings = { ...settings, ...patch };
+      } else {
+        settings = await S.save(patch);
+      }
       draw();
     }
 
@@ -127,10 +138,13 @@
     // Collect mode, for testing (removed before 1.0). TSS pages follow the saved state: a pill
     // appears at the top of the page, and tapping it saves, shares or stops.
     const readCollect = async () => (await chrome.storage.local.get('collect')).collect || { entries: [] };
-    const collect = el('input', { type: 'checkbox', id: 'collect', 'aria-label': 'Collect pages', onchange: async () => {
-      const on = collect.checked;
-      await chrome.storage.local.set({ collect: { entries: [], ...(await readCollect()), on, ...(on ? { startedAt: Date.now(), full: false } : {}) } });
+    const collect = el('input', { type: 'checkbox', id: 'collect', 'aria-label': 'Collect pages', onchange: () => {
+      if (draft) collectOn = collect.checked;
+      else setCollect(collect.checked);
     } });
+    const setCollect = async (on) => {
+      await chrome.storage.local.set({ collect: { entries: [], ...(await readCollect()), on, ...(on ? { startedAt: Date.now(), full: false } : {}) } });
+    };
     const collectHelp = el('small', { id: 'collect-help' });
     const testing = el('section', { class: 'group', id: 'testing' }, el('h2', {}, 'Testing'),
       el('div', { class: 'opt' }, el('div', { class: 'txt' }, 'Collect pages', collectHelp), el('label', { class: 'switch' }, collect, el('span'))));
@@ -143,13 +157,13 @@
         : `Saves the TSS pages you open, to report a problem.${n ? ` ${n} still saved: turn it on to share them.` : ''}`;
     }
 
-    const onStorage = (changes, area) => {
-      if (area === 'local' && changes.collect) drawCollect();
+    const onStorage = (what, area) => {
+      if (area === 'local' && what.collect && collectOn === null) drawCollect();
       // Changed somewhere else (another tab, the popup).
-      if (area === 'sync' && changes[S.STORAGE_KEY]) {
-        const now = S.merge(changes[S.STORAGE_KEY].newValue);
-        if (JSON.stringify(now) === JSON.stringify(settings)) return;
-        settings = now;
+      if (area === 'sync' && what[S.STORAGE_KEY]) {
+        const now = S.merge(what[S.STORAGE_KEY].newValue);
+        if (JSON.stringify({ ...now, ...changes }) === JSON.stringify(settings)) return;
+        settings = { ...now, ...changes };
         draw();
       }
     };
@@ -157,7 +171,23 @@
     draw();
     await drawCollect();
     host.replaceChildren(el('style', {}, css), next, choices, windows, testing);
-    return () => chrome.storage.onChanged.removeListener(onStorage);
+    return {
+      stop: () => chrome.storage.onChanged.removeListener(onStorage),
+      async commit() {
+        const [patch, on] = [changes, collectOn];
+        changes = {};
+        collectOn = null;
+        if (Object.keys(patch).length) settings = await S.save(patch);
+        if (on !== null) await setCollect(on);
+      },
+      async revert() {
+        changes = {};
+        collectOn = null;
+        settings = await S.load();
+        draw();
+        await drawCollect();
+      }
+    };
   }
 
   root.TSSPlusSettingsUI = { mount };
