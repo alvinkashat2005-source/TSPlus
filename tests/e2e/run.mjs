@@ -956,6 +956,8 @@ if (shots) {
   await pc.evaluate(() => {
     const cell = (l, v) => `<div class="sapMListTblSubCntRow"><div class="sapMListTblSubCntHdr"><span class="sapMText">${l}</span></div><div class="sapMListTblSubCntVal"><span class="sapMText">${v}</span></div></div>`;
     document.body.insertAdjacentHTML('afterbegin', `<div id="fixes" style="width:352px">
+      <style>.sapMListTblSubCntRow { overflow: hidden }</style>
+      <div class="sapMListTblSubCnt">${cell('Instructor', 'Riley Stone</span><button class="tssp-rmp" id="chip"><span>4.4</span></button><span>')}</div>
       <div class="sapMListTblSubCnt" id="pop">${cell('Time', '12:00 PM - 12:50 PM')}${cell('Days', 'TuTh')}${cell('Building', 'Example Hall')}${cell('Room', '')}</div>
       <div class="sapOvpBaseCard"><div class="ovpHeaderContainer" style="display:flex;width:358px"><div class="sapMFlexItem"><span class="sapMText sapOvpCardTitle" id="blank" style="margin:16px;display:inline-block"></span></div><div class="sapMFlexItem" id="count">0 classes</div></div><div class="sapUiCal"></div></div>
       <div class="sapUiMdcFilterBarBase"><div class="sapUiAFLayout"><div class="sapUiAFLayoutItem"><div class="sapUiVlt"><div class="sapUiVltCell" id="nolabel"><label>\u00a0:</label></div><div class="sapUiVltCell"><input type="search"></div></div></div></div></div>
@@ -972,6 +974,15 @@ if (shots) {
       nolabel: getComputedStyle(document.getElementById('nolabel')).display, menu: getComputedStyle(document.getElementById('menu')).boxShadow
     };
   });
+  const cut = await pc.evaluate(() => {
+    const c = document.getElementById('chip').getBoundingClientRect();
+    for (let e = document.getElementById('chip').parentElement; e && e.id !== 'fixes'; e = e.parentElement) {
+      const r = e.getBoundingClientRect();
+      if (getComputedStyle(e).overflowY !== 'visible' && (r.top > c.top || r.bottom < c.bottom)) return e.className;
+    }
+    return '';
+  });
+  check('ratings: the chip is not cut off by the row it sits in', cut === '', cut);
   check('phone: a time range stays on one line, and an empty detail is left out', got.time < 26 && got.sameLine && got.empty === 'none', JSON.stringify(got));
   check('phone: Upcoming Classes keeps its title, with room for the planner button', /Upcoming Classes/.test(got.title) && got.count === 'none' && got.fits, JSON.stringify(got));
   check('phone: no empty line over the search box, no box around the section menu', got.nolabel === 'none' && got.menu === 'none', JSON.stringify(got));

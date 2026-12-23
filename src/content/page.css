@@ -1312,6 +1312,8 @@ html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="alert"] .sapMListTblSubCntVal
 }
 
 /* ---------- RateMyProfessors chip next to instructors (rmp.js) ---------- */
+/* TSS clips each detail under a table row at its edge; the chip is a little taller than the text. */
+.sapMListTblSubCntRow:has(.tssp-rmp) { overflow: visible !important; }
 .tssp-rmp {
   display: inline-flex;
   align-items: center;
