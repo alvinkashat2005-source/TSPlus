@@ -36,7 +36,7 @@ const GROUPS = [
       { key: 'launcher', label: 'Floating TS+ button' },
       { key: 'courseCodeFix', label: 'Smart course search', help: 'Type "cse 12"; TS+ searches "CSE-012".' },
       { key: 'passEnroll', label: 'Enroll from the home page', help: 'Star (wishlist) classes on their enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
-      { key: 'backClosesTab', label: 'Back button in new tabs', help: '"Go To Enrollment" opens a new tab, where TSS\'s back button does nothing. TS+ closes that tab instead, taking you back to where you were.' }
+      { key: 'backClosesTab', label: 'Back button that does nothing', help: '"Go To Enrollment" opens a new tab, where TSS\'s back button does nothing. TS+ closes that tab instead, taking you back to where you were.' }
     ]
   },
   {

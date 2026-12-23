@@ -10,6 +10,8 @@
  *    Calendar, structure from a snapshot of the real card) fills the card,
  *    loses the grey weekend boxes, and shows class days as dots under the
  *    date. CSS in page.css, under html.tssp-cal.
+ *  - Classes in order: the day's classes under that calendar go by start time
+ *    (TSS can list the 8 PM one above the 7 PM one). CSS order only.
  */
 (function () {
   const SKIP = 'script, style, textarea, input, select, [contenteditable], #tssplus-root';
@@ -39,6 +41,24 @@
       document.documentElement.classList.toggle('tssp-cal', !!s.cleanCalendar);
       if (s.clock12) this.convert();
       else this.restore();
+      this.sortDay();
+    },
+
+    /** Orders the classes of the day by when they start. */
+    sortDay() {
+      for (const ul of document.querySelectorAll('.sapOvpBaseCard .columns .sapMListUl')) {
+        const rows = [...ul.querySelectorAll(':scope > li.sapMNLI')];
+        const at = rows.map((li) => {
+          const m = /(\d{1,2}):(\d{2})\s*([AP])?/i.exec((li.querySelector('.sapMNLITitleText') || li).textContent);
+          return m ? (m[3] ? (Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0) : Number(m[1])) * 60 + Number(m[2]) : 1440;
+        });
+        const sorted = at.every((t, i) => !i || t >= at[i - 1]);
+        if (sorted === ul.hasAttribute('data-tssp-day')) ul.toggleAttribute('data-tssp-day', !sorted);
+        rows.forEach((li, i) => {
+          const order = sorted ? '' : String(at[i]);
+          if (li.style.getPropertyValue('order') !== order) li.style.setProperty('order', order);
+        });
+      }
     },
 
     convert() {

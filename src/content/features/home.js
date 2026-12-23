@@ -142,7 +142,8 @@
       groups.set(r.parentElement, g);
     }
     const [list, items] = [...groups.entries()].sort((a, b) => b[1].length - a[1].length)[0] || [];
-    if (!list || items.length < 3 || list.closest(NOT_APPS)) return;
+    // Two links are enough in a home page card (UCSD Alumni); elsewhere a pair of rows can be anything.
+    if (!list || items.length < (section.matches(OVP_CARD) ? 2 : 3) || list.closest(NOT_APPS)) return;
     const tiles = [];
     for (const row of items) {
       // Data rows (My Courses and the like) are not app links, and a row's ">" arrow is not its icon.

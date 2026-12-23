@@ -62,6 +62,12 @@
     return out;
   }
 
+  /** "Jun 17, 2026" for RateMyProfessors' "2026-06-17 20:11:12 +0000 UTC". */
+  function reviewDate(s) {
+    const d = new Date(`${String(s || '').slice(0, 10)}T12:00:00`);
+    return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
   function tone(r) {
     return r >= 4 ? 'good' : r >= 3 ? 'ok' : 'bad';
   }
@@ -214,7 +220,7 @@
             h('div', { class: 'rmp-review-head' },
               h('b', {}, c.class || 'Class'),
               h('span', { class: 'muted' }, [c.helpfulRating ? `Quality ${c.helpfulRating}` : '', c.difficultyRating ? `Difficulty ${c.difficultyRating}` : '',
-                c.grade ? `Grade ${c.grade}` : '', (c.date || '').slice(0, 10)].filter(Boolean).join(' · '))),
+                c.grade ? `Grade ${c.grade}` : '', reviewDate(c.date)].filter(Boolean).join(' · '))),
             h('p', {}, c.comment || ''))) : h('p', { class: 'muted' }, 'Loading reviews…')),
         h('div', { class: 'section' },
           h('a', { class: 'btn', href: `https://www.ratemyprofessors.com/professor/${t.legacyId}`, target: '_blank', rel: 'noopener' }, 'All reviews on RateMyProfessors ↗'),

@@ -334,6 +334,8 @@ html.tssp-ovpdesk .easyScanLayoutItemWrapper:not(#a#a) :is(.sapUiComponentContai
 /* "No data" stays behind in lists that have filled up since. */
 html.tssp-ovpflow .easyScanLayoutItemWrapper ul:has(> .sapMSLI, > .sapMObjLItem) > .sapMListNoData { display: none !important; }
 html.tssp-ovpdesk .easyScanLayoutItemWrapper { border-radius: 0 !important; }
+/* TSS puts focus back on a card by script; a box around part of the panel only helps keyboard users. */
+html.tssp-ovpdesk:not(.tssp-keys) .easyScanLayoutItemWrapper:focus { outline: none !important; }
 html.tssp-ovpdesk .easyScanLayoutItemWrapper :is(.sapUiComponentContainer, .sapUiComponentContainer > div, .sapUiView, .sapOvpBaseCardWrapper, .sapOvpBaseCard) {
   display: block !important;
   width: 100% !important;
@@ -715,6 +717,14 @@ html.tssp-dark .tssp-filter-toggle {
 
 /* ---------- Dark mode polish ---------- */
 
+/* SAP's dark theme draws the UC San Diego logo at 60% of its size on TSS's own. */
+@media (min-width: 641px) {
+  html.tssp-dark #shell-header-icon {
+    margin: 0 23px !important;
+    transform: scale(1.53);
+  }
+}
+
 /* Outline each card so it stands apart from the page. On the Overview Page the
    outline goes on the card itself, not its padded wrapper. */
 html.tssp-dark [data-tssp-section]:not(.easyScanLayoutItemWrapper),
@@ -835,6 +845,7 @@ html.tssp-cal .sapOvpBaseCard .sapUiCalSpecialDate {
   border-radius: 50% !important;
   transform: translateX(-50%) !important;
 }
+ul[data-tssp-day] { display: flex !important; flex-direction: column !important; }
 /* Today: gold ring. Selected day: navy circle. */
 html.tssp-cal .sapOvpBaseCard .sapUiCalItemNow .sapUiCalItemText {
   box-shadow: inset 0 0 0 2px #ffcd00 !important;
@@ -1229,7 +1240,10 @@ html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="alert"] .sapMListTblSubCntVal
   color: #3a4a5c;
   white-space: nowrap;
 }
-.sapUiForm .tssp-rmp { vertical-align: top; margin-top: -3px; }
+/* In a form, the name can take the whole line: the chip goes beside it, not under it. */
+.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) { display: flex; flex-wrap: wrap; align-items: center; }
+.sapUiForm .sapUiFormResGridCont > div:has(> .tssp-rmp) > .sapMText { flex: 0 1 auto; width: auto; }
+.sapUiForm .tssp-rmp { vertical-align: top; margin-top: -3px; margin-bottom: -3px; }
 .tssp-rmp-star { color: #c69214; }
 .tssp-rmp[data-state="good"] { background: #dff3e4; color: #1c5e2f; }
 .tssp-rmp[data-state="ok"] { background: #fff3cd; color: #7a5600; }
@@ -1289,7 +1303,7 @@ ul[data-tssp-sorted] > li[data-tssp-done]::before {
   content: "Completed";
   position: absolute;
   top: -34px;
-  left: 16px;
+  left: 22px;
   color: var(--tssp-text);
   font: 700 16px/20px var(--tssp-font);
 }
@@ -1319,6 +1333,7 @@ ul[data-tssp-sorted] > li[data-tssp-done]::before {
   [data-tssp-enroll-page] [data-tssp-fields] { flex-wrap: wrap; column-gap: 32px; }
   [data-tssp-enroll-page] [data-tssp-fields] > [data-tssp-field][data-tssp-field] { margin: 12px 0 0 !important; }
   [data-tssp-field] .sapMObjectStatusLarge { padding-top: 0 !important; }
+  [data-tssp-field][data-tssp-field] .sapMObjectStatusLarge .sapMObjStatusText { line-height: 32px !important; }
   /* Values line up, and the ones you can change are boxes you click, with TSS's own arrow at the end. */
   [data-tssp-field] > .sapMFlexItem:last-child { display: flex !important; align-items: center !important; min-height: 32px !important; height: auto !important; }
   [data-tssp-field] [data-tssp-pick], [data-tssp-field][data-tssp-field] > [data-tssp-pick] {

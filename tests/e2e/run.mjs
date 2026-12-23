@@ -136,6 +136,17 @@ const held = await page.evaluate(() => ({ grid: getComputedStyle(document.queryS
   courses: document.getElementById('card05').getAttribute('data-tssp-spot'), title: document.querySelector('#card05 .sapOvpCardTitle').textContent, classes: document.getElementById('card12').getAttribute('data-tssp-spot'),
   noData: getComputedStyle(document.querySelector('#card01 .sapMListNoData')).display, btn: !!document.querySelector('#card12 .tssp-plan-btn') }));
 check('computer: the home page keeps its shape while TSS redraws cards', JSON.stringify(held) === JSON.stringify({ grid: 'grid', courses: 'courses', title: 'Enrolled Courses', classes: 'classes', noData: 'none', btn: true }), JSON.stringify(held));
+// The day's classes go by start time
+await page.evaluate(() => {
+  const box = document.createElement('div');
+  box.className = 'columns';
+  box.id = 'day-list';
+  box.innerHTML = '<ul class="sapMListUl">' + ['20:00 - 21:50 (01:50hr)', '09:00 - 09:50 (00:50hr)', '19:00 - 19:50 (00:50hr)'].map((t) => `<li class="sapMLIB sapMNLI"><div class="sapMNLITitleText">${t}</div></li>`).join('') + '</ul>';
+  document.querySelector('#card12 .sapOvpBaseCard').append(box);
+});
+await page.waitForTimeout(900);
+const day = await page.evaluate(() => { const out = [...document.querySelectorAll('#day-list li')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((x) => x.textContent.split(' - ')[0]); document.getElementById('day-list').remove(); return out; });
+check('home: the classes of the day go by start time', JSON.stringify(day) === JSON.stringify(['9:00 AM', '7:00 PM', '8:00 PM']), JSON.stringify(day));
 await page.evaluate(() => {
   document.querySelector('#card12 .sapOvpCardTitle').textContent = 'Upcoming Classes';
   document.querySelector('#card01 .sapMListNoData').remove();
@@ -368,6 +379,8 @@ await page.waitForTimeout(300);
   });
   check('computer: a course page has one line per meeting and no filler columns', JSON.stringify(soc.vis) === JSON.stringify(['Section', 'Event Schedule', 'Instructor']) && soc.meets === 2, JSON.stringify(soc));
   check('computer: "Go To Enrollment" stays a normal button', soc.btn > 0 && soc.btn < 300, JSON.stringify(soc));
+  const beside = await dp.evaluate(() => { const c = document.querySelector('#form-wide .tssp-rmp').getBoundingClientRect(); return c.width > 0; });
+  check('the rating chip shows', beside);
   check('instructor in a form gets a rating, and tags shown as text are cleaned up', soc.chip && soc.tags === 'Upload it below.' && soc.mods === 'Courses (7)', JSON.stringify(soc));
   await dp.evaluate(() => { document.getElementById('soc-wide').remove(); document.getElementById('form-wide').remove(); });
   // "Go To Enrollment" opens in this tab; with Ctrl or Command held it still gets its own.
@@ -742,6 +755,24 @@ if (shots) {
   await home.waitForTimeout(6500);
   check('wrong-page glitch: My Home at its own address is left alone', await home.evaluate(() => !!window.__notReloaded));
   await home.close();
+}
+
+// A TSS page that swallows the back button: the second tap goes home, one tap does not.
+{
+  const st = await ctx.newPage();
+  await st.goto('https://tss.ucsd.edu/fiori#Shell-home');
+  await st.evaluate(() => { location.hash = '#YTEA-studentView?requestId=x&/'; });
+  await st.waitForFunction(() => document.getElementById('tssplus-root'));
+  await st.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<a id="backBtn" role="button" style="display:block;width:44px;height:44px">&lt;</a>'));
+  await st.waitForTimeout(300);
+  await st.click('#backBtn');
+  await st.waitForTimeout(900);
+  const once = await st.evaluate(() => location.hash);
+  await st.click('#backBtn');
+  await st.waitForTimeout(900);
+  const twice = await st.evaluate(() => location.hash);
+  check('a back button that does nothing: the second tap goes home', once.startsWith('#YTEA') && twice === '#YStudent-Overview', JSON.stringify([once, twice]));
+  await st.close();
 }
 
 // "Go To Enrollment" opens a new tab; TSS's back button there has nowhere to go, so TS+ closes the tab.
