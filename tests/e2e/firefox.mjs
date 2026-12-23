@@ -131,7 +131,7 @@ try {
   await sleep(500);
   const access = await exec(`return document.getElementById('access').hidden`);
   check('host access granted at install (no prompt shown)', access === true);
-  check('options page renders settings', (await exec(`return document.querySelectorAll('#settings .opt').length`)) === 6);
+  check('options page renders settings', (await exec(`return document.querySelectorAll('#choices .opt').length`)) === 6);
   check('screenshot permission section stays out of the way', (await exec(`return document.getElementById('shots').hidden`)) === true);
   await go(popupUrl + '#screenshots');
   await sleep(500);
@@ -177,9 +177,9 @@ try {
     { type: 'keyDown', value: '\uE009' }, { type: 'keyDown', value: 'k' }, { type: 'keyUp', value: 'k' }, { type: 'keyUp', value: '\uE009' }] }] });
   await sleep(300);
   check('palette opens with Ctrl+K', (await shadow(`return s.querySelectorAll('.pal').length`)) === 1);
-  await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'kb', actions: [...'appoint'].flatMap((c) => [{ type: 'keyDown', value: c }, { type: 'keyUp', value: c }]).concat([{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }]) }] });
+  await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'kb', actions: [...'academic h'].flatMap((c) => [{ type: 'keyDown', value: c }, { type: 'keyUp', value: c }]).concat([{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }]) }] });
   await sleep(300);
-  check('palette opened the tile', (await exec(`return window.__clicked`)) === 'appt');
+  check('palette opened the tile', (await exec(`return window.__clicked`)) === 'history');
 
   // Class planner: a button on the home card opens My Timetable with the planner built into the page.
   const plan = (js) => exec(`const s = document.getElementById('tssp-planner')?.shadowRoot; ${js}`);

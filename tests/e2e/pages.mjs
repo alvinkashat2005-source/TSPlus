@@ -190,7 +190,7 @@ const { ctx, sw } = await launch();
 const extId = sw.url().split('/')[2];
 const popup = await ctx.newPage();
 await popup.goto(`chrome-extension://${extId}/src/popup/popup.html`);
-const labels = () => popup.locator('#settings .opt .txt').evaluateAll((els) => els.map((e) => e.firstChild.textContent));
+const labels = () => popup.locator('#choices .opt .txt').evaluateAll((els) => els.map((e) => e.firstChild.textContent));
 check('popup has the six settings', JSON.stringify(await labels()) === JSON.stringify(['Theme', 'Text size', 'Main campus mode', 'Enroll from the home page', 'Keep me signed in', 'Enrollment window reminders']), JSON.stringify(await labels()));
 {
   const op = await ctx.newPage();
@@ -249,6 +249,63 @@ if (shots) {
   check('and turns off there too', (await pill()) === '' && /1 still saved/.test(await popup.locator('#collect-help').textContent()));
   await sw.evaluate(() => chrome.storage.local.remove('collect'));
   await cp.close();
+}
+
+// TSS's top bar: TS+'s search in place of TSS's, the title button gone, and TS+ Settings in the profile menu.
+{
+  const hp = await ctx.newPage();
+  await hp.goto('https://tss.ucsd.edu/shell#YStudent-Overview');
+  await hp.waitForFunction(() => document.getElementById('tssplus-root'));
+  await hp.evaluate(() => {
+    document.getElementById('shell-header-hdr-end').insertAdjacentHTML('afterbegin', '<a id="sf" class="sapUshellShellHeadItm" role="button">TSS search</a>');
+    const t = document.querySelector('#shellAppTitle > div');
+    t.id = 'shellAppTitle-button';
+    t.tabIndex = 0;
+    t.onclick = () => { window.__titleMenu = true; };
+    t.insertAdjacentHTML('afterbegin', '<span class="sapUshellAppTitleText">Some Page</span>');
+  });
+  await hp.waitForTimeout(500);
+  const shownNow = (sel) => hp.evaluate((s) => !!document.querySelector(s)?.getClientRects().length, sel);
+  const home = { sf: await shownNow('#sf'), ours: await shownNow('#tssp-search'), title: await shownNow('#shellAppTitle') };
+  check('top bar: TS+ search in place of TSS\'s, and no title button on the home page', !home.sf && home.ours && !home.title, JSON.stringify(home));
+  // UI5 redraws the bar.
+  await hp.evaluate(() => { document.getElementById('tssp-search').remove(); });
+  await hp.waitForTimeout(100);
+  check('top bar: the search button comes back when TSS redraws the bar', await shownNow('#tssp-search') && !(await shownNow('#sf')));
+  await hp.evaluate(() => { location.hash = '#YStudent-myAcademicHistory'; });
+  await hp.waitForTimeout(400);
+  const box = await hp.locator('#shellAppTitle-button').boundingBox();
+  await hp.mouse.click(box.x + 10, box.y + 10);
+  const other = await hp.evaluate(() => ({ menu: !!window.__titleMenu, text: document.querySelector('.sapUshellAppTitleText').getClientRects().length > 0, arrow: document.querySelector('.sapUshellAppTitleMenuIcon').getClientRects().length, tab: document.getElementById('shellAppTitle-button').tabIndex }));
+  check('top bar: on other pages the title is plain text', !other.menu && other.text && !other.arrow && other.tab === -1, JSON.stringify(other));
+  const inTs = (js) => hp.evaluate(new Function(`const s = document.getElementById('tssplus-root').shadowRoot; ${js}`));
+  await hp.click('#tssp-search');
+  await hp.keyboard.type('holds');
+  await hp.waitForTimeout(150);
+  await hp.keyboard.press('Enter');
+  await hp.waitForTimeout(300);
+  check('top bar: search goes to a TSS page from anywhere', (await hp.evaluate(() => location.hash)) === '#YStudent-myHolds');
+  // The profile menu, as SAP builds it (sap.ushell UserActionsMenu).
+  const openMenu = () => hp.evaluate(() => {
+    document.getElementById('sapUshellUserActionsMenuPopover')?.remove();
+    const li = (k, t) => `<li id="__list9-0-${k}" class="sapMLIB sapMSLI sapUshellUserActionsMenuActionItem" role="listitem" tabindex="-1" title="${t}" data-sap-ui="__list9-0-${k}"><div class="sapMLIBContent"><span class="sapUiIcon" style="width:16px" data-sap-ui-icon-content="x"></span><div class="sapMSLIDiv"><div class="sapMSLITitleOnly">${t}</div></div></div></li>`;
+    document.body.insertAdjacentHTML('beforeend', `<div id="sapUshellUserActionsMenuPopover" style="position:fixed;top:60px;right:0;background:#fff"><ul class="sapMListUl">${li('openCatalogBtn', 'App Finder')}${li('userSettingsBtn', 'Settings')}${li('logoutBtn', 'Sign Out')}</ul></div>`);
+  });
+  await openMenu();
+  await hp.waitForTimeout(500);
+  const menu = await hp.evaluate(() => [...document.querySelectorAll('#sapUshellUserActionsMenuPopover li')].map((l) => `${l.querySelector('.sapMSLITitleOnly').textContent}${l.hasAttribute('data-sap-ui') ? '' : '*'}`));
+  check('profile menu: TS+ Settings sits under TSS\'s Settings', JSON.stringify(menu) === '["App Finder","Settings","TS+ Settings*","Sign Out"]', JSON.stringify(menu));
+  await hp.click('#tssp-settings-item');
+  await hp.waitForTimeout(500);
+  const names = await inTs(`return [...s.querySelectorAll('.panel #choices .opt .txt')].map((e) => e.firstChild.textContent)`);
+  check('profile menu: it opens the same six settings inside TSS', names.length === 6 && names[0] === 'Theme' && names[5] === 'Enrollment window reminders', JSON.stringify(names));
+  await inTs(`const m = s.querySelector('.panel select[aria-label="Text size"]'); m.value = '125'; m.dispatchEvent(new Event('change'));`);
+  await hp.waitForTimeout(400);
+  check('settings changed there apply at once', (await hp.evaluate(() => document.documentElement.style.getPropertyValue('--tssp-scale'))) === '125');
+  await inTs(`const m = s.querySelector('.panel select[aria-label="Text size"]'); m.value = '100'; m.dispatchEvent(new Event('change'));`);
+  await hp.waitForTimeout(300);
+  if (shots) await hp.screenshot({ path: path.join(shots, 'settings-in-tss.png') });
+  await hp.close();
 }
 
 // Small phone layout fixes, on pieces shaped like the real pages.

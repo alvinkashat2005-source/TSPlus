@@ -4,16 +4,30 @@
  * and button visible on the current page.
  */
 (function () {
+  const TSS = 'https://tss.ucsd.edu/fiori';
   const LINKS = [
-    { label: 'TSS Home', hint: 'tss.ucsd.edu', icon: '🏠', url: 'https://tss.ucsd.edu/fiori' },
-    { label: 'Schedule of Classes', hint: 'Search courses', icon: '🔎', url: 'https://tss.ucsd.edu/fiori#YSchedule-view' },
-    { label: 'Degree Audit (uAchieve)', hint: 'Degree progress', icon: '🎓', url: 'https://itsuachieve.ucsd.edu/uAchieveDashboard/general/selectinstitution.html?src=institutionrequired' },
-    { label: 'Canvas', hint: 'canvas.ucsd.edu', icon: '📚', url: 'https://canvas.ucsd.edu' },
-    { label: 'TSS help articles', hint: 'students.ucsd.edu', icon: '❓', url: 'https://students.ucsd.edu/my-tritonlink/tools/tool-help/index.html' },
-    { label: 'TSS known issues', hint: 'Official list', icon: '🐞', url: 'https://docs.google.com/document/d/1_BmxSW2ygbr1jTFfDyayTF_8097S6dRdtCEjiTiPbi4/edit?usp=sharing' },
-    { label: 'Is TSS down? (status page)', hint: 'status.ucsd.edu', icon: '🚦', url: 'https://status.ucsd.edu/' },
+    { label: 'Home', icon: '🏠', url: `${TSS}#YStudent-Overview` },
+    { label: 'Schedule of Classes', icon: '🔎', url: `${TSS}#YSchedule-view` },
+    { label: 'My Courses', icon: '📖', url: `${TSS}#ZUSModule-display?TileType=MYMOD&/MyModules` },
+    { label: 'My Timetable', icon: '📅', url: `${TSS}#ZTimetable-display` },
+    { label: 'My Academic History', hint: 'Grades and GPA', icon: '🎓', url: `${TSS}#YStudent-myAcademicHistory` },
+    { label: 'My Appointment Times', hint: 'Enrollment passes', icon: '⏰', url: `${TSS}#YStudent-apptTimes` },
+    { label: 'My Holds', icon: '✋', url: `${TSS}#YStudent-myHolds` },
+    { label: 'My Personal Details', icon: '👤', url: `${TSS}#YStudent-myPersonalDetails` },
+    { label: 'My Privacy Details', icon: '🔒', url: `${TSS}#YSharingPermission-maintain` },
+    { label: 'My Bank Accounts', icon: '🏦', url: `${TSS}#ZBankAccount-display` },
+    { label: 'Triton Enrollment Authorization (TEA)', hint: 'My requests', icon: '📝', url: `${TSS}#YTEA-studentView` },
+    { label: 'Degree Audit (uAchieve)', hint: 'New tab', icon: '✅', url: 'https://itsuachieve.ucsd.edu/uAchieveDashboard/general/selectinstitution.html?src=institutionrequired' },
+    { label: 'Canvas', hint: 'New tab', icon: '📚', url: 'https://canvas.ucsd.edu' },
+    { label: 'TSS help articles', hint: 'New tab', icon: '❓', url: 'https://students.ucsd.edu/my-tritonlink/tools/tool-help/index.html' },
+    { label: 'TSS known issues', hint: 'New tab', icon: '🐞', url: 'https://docs.google.com/document/d/1_BmxSW2ygbr1jTFfDyayTF_8097S6dRdtCEjiTiPbi4/edit?usp=sharing' },
+    { label: 'Is TSS down? (status page)', hint: 'New tab', icon: '🚦', url: 'https://status.ucsd.edu/' },
     { label: 'Email TSS support', hint: 'tss@ucsd.edu', icon: '✉️', url: 'mailto:tss@ucsd.edu' }
   ];
+  const go = (url) => {
+    if (url.startsWith(TSS) || url.startsWith('mailto:')) location.href = url;
+    else window.open(url, '_blank', 'noopener'); // keeps TSS where it is
+  };
   const CLICKABLE = 'a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], .sapMGT, .sapUshellTile, .sapMLnk, .sapMSLI, .sapMStdTile';
 
   /** Simple fuzzy match: every query character in order, rewarding word starts and runs. */
@@ -85,12 +99,12 @@
 
     commands() {
       const f = this.ctx.features;
-      const cmds = [];
+      const cmds = LINKS.map((l) => ({ ...l, run: () => go(l.url) }));
       if (f.planner) cmds.push({ label: 'Open class planner', hint: 'TS+', icon: '🗓️', run: () => f.planner.open() });
       if (f.history && f.history.available) cmds.push({ label: 'Download transcript PDF', hint: 'TS+', icon: '🎓', run: () => f.history.downloadPdf() });
       if (f.snapshot) cmds.push({ label: 'Report a layout problem', hint: 'Saves a page snapshot', icon: '🩺', run: () => f.snapshot.save() });
       if (f.collect) cmds.push({ label: 'Collect pages', hint: 'Snapshot every page you open, share them at once', icon: '📚', run: () => f.collect.open() });
-      cmds.push({ label: 'TS+ settings', hint: 'TS+', icon: '⚙️', run: () => chrome.runtime.sendMessage({ type: 'openOptions' }) });
+      if (f.settings) cmds.push({ label: 'TS+ settings', hint: 'TS+', icon: '⚙️', run: () => f.settings.open() });
       cmds.push({
         label: 'Toggle dark mode', hint: 'TS+', icon: '🌓',
         run: () => {
@@ -99,13 +113,12 @@
         }
       });
       cmds.push({ label: 'Reload this page', hint: 'Fixes most stuck screens', icon: '↻', run: () => location.reload() });
-      for (const l of LINKS) cmds.push({ ...l, run: () => (l.url.startsWith('mailto:') ? (location.href = l.url) : (location.href = l.url)) });
 
       // Everything clickable on the page right now.
       const seen = new Set(cmds.map((c) => c.label.toLowerCase()));
       for (const doc of this.ctx.allDocuments()) {
         for (const el of doc.querySelectorAll(CLICKABLE)) {
-          if (el.closest('#tssplus-root') || el.closest('[aria-hidden=true]')) continue;
+          if (el.closest('#tssplus-root, #shell-header, [aria-hidden=true]')) continue;
           if (el.parentElement && el.parentElement.closest(CLICKABLE)) continue; // nested clickables
           const label = labelOf(el);
           if (label.length < 2 || seen.has(label.toLowerCase()) || !this.ctx.isVisible(el)) continue;
@@ -127,7 +140,7 @@
       const all = this.commands();
       let results = [];
       let sel = 0;
-      const input = h('input', { type: 'text', placeholder: 'Search TSS pages, links and TS+ tools…', 'aria-label': 'Command', spellcheck: 'false' });
+      const input = h('input', { type: 'text', placeholder: 'Search TSS', 'aria-label': 'Command', spellcheck: 'false' });
       const list = h('ul', { role: 'listbox' });
       const wrap = h('div', { class: 'pal-wrap' },
         h('div', { class: 'pal-scrim', onclick: () => this.close() }),

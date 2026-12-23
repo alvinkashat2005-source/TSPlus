@@ -1,7 +1,6 @@
 /*
  * Background worker:
  *  - booking window reminders (alarms + notifications)
- *  - opening the settings page for content scripts
  *  - RateMyProfessors ratings next to instructors (only
  *    instructor names are sent to ratemyprofessors.com)
  */
@@ -168,7 +167,7 @@ async function rmpLookup(msg) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return;
-  if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();
+  if (msg.type === 'canNotify') return answer(Promise.resolve(HAS_NOTIFICATIONS), sendResponse);
   if (msg.type === 'openScreenshots') chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/options.html#screenshots') });
   if (msg.type === 'shotStatus') return answer(shotStatus().catch(() => 'unsupported'), sendResponse);
   if (msg.type === 'capture') return answer(captureTab(sender.tab), sendResponse);

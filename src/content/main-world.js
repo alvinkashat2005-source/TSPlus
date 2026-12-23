@@ -600,6 +600,16 @@
   });
 
   // TS+'s back-button fix (features/back.js) closes a tab TSS opened by itself.
+  // Puts TSS's profile menu away (header.js: "TS+ Settings" was pressed in it).
+  document.addEventListener('tssplus:close-profile-menu', () => {
+    try {
+      const pop = ui5Ready() && byId('sapUshellUserActionsMenuPopover');
+      if (pop && pop.isOpen()) pop.close();
+    } catch (_) {
+      /* it closes by itself on the next click */
+    }
+  });
+
   document.addEventListener('tssplus:close-tab', () => {
     try {
       window.close();

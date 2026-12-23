@@ -18,34 +18,14 @@
     <button id="grant" type="button">Allow access</button>
   </section>
 
-  <section id="next-window" class="next" hidden></section>
-
   <main id="settings"></main>
-
-  <section class="group" id="reminder-group">
-    <h2>Your enrollment windows</h2>
-    <p class="hint">Find your times under "My Appointment Times" in TSS.</p>
-    <ul id="reminders" class="reminders"></ul>
-    <form id="add-reminder" class="add-row">
-      <input id="rem-label" type="text" placeholder="First pass" aria-label="Label">
-      <input id="rem-at" type="datetime-local" required aria-label="Date and time">
-      <button type="submit">Add</button>
-    </form>
-  </section>
-
-  <section class="group" id="testing">
-    <h2>Testing</h2>
-    <div class="opt">
-      <div class="txt">Collect pages<small id="collect-help"></small></div>
-      <label class="switch"><input id="collect" type="checkbox" aria-label="Collect pages"><span></span></label>
-    </div>
-  </section>
 
   <footer>
     <span>Not affiliated with UC San Diego.</span>
     <a id="full" href="#">Open in a tab</a>
   </footer>
   <script src="../shared/settings.js"></script>
+  <script src="../shared/settings-ui.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

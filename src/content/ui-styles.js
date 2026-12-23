@@ -105,6 +105,7 @@ input[type=text], input[type=number], input[type=date], input:not([type]), selec
 .banner button { background: none; border: 0; cursor: pointer; font-size: 16px; color: inherit; }
 
 /* ---------- Panels ---------- */
+.panel-body.panel-flush { padding: 4px 4px 16px; }
 .panel-wrap { position: fixed; inset: 0; z-index: 4; } /* above the banner and the collect pill */
 .panel-scrim { position: absolute; inset: 0; background: rgba(10, 18, 32, .35); animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }

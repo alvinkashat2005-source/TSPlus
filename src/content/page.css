@@ -141,6 +141,29 @@ html.tssp-triton #shell-header .sapUshellShellHeadItm:active {
     background: rgba(255, 255, 255, 0.12) !important;
   }
 }
+
+/* ---------- TSS's top bar (header.js) ---------- */
+/* TS+'s search in place of TSS's (in the bar, and inside the "..." menu on phones). */
+html.tssp-search #sf { display: none !important; }
+#tssp-search {
+  flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; margin: 0 4px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: #fff; cursor: pointer;
+}
+#tssp-search:active { background: rgba(255, 255, 255, 0.2); }
+@media (hover: hover) { #tssp-search:hover { background: rgba(255, 255, 255, 0.12); } }
+#tssp-search:focus-visible { outline: 2px solid #ffcd00; outline-offset: 1px; }
+@media (pointer: coarse) { #tssp-search { width: 44px; height: 44px; margin: 0; } }
+/* The page title: gone on the home page, plain text elsewhere. */
+html.tssp-athome #shellAppTitle { display: none !important; }
+#shellAppTitle, #shellAppTitle * { pointer-events: none !important; cursor: default !important; }
+#shellAppTitle .sapUshellShellHeadAction { display: none !important; }
+/* "TS+ Settings" in the profile menu. */
+.tssp-settings-mark {
+  flex: none; display: inline-flex; justify-content: center; box-sizing: border-box; padding: 0;
+  font: 800 11px/1 var(--tssp-font); letter-spacing: -0.4px; white-space: nowrap; color: var(--tssp-link);
+}
+
 html.tssp-triton:not(.tssp-dark, .tssp-contrast) .sapMBtnEmphasized > .sapMBtnInner {
   background: #00629b !important;
   border-color: #00629b !important;

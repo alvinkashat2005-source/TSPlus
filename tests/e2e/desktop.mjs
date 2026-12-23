@@ -51,9 +51,16 @@ await page.keyboard.press('Control+k');
 check('palette opens with Ctrl+K', (await shadowCount('.pal')) === 1);
 await page.keyboard.type('appoint');
 const firstItem = await page.evaluate(() => document.getElementById('tssplus-root').shadowRoot.querySelector('.pal li.sel')?.textContent);
-check('palette finds page tile', /My Appointment Times/.test(firstItem || ''), firstItem);
+check('palette finds a TSS page by part of its name', /My Appointment Times/.test(firstItem || ''), firstItem);
 await page.keyboard.press('Enter');
-check('palette clicks the tile', (await page.evaluate(() => window.__clicked)) === 'appt');
+await page.waitForTimeout(200);
+check('palette goes to that page', (await page.evaluate(() => location.hash)) === '#YStudent-apptTimes');
+await page.evaluate(() => { location.hash = '#Shell-home'; });
+await page.waitForTimeout(400);
+await page.keyboard.press('Control+k');
+await page.keyboard.type('academic h');
+await page.keyboard.press('Enter');
+check('palette clicks what is on the page too', (await page.evaluate(() => window.__clicked)) === 'history');
 check('palette closed after run', (await shadowCount('.pal')) === 0);
 
 // Home page tidy-up on a computer (give TS+ a moment to finish its early passes)
