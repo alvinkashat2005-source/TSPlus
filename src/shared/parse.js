@@ -539,7 +539,7 @@
     b.passed = r(b.passed);
     b.gpaUnits = r(b.gpaUnits);
     b.points = r(b.points);
-    b.gpa = b.gpaUnits ? Math.round((b.points / b.gpaUnits) * 1000) / 1000 : null;
+    b.gpa = gpaOf(b.points, b.gpaUnits);
     return b;
   }
 
@@ -593,6 +593,30 @@
     return { terms: list, letter: finish(letter), pnp: finish(pnp), total: finish(total), upperPassed: Math.round(upperPassed * 100) / 100, inProgress };
   }
 
+  // Exam credit is P/NP; a class at another college has a letter grade.
+  const EXAM_CREDIT = /advanced placement|\bAP\b|baccalaureate|\bIB\b|a[- ]levels?\b|\bexams?\b|\bCLEP\b/i;
+
+  /**
+   * The same summary with units earned elsewhere ([{ school, credits }]) counted
+   * the way TritonLink's academic history did: part of the units passed, exam
+   * credit under P/NP and other colleges under Letter, and of the total. Units
+   * attempted ("UC-Crdts Attm") and the GPA are UC only.
+   */
+  function addTransfer(summary, external) {
+    const out = { ...summary, letter: { ...summary.letter }, pnp: { ...summary.pnp }, total: { ...summary.total } };
+    for (const e of external || []) {
+      const n = parseFloat(e.credits) || 0;
+      if (n <= 0) continue;
+      for (const b of [EXAM_CREDIT.test(e.school) ? out.pnp : out.letter, out.total]) b.passed = Math.round((b.passed + n) * 100) / 100;
+    }
+    return out;
+  }
+
+  /** UC San Diego cuts a GPA off after three decimals: 3.6666 is 3.666. */
+  function gpaOf(points, units) {
+    return units ? Math.floor((points / units) * 1000 + 1e-6) / 1000 : null;
+  }
+
   /** GPA after adding what-if courses ([{ units, grade }]) to a summary's letter-grade totals. */
   function whatIfGpa(summary, extra) {
     let points = summary.letter.points;
@@ -605,7 +629,7 @@
         units += u;
       }
     }
-    return units ? Math.round((points / units) * 1000) / 1000 : null;
+    return gpaOf(points, units);
   }
 
   /*
@@ -999,7 +1023,7 @@
   }
 
   const api = {
-    summarizeHistory, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments, quartersFromAppointments,
+    summarizeHistory, addTransfer, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments, quartersFromAppointments,
     quarterOf, planningQuarter, nextQuarter, quarterLabel, quarterFromTerm,
     formatEventSchedule, professorQuery, pickProfessor,
     to12h,

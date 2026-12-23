@@ -354,7 +354,7 @@ await page.waitForTimeout(300);
   await dp.waitForFunction(() => /3\.500/.test(document.querySelector('.tssp-ah-big')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
   const byTerm = await dp.evaluate(() => ({ gpa: document.querySelector('.tssp-ah-big')?.textContent, sub: document.querySelector('.tssp-ah-sub')?.textContent,
     terms: [...document.querySelectorAll('.tssp-ah-term')].map((t) => t.innerText.replace(/\s+/g, ' ')), dummy: Math.round(document.querySelector('.sapMListTblDummyCell').getBoundingClientRect().width) }));
-  check('computer: the GPA is read from a table per term', byTerm.gpa === '3.500' && /12 units passed · 8 GPA units/.test(byTerm.sub) &&
+  check('computer: the GPA is read from a table per term', byTerm.gpa === '3.500' && /^56\.5 units passed · 8 GPA units$/.test(byTerm.sub) &&
     JSON.stringify(byTerm.terms) === JSON.stringify(['Winter Quarter 2027 1 course in progress', 'Fall Quarter 2026 8 units · GPA 3.500', 'Summer Session 2 2026 4 units · P/NP only']), JSON.stringify(byTerm));
   await dp.evaluate(() => { document.getElementById('ah-terms').replaceWith(window.__ahOld); });
 
@@ -398,7 +398,7 @@ await page.waitForTimeout(300);
     return got;
   })();
   const [quiet, looked] = [await partial(true), await partial(false)];
-  const whole = (g) => g.gpa === '3.675' && /^16 units passed · 16 GPA units/.test(g.sub) && g.terms === 4 && /^XYZ-104 A-, XYZ-118 A\. TSS leaves this quarter out/.test(g.left) && !g.unsure && g.boxes === 1 && g.view === 'By Quarter';
+  const whole = (g) => g.gpa === '3.675' && /^60\.5 units passed · 16 GPA units$/.test(g.sub) && g.terms === 4 && /^XYZ-104 A-, XYZ-118 A\. TSS leaves this quarter out/.test(g.left) && !g.unsure && g.boxes === 1 && g.view === 'By Quarter';
   check('computer: a quarter TSS leaves out of By Quarter still counts, and is named', whole(quiet) && quiet.views.length === 0, JSON.stringify(quiet));
   check('computer: without that table at hand, TS+ looks under By Course once and switches back', whole(looked) && looked.views.join() === 'By Course,By Quarter', JSON.stringify(looked));
   // A course page on a computer: sections in table columns, the facts as titled boxes, and labels in a form.
@@ -1405,9 +1405,9 @@ await ctx.close();
   const popinsKept = await pg.evaluate(() => [...document.querySelectorAll('#ah-body > tr.sapMListTblRow')].every((r) => r.nextElementSibling && r.nextElementSibling.classList.contains('sapMListTblSubRow') &&
     r.nextElementSibling.textContent.includes(r.querySelector('td').textContent === 'POLI-100B' ? 'writing requirement' : 'Session')));
   check('phone: courses are listed newest term first, each with its own details', sortedRows.join() === 'CSE-100,POLI-100B,CSE-008B,MATH-020B,PHYS-002A,CAT-001,CSE-008A,MATH-020A' && popinsKept, JSON.stringify([sortedRows, popinsKept]));
-  check('phone: Academic History shows the GPA where TSS says "future release"', ah.gpa === '3.667' && ah.noteHidden && /28 units passed · 24 GPA units/.test(ah.sub) && ah.fits, JSON.stringify(ah));
-  check('phone: one line per term, newest first, in-progress courses noted', ah.terms.length === 3 && /^Fall Quarter 2025\s*4 units · GPA 4\.000 · 1 in progress/.test(ah.terms[0]) && /^Winter Quarter 2025\s*12 units · GPA 3\.567/.test(ah.terms[1]) && /^Fall Quarter 2024\s*12 units · GPA 3\.650/.test(ah.terms[2]), JSON.stringify(ah.terms));
-  check('phone: Cumulative Summary gets the Letter, P/NP and total table', ah.cumHidden && /Total\s*28\.00\s*28\.00\s*24\.00/.test(ah.total.replace(/(\d)(?=\d+\.\d\d)/g, '$1 ')) || /Total28\.0028\.0024\.00/.test(ah.total), JSON.stringify([ah.total, ah.upper]));
+  check('phone: Academic History shows the GPA where TSS says "future release"', ah.gpa === '3.666' && ah.noteHidden && /^72\.5 units passed · 24 GPA units$/.test(ah.sub) && ah.fits, JSON.stringify(ah));
+  check('phone: one line per term, newest first, in-progress courses noted', ah.terms.length === 3 && /^Fall Quarter 2025\s*4 units · GPA 4\.000 · 1 in progress/.test(ah.terms[0]) && /^Winter Quarter 2025\s*12 units · GPA 3\.566/.test(ah.terms[1]) && /^Fall Quarter 2024\s*12 units · GPA 3\.650/.test(ah.terms[2]), JSON.stringify(ah.terms));
+  check('phone: Cumulative Summary gets the Letter, P/NP and total table', ah.cumHidden && /^Total28\.0072\.5024\.00/.test(ah.total), JSON.stringify([ah.total, ah.upper]));
   check('phone: upper division units passed', /4\.00$/.test(ah.upper), ah.upper);
   const deg = await pg.evaluate(() => ['ah-deg-note1', 'ah-deg-note2'].map((id) => getComputedStyle(document.getElementById(id)).display !== 'none'));
   check('phone: a note TSS shows twice in a row shows once', deg.join() === 'true,false', JSON.stringify(deg));
@@ -1428,7 +1428,7 @@ await ctx.close();
   let pdfText = '';
   try { pdfText = execFileSync('pdftotext', ['-layout', pdfFile, '-']).toString(); } catch (e) { pdfText = 'pdftotext failed: ' + e.message; }
   check('phone: the transcript has the student, terms, courses and totals', ['Academic History', 'Not an Official Transcript', 'Student: Jordan Quill', 'TSN: A12345678', 'College: Sixth College',
-    'Term: Fall Qtr 2024', 'Term: Winter Qtr 2025', 'Intro to Programming', 'Culture, Art, and Technology 1', '3.667', 'Advanced Placement Credit', 'UC ENTRY LEVEL WRITING SATISFIED']
+    'Term: Fall Qtr 2024', 'Term: Winter Qtr 2025', 'Intro to Programming', 'Culture, Art, and Technology 1', '3.666', 'Advanced Placement Credit', 'UC ENTRY LEVEL WRITING SATISFIED']
     .every((t) => pdfText.includes(t)), pdfText.slice(0, 600));
   const termAt = (t) => pdfText.indexOf('Term: ' + t);
   const pdfRow = (code) => pdfText.search(new RegExp('^\\s*' + code.replace(/-0*/, '\\s+'), 'm'));

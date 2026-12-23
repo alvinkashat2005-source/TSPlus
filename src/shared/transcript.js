@@ -117,21 +117,17 @@
     // Cumulative summary
     heading('Cumulative Summary');
     const sumCols = [
-      { title: 'Grade Option', w: 90, align: 'right' }, { title: 'Units Attempted', w: 95, align: 'right' },
-      { title: 'Units Passed', w: 85, align: 'right' }, { title: 'GPA Units', w: 85, align: 'right' },
-      { title: 'Grade Points', w: 95, align: 'right' }, { title: 'GPA', w: 82, align: 'right' }
+      { title: 'Grade Option', w: 80, align: 'right' }, { title: 'UC Units Attempted', w: 112, align: 'right' },
+      { title: 'Units Passed', w: 82, align: 'right' }, { title: 'GPA Units', w: 78, align: 'right' },
+      { title: 'Grade Points', w: 90, align: 'right' }, { title: 'GPA', w: 90, align: 'right' }
     ];
     const sumRow = (name, b) => [name, f2(b.attempted), f2(b.passed), f2(b.gpaUnits), f2(b.points), f3(b.gpa)];
     table(sumCols, [sumRow('Letter', s.letter), sumRow('P/NP', s.pnp), sumRow('TOTAL', s.total)], { boxed: false, size: 10, headerSize: 10 });
     y += 14;
     pdf.text(`Total UCSD Upper Division Units Passed: ${f2(s.upperPassed)}`, M, y, { size: 9, bold: true });
-    if (data.withTransfer) {
-      y += 13;
-      pdf.text(`Total Units with Transfer Credit: ${f2(Number(data.withTransfer))}`, M, y, { size: 9, bold: true });
-    }
     y += 18;
     for (const line of pdf.wrap('All units are quarter units. TS+ calculated these totals from the courses TSS lists under Academic History' +
-      (data.career ? ` (${data.career})` : '') + '. They may differ from your official record, for example after repeated courses or other adjustments.', PAGE_W - 2 * M, 9, false)) {
+      (data.career ? ` (${data.career})` : '') + (data.external && data.external.length ? ' and the credits under External Work. Units passed include transfer credit; units attempted and the GPA are UC only' : '') + '. They may differ from your official record, for example after repeated courses or other adjustments.', PAGE_W - 2 * M, 9, false)) {
       pdf.text(line, M, y, { size: 9 });
       y += 11;
     }

@@ -177,9 +177,12 @@
     ];
   }
 
-  /** Units earned elsewhere (AP, other colleges), from External Work's "Total Credits". */
-  function transferUnits() {
-    return sectionRecords(/^external work$/i).reduce((sum, r) => sum + (parseFloat(pick(r, /^total credits?$/i)) || 0), 0);
+  /** Schools and units earned elsewhere (AP, other colleges), from External Work; null when it does not say (its Detail view, or still loading). */
+  function externalWork() {
+    const list = sectionRecords(/^external work$/i).map((r) => ({
+      school: pick(r, /school|entity/i), credits: pick(r, /^total credits?$/i), date: pick(r, /date/i)
+    })).filter((e) => e.school && e.credits);
+    return list.length ? list : null;
   }
 
   function student() {
@@ -256,10 +259,10 @@
       }
       const P = globalThis.TSSPlusParse;
       if (!this.found.perTerm) this.sortRows(this.found.table); // terms with their own tables are in order already
-      this.summary = P.summarizeHistory(this.found.courses);
-      this.transfer = transferUnits();
       const historySec = sectionByTitle(/^academic history$/i) || this.found.table.closest('.sapUxAPObjectPageSection');
       this.career = text(historySec && historySec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';
+      this.external = externalWork() || this.external || [];
+      this.summary = P.addTransfer(P.summarizeHistory(this.found.courses), /non-degree/i.test(this.career) ? [] : this.external);
 
       // Above the courses: in place of the "term summaries" note, or just above the table.
       const termNote = placeholder(historySec, /term summar/i);
@@ -400,7 +403,7 @@
     /** Puts a box after a TSS note (hiding the note) or before an element, re-rendering only when its numbers change. */
     place(kind, anchor, replacesNote, render) {
       let box = document.querySelector(`[data-tssp-ah="${kind}"]`);
-      const sig = JSON.stringify([this.summary, this.career, this.transfer, this.left, this.unsure, kind === 'cumulative' ? this.whatIf : null]);
+      const sig = JSON.stringify([this.summary, this.career, this.left, this.unsure, kind === 'cumulative' ? this.whatIf : null]);
       const where = replacesNote ? anchor.nextElementSibling : anchor.previousElementSibling;
       if (box && where !== box) {
         box.remove();
@@ -427,7 +430,7 @@
           h('div', { class: 'tssp-ah-gpa' },
             h('span', { class: 'tssp-ah-big' }, gpa == null ? 'No GPA yet' : gpa.toFixed(3)),
             h('span', { class: 'tssp-ah-label' }, [gpa == null ? '' : 'GPA', this.career].filter(Boolean).join(' · ')),
-            h('span', { class: 'tssp-ah-sub' }, `${fmtUnits(s.total.passed)} units passed · ${fmtUnits(s.letter.gpaUnits)} GPA units${this.withTransfer() ? ` · ${this.withTransfer()} with transfer credit` : ''}`)),
+            h('span', { class: 'tssp-ah-sub' }, `${fmtUnits(s.total.passed)} units passed · ${fmtUnits(s.letter.gpaUnits)} GPA units`)),
           h('button', { type: 'button', class: 'tssp-ah-btn', onclick: () => this.downloadPdf() }, 'Transcript PDF')),
         h('div', { class: 'tssp-ah-terms', role: 'list' }, terms.map((t) => {
           const pending = t.courses.every((c) => !c.grade);
@@ -443,11 +446,6 @@
         h('div', { class: 'tssp-ah-note' }, 'Calculated by TS+ from the courses below, using TSS\'s grade points. Not an official GPA.'));
     },
 
-    /** "60.5": UC San Diego units and transfer credit together, as the degree audit counts them; '' without any. */
-    withTransfer() {
-      return this.transfer > 0 && !/non-degree/i.test(this.career) ? fmtUnits(Math.round((this.summary.total.passed + this.transfer) * 100) / 100) : '';
-    },
-
     renderCumulative() {
       const { h } = this.ctx;
       const s = this.summary;
@@ -461,11 +459,10 @@
       };
       return h('div', { class: 'tssp-ah' },
         h('table', { class: 'tssp-ah-table' },
-          h('thead', {}, h('tr', {}, h('th', {}, 'Grade option'), h('th', {}, 'Attempted'), h('th', {}, 'Passed'), h('th', {}, 'GPA units'),
+          h('thead', {}, h('tr', {}, h('th', {}, 'Grade option'), h('th', {}, 'UC attempted'), h('th', {}, 'Passed'), h('th', {}, 'GPA units'),
             h('th', { class: 'tssp-ah-pts' }, 'Grade points'), h('th', {}, 'GPA'))),
           h('tbody', {}, row('Letter', s.letter), row('P/NP', s.pnp), row('Total', s.total, 'tssp-ah-total'))),
         h('div', { class: 'tssp-ah-sub' }, `Upper division units passed: ${s.upperPassed.toFixed(2)}`),
-        this.withTransfer() ? h('div', { class: 'tssp-ah-sub' }, `With transfer credit (${fmtUnits(this.transfer)} units): ${this.withTransfer()} units`) : null,
         h('details', { class: 'tssp-ah-whatif', open: this.whatIf.length > 0 },
           h('summary', {}, 'What if?'),
           h('p', { class: 'tssp-ah-note' }, 'Add courses you are taking or planning, with the grade you expect, to see your GPA after them.'),
@@ -491,11 +488,10 @@
           this.ctx.toast('Open My Academic History first.');
           return;
         }
-        const ext = sectionRecords(/^external work$/i).map((r) => ({ school: pick(r, /school|entity/i), credits: pick(r, /credit/i), date: pick(r, /date/i) })).filter((e) => e.school);
         const events = sectionRecords(/^academic events$/i).map((r) => ({ name: pick(r, /event/i), date: pick(r, /begin date|^date$/i) })).filter((e) => e.name);
         const now = new Date();
         const bytes = globalThis.TSSPlusTranscript.build({
-          student: student(), career: this.career, created: now, summary: this.summary, withTransfer: this.withTransfer(), external: ext, events
+          student: student(), career: this.career, created: now, summary: this.summary, external: this.external, events
         });
         const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const name = `academic-history-${day}.pdf`;

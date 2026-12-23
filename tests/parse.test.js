@@ -398,3 +398,21 @@ test('passFor', () => {
   assert.equal(P.passFor(passes, t, 450).known, true);
   assert.equal(P.passFor(passes, '2027/2028 fall', 150).known, false);
 });
+
+test('transfer credit is part of the units passed, not of the UC units attempted or the GPA', () => {
+  const s = P.summarizeHistory([
+    { code: 'ABC-125', grade: 'A', year: '2026/2027', session: 'Fall Quarter', attempted: '4.00', earned: '4.00', points: '16.0000' },
+    { code: 'XYZ-006', grade: 'P', year: '2026/2027', session: 'Fall Quarter', attempted: '4.00', earned: '4.00' }
+  ]);
+  const all = P.addTransfer(s, [{ school: 'Advanced Placement Credit', credits: '20.00' }, { school: 'Example College', credits: '4.50' }]);
+  assert.deepEqual([all.letter, all.pnp, all.total].map((b) => [b.attempted, b.passed, b.gpaUnits, b.gpa]),
+    [[4, 8.5, 4, 4], [4, 24, 0, null], [8, 32.5, 4, 4]]);
+  assert.equal(s.total.passed, 8);
+});
+
+test('a GPA is cut off after three decimals, as UC San Diego does', () => {
+  const term = (grades) => P.summarizeHistory(grades.map((grade, i) => ({ code: `ABC-10${i}`, grade, year: '2026/2027', session: 'Fall Quarter', units: '4.00' }))).letter.gpa;
+  assert.equal(term(['B+', 'A-', 'A+']), 3.666);
+  assert.equal(term(['A', 'A-', 'A']), 3.9);
+  assert.equal(term(['A', 'A', 'A']), 4);
+});
