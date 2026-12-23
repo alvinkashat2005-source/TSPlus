@@ -100,10 +100,22 @@ const { ctx, sw } = await launch();
   await twice.evaluate(() => {
     window.__notReloaded = true;
     sessionStorage.removeItem('tssp-stuck-reloads');
-    document.documentElement.setAttribute('data-tssp-app-crashed', String(Date.now()));
+    document.documentElement.setAttribute('data-tssp-app-crashed', `${Date.now()} YStudent-Overview`);
   });
   await twice.waitForFunction(() => !window.__notReloaded, null, { timeout: 3000 }).catch(() => {});
   check('a home page that TSS built twice is reloaded', await twice.evaluate(() => !window.__notReloaded));
+  // The same for a course page in Schedule of Classes, but only while that is the page in front.
+  await twice.waitForFunction(() => document.getElementById('tssplus-root'));
+  await twice.evaluate(() => {
+    window.__notReloaded = true;
+    sessionStorage.removeItem('tssp-stuck-reloads');
+    document.documentElement.setAttribute('data-tssp-app-crashed', `${Date.now()} YSchedule-view`);
+  });
+  await twice.waitForTimeout(1000);
+  check('a course page TSS could not make does not reload the home page', await twice.evaluate(() => !!window.__notReloaded));
+  await twice.evaluate(() => { location.hash = '#YSchedule-view?sap-app-origin-hint=&/COURSE'; });
+  await twice.waitForFunction(() => !window.__notReloaded, null, { timeout: 3000 }).catch(() => {});
+  check('...but does reload Schedule of Classes', await twice.evaluate(() => !window.__notReloaded));
   await twice.close();
 
   const slow = await ctx.newPage();

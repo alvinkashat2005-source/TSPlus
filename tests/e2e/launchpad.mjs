@@ -12,7 +12,7 @@ const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewp
     Container: { adapter: { config: { bootTheme: { theme: 'custom_evening', root: 'https://tss.ucsd.edu/themes' },
       ranges: { theme: { custom_horizon: { themeRoot: 'https://tss.ucsd.edu/themes' }, custom_evening: { themeRoot: 'https://tss.ucsd.edu/themes' } } } } } },
     UserInfo: { adapter: { config: { themes: [{ id: 'custom_evening', name: 'UCSD Evening Horizon' }, { id: 'custom_horizon', name: 'UCSD Morning Horizon' }] } } } },
-  applications: ${JSON.stringify({ 'YStudent-Overview': app('over', 'Student Overview'), 'YStudent-myHolds': app('holds', 'My Holds') })} };</script>
+  applications: ${JSON.stringify({ 'YStudent-Overview': app('over', 'Student Overview'), 'YStudent-myHolds': app('holds', 'My Holds'), 'YSchedule-view': app('soc', 'Schedule of Classes') })} };</script>
 <script src="${UI5}/test-resources/sap/ushell/bootstrap/sandbox.js"></script>
 <script id="sap-ui-bootstrap" src="${UI5}/resources/sap-ui-core.js" data-sap-ui-theme="custom_evening" data-sap-ui-theme-roots='{"custom_evening":"https://tss.ucsd.edu/themes/UI5/"}' data-sap-ui-libs="sap.m,sap.ushell,sap.f" data-sap-ui-async="true" data-sap-ui-compatVersion="edge"></script>
 <script>const t = setInterval(() => {
@@ -23,6 +23,23 @@ const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewp
 const component = (name, text) => `sap.ui.define(['sap/ui/core/UIComponent', 'sap/m/Page', 'sap/m/Text'], (U, P, T) => U.extend('mock.${name}.Component', {
   metadata: { interfaces: ['sap.ui.core.IAsyncContentCreation'] }, createContent() { return new P(this.createId('page'), { title: '${text}', content: [new T({ text: '${text}' })] }); } }))`;
 
+// Schedule of Classes: the app is up at once and makes its course page a moment later, behind loading bars. That page has
+// a list inside a list, whose inner item has an id of its own. UI5 never destroys that item (its log says so: "The
+// framework won't destroy the template ... duplicate IDs"), so once the app has been left, the page cannot be made
+// again: "adding element with duplicate id", and the loading bars stay.
+const schedule = `sap.ui.define(['sap/ui/core/UIComponent', 'sap/ui/core/mvc/XMLView', 'sap/ui/model/json/JSONModel', 'sap/m/Page', 'sap/m/Text'], (U, V, M, P, T) => U.extend('mock.soc.Component', {
+  metadata: { interfaces: ['sap.ui.core.IAsyncContentCreation'] }, createContent() {
+    const page = new P(this.createId('page'), { title: 'Schedule of Classes', content: [new T({ text: 'LOADING BARS' })] });
+    setTimeout(() => V.create({ id: 'customer.schedule.soc.yucsdsoc::YUCSD_CON_MODULEObjectPage', definition: \`<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">
+      <VBox items="{/sections}"><VBox><Text text="{name}"/><HBox id="socEventKeyBox" items="{events}"><Text id="socEventKeyText" text="{text}"/></HBox></VBox></VBox></mvc:View>\` }).then((view) => {
+      view.setModel(new M({ sections: [{ name: 'ABC-125 A00', events: [{ text: 'LECTURE TIMES' }] }, { name: 'ABC-125 B00', events: [{ text: 'OTHER TIMES' }] }] }));
+      if (page.bIsDestroyed) return view.destroy();
+      page.removeAllContent();
+      page.addContent(view);
+    }, () => {}), 300);
+    return page;
+  } }))`;
+
 async function run(kind) {
   const phone = kind === 'phone';
   const { ctx, sw } = await launch(phone ? { viewport: { width: 384, height: 719 }, hasTouch: true, args: ['--touch-events=enabled'],
@@ -31,6 +48,7 @@ async function run(kind) {
     const url = r.request().url();
     if (/mock\/over\/.*Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: component('over', 'THE HOME PAGE') });
     if (/mock\/holds\/.*Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: component('holds', 'THE HOLDS PAGE') });
+    if (/mock\/soc\/.*Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: schedule });
     // UCSD's two themes, played by SAP's light and dark ones.
     const theme = /\/themes\/UI5\/(.+\/themes\/)custom_(horizon|evening)\/(.*)$/.exec(url);
     if (theme) {
@@ -87,7 +105,31 @@ async function run(kind) {
     const s = await state();
     check(`${kind}: home by the ${name} is one move, straight there`, s.home && JSON.stringify(s.moves) === '["#YStudent-Overview"]', JSON.stringify(s));
   }
-  check(`${kind}: no reload was needed`, (await p.evaluate(() => sessionStorage.getItem('tssp-stuck-reloads'))) === null);
+  // Schedule of Classes again and again, as with "Go To Enrollment" and back.
+  await p.evaluate(() => { window.sameLoad = true; });
+  const visits = [];
+  for (const wait of [1500, 1500, 150, 1500]) {
+    await p.evaluate(() => { location.hash = '#YSchedule-view'; });
+    await p.waitForSelector('text=LECTURE TIMES >> visible=true', { timeout: 6000 }).catch(() => {});
+    visits.push(await p.evaluate(() => /LECTURE TIMES/.test(document.body.innerText) && window.sameLoad === true));
+    await p.evaluate(() => { location.hash = '#YStudent-myHolds'; });
+    await p.waitForTimeout(wait);
+  }
+  check(`${kind}: Schedule of Classes shows a course on every visit, not just the first`, visits.every(Boolean), JSON.stringify(visits));
+  const kept = await p.evaluate(() => sap.ui.require('sap/ui/core/Element').registry.filter((e, id) => id.startsWith('customer.schedule.soc.')).length);
+  check(`${kind}: ...and leaves nothing behind`, kept === 0, String(kept));
+  // Something of it left behind all the same: TSS cannot make the page, and one reload brings it.
+  await p.evaluate(() => {
+    new (sap.ui.require('sap/m/Text'))('customer.schedule.soc.yucsdsoc::YUCSD_CON_MODULEObjectPage--socEventKeyText');
+    location.hash = '#YSchedule-view';
+  });
+  await p.waitForFunction(() => !window.sameLoad && /LECTURE TIMES/.test(document.body?.innerText || ''), null, { timeout: 25000 }).catch(() => {});
+  check(`${kind}: a course page TSS could not make comes back with one reload`, await p.evaluate(() => /LECTURE TIMES/.test(document.body.innerText) && !window.sameLoad &&
+    JSON.parse(sessionStorage.getItem('tssp-stuck-reloads') || '[]').length <= 1));
+  await p.evaluate(() => { sessionStorage.removeItem('tssp-stuck-reloads'); location.hash = '#YStudent-Overview'; });
+  await p.waitForSelector('text=THE HOME PAGE >> visible=true', { timeout: 10000 }).catch(() => {});
+  await p.waitForTimeout(800);
+  check(`${kind}: no other reload was needed`, (await p.evaluate(() => sessionStorage.getItem('tssp-stuck-reloads'))) === null);
 
   await tap('#userActionsMenuHeaderButton');
   await p.waitForSelector('#sapUshellUserActionsMenuPopover li[id$="-userSettingsBtn"]');

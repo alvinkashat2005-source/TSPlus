@@ -16,7 +16,8 @@
  * What TS+ does: My Home goes out of sight the moment it shows in place of the
  * page the address names, and if the page does not come by itself the tab
  * reloads. It reloads right away when TSS said it failed to load or close an
- * app, or built the Student Overview twice (main-world.js): nothing else helps.
+ * app, or built the Student Overview or a course page in Schedule of Classes twice
+ * (main-world.js): nothing else helps.
  * It used to ask TSS for the page again first; TSS was often still building it,
  * and that crashed it. The usual cause, two quick address changes on the way
  * home, is now prevented (main-world.js, "One way home").
@@ -24,9 +25,9 @@
  * An app that is on its way is left alone: its component exists (made since the
  * last address change) or its files are being fetched (main-world.js knows both).
  *
- * To never loop, it reloads at most three times in a row; once a page has stayed
- * up for a few seconds the count starts over. After that it only offers a
- * Reload button.
+ * To never loop, it reloads at most three times in a row (once a page has stayed up
+ * for a few seconds that count starts over) and eight times in ten minutes. After
+ * that it only offers a Reload button.
  */
 (function () {
   const MY_HOME = '[id$="homeApp-component---myhome"]';
@@ -45,9 +46,12 @@
   const BROKEN_MS = 300; // the same for an app it failed to close
   const BROKEN_FRESH_MS = 60 * 1000;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUshellLoadingDialog';
-  const KEY = 'tssp-stuck-reloads';
+  const KEY = 'tssp-stuck-reloads'; // in a row
   const WINDOW_MS = 2 * 60 * 1000;
   const MAX_RELOADS = 3;
+  const ALL_KEY = 'tssp-stuck-all'; // whether or not a page was fine in between
+  const ALL_WINDOW_MS = 10 * 60 * 1000;
+  const MAX_ALL = 8;
   const COVER = 'tssp-wrongpage'; // hides My Home (page.css)
 
   /** On screen, whether or not TS+ made it see-through. */
@@ -96,10 +100,13 @@
       return Boolean(at) && Date.now() - at < BROKEN_FRESH_MS;
     },
 
-    /** TSS built the Student Overview a second time over its old self: cards stay empty until a reload. */
+    /**
+     * TSS made an app a second time over what was left of it (main-world.js notes which): the Student
+     * Overview's cards stay empty, or a course in Schedule of Classes stays on its loading bars.
+     */
     crashed() {
-      const at = Number(document.documentElement.getAttribute('data-tssp-app-crashed') || 0);
-      return Boolean(at) && Date.now() - at < BROKEN_FRESH_MS && /^#YStudent-Overview/.test(location.hash);
+      const [at, app] = (document.documentElement.getAttribute('data-tssp-app-crashed') || '').split(' ');
+      return Boolean(app) && Date.now() - Number(at) < BROKEN_FRESH_MS && location.hash.startsWith(`#${app}`);
     },
 
     /** TSS's own error box: "App could not be opened because the SAP UI5 component of the application could not be loaded." */
@@ -116,10 +123,10 @@
       return document.documentElement.hasAttribute('data-tssp-app-loading');
     },
 
-    recent() {
+    recent(key, ms) {
       try {
-        const list = JSON.parse(sessionStorage.getItem(KEY) || '[]');
-        return list.filter((t) => Date.now() - t < WINDOW_MS);
+        const list = JSON.parse(sessionStorage.getItem(key) || '[]');
+        return list.filter((t) => Date.now() - t < ms);
       } catch (_) {
         return [];
       }
@@ -158,11 +165,13 @@
 
     reload() {
       this.done = true;
-      const recent = this.recent();
+      const recent = this.recent(KEY, WINDOW_MS);
+      const all = this.recent(ALL_KEY, ALL_WINDOW_MS);
       let counted = false;
-      if (recent.length < MAX_RELOADS) {
+      if (recent.length < MAX_RELOADS && all.length < MAX_ALL) {
         try {
           sessionStorage.setItem(KEY, JSON.stringify([...recent, Date.now()]));
+          sessionStorage.setItem(ALL_KEY, JSON.stringify([...all, Date.now()]));
           counted = true;
         } catch (_) {
           counted = false; // cannot count reloads here, so do not reload by ourselves

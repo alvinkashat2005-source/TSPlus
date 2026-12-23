@@ -154,7 +154,7 @@
   /** The home page is up and in one piece, so going there again has nothing to do. */
   const homeIsFine = () => {
     const wrong = document.querySelector('[id$="homeApp-component---myhome"]');
-    return !(wrong && wrong.getClientRects().length) && !document.documentElement.hasAttribute('data-tssp-app-crashed');
+    return !(wrong && wrong.getClientRects().length) && !(document.documentElement.getAttribute('data-tssp-app-crashed') || '').endsWith(STUDENT);
   };
   if (homeKnown && (isShellHome(location.hash) || /^#?$/.test(location.hash))) {
     document.documentElement.setAttribute('data-tssp-arrived', ''); // session.js: this visit began at the front door
@@ -168,8 +168,8 @@
     const to = location.hash;
     if (!isShellHome(to) && !isStudentHome(to)) return;
     if (isStudentHome(from) && from !== to) {
-      if (homeIsFine()) history.replaceState(history.state, '', from); // TSS sees no change
-      else location.reload();
+      history.replaceState(history.state, '', from); // TSS sees no change
+      if (!homeIsFine()) document.documentElement.setAttribute('data-tssp-app-crashed', `${Date.now()} ${STUDENT}`); // stuck.js reloads, a few times at most
     } else if (isShellHome(to)) {
       history.replaceState(history.state, '', `#${STUDENT}`);
     }
@@ -210,9 +210,12 @@
    * properly"). After that it shows the My Home screen in place of the app the
    * address names. The time goes on <html> so TS+'s stuck-page fix can reload.
    * The Student Overview built a second time over its old self leaves cards
-   * empty, with My Home nowhere in sight: that is noted separately.
+   * empty, with My Home nowhere in sight, and a course in Schedule of Classes stays
+   * on its loading bars: those are noted separately, with the app.
    */
-  const CRASHED_RE = /adding element with duplicate id 'application-YStudent-Overview-component---card/i;
+  const SCHEDULE = 'YSchedule-view';
+  const SCHEDULE_IDS = 'customer.schedule.soc.'; // what the ids in Schedule of Classes begin with
+  const CRASHED_RE = /adding element with duplicate id '(application-YStudent-Overview-component---card|customer\.schedule\.soc\.)/i;
   const FLP_BROKEN_RE = /exception when trying to close sapui5 application/i;
   let logTries = 0;
   const logWait = setInterval(() => {
@@ -226,13 +229,42 @@
           if (entry && FLP_BROKEN_RE.test(String(entry.message || ''))) {
             document.documentElement.setAttribute('data-tssp-flp-broken', String(Date.now()));
           }
-          if (entry && CRASHED_RE.test(String(entry.message || ''))) document.documentElement.setAttribute('data-tssp-app-crashed', String(Date.now()));
+          const crashed = entry && CRASHED_RE.exec(String(entry.message || ''));
+          if (crashed) document.documentElement.setAttribute('data-tssp-app-crashed', `${Date.now()} ${crashed[1].startsWith(SCHEDULE_IDS) ? SCHEDULE : STUDENT}`);
         }
       });
     } catch (_) {
       /* UI5 not there yet */
     }
   }, 500);
+
+  /*
+   * TSS can show a course in Schedule of Classes only once per page load. Its course page
+   * has a list item with an id of its own that UI5 never destroys (UI5's log: "The framework
+   * won't destroy the template. This could cause errors (e.g. duplicate IDs)"), so after the
+   * app was left and opened again, the page cannot be made: "adding element with duplicate id
+   * '...socEventKeyText'", and its grey loading bars stay. That happens without TS+ too, but
+   * "Go To Enrollment" in this tab (below) leaves the app all the time. So whatever is left
+   * of the app once TSS has closed it is destroyed as well.
+   */
+  window.addEventListener('hashchange', (e) => {
+    if (appOf(new URL(e.oldURL).hash) !== SCHEDULE || appOf(location.hash) === SCHEDULE) return;
+    try {
+      const Component = sap.ui.require('sap/ui/core/Component');
+      const Element = sap.ui.require('sap/ui/core/Element');
+      const app = Component.registry.get(`application-${SCHEDULE}-component`);
+      const its = Element.registry.filter((el, id) => id.startsWith(SCHEDULE_IDS));
+      let tries = 0;
+      const closed = setInterval(() => {
+        if (++tries > 600) clearInterval(closed); // a minute, and TSS still keeps the app
+        if (app && !app.bIsDestroyed) return;
+        clearInterval(closed);
+        for (const el of its) if (!el.bIsDestroyed) el.destroy();
+      }, 100);
+    } catch (_) {
+      /* UI5 is not what we expect: stuck.js reloads if the page cannot be made */
+    }
+  });
 
   /*
    * Is TSS opening the app in the address right now? For the wrong-page fix

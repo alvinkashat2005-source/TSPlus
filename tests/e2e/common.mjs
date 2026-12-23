@@ -39,6 +39,20 @@ export async function launch({ ext = extPath, args = [], ...options } = {}) {
   return { ctx, sw, setSettings };
 }
 
+/** A copy of the extension with other times in one file ({ NAME_MS: 300 }), so a long wait can be tested in seconds. */
+export function quicker(file, times) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-quick-'));
+  for (const part of ['manifest.json', 'src', 'icons']) fs.cpSync(path.join(extPath, part), path.join(dir, part), { recursive: true });
+  let code = fs.readFileSync(path.join(dir, file), 'utf8');
+  for (const [name, ms] of Object.entries(times)) {
+    const re = new RegExp(`const ${name} = [^;]+;`);
+    if (!re.test(code)) throw new Error(`${file} has no ${name}`);
+    code = code.replace(re, `const ${name} = ${ms};`);
+  }
+  fs.writeFileSync(path.join(dir, file), code);
+  return dir;
+}
+
 let failures = 0;
 export const fail = () => { failures++; };
 export const check = (name, ok, extra = '') => {

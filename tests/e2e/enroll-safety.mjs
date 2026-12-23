@@ -3,9 +3,8 @@
 // left in the document, two tabs. All on made-up pages (mock-pass.html); the test says how TSS
 // treats each class. Run after `npm run build`: node tests/e2e/enroll-safety.mjs
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { launch, extPath, here, check, done } from './common.mjs';
+import { launch, quicker, here, check, done } from './common.mjs';
 
 const mock = fs.readFileSync(path.join(here, 'mock-pass.html'), 'utf8');
 const pkg = (n) => `#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/${n}/00000000/0/0/2026/3/?`;
@@ -14,20 +13,7 @@ const item = (n) => ({ key: keyOf(n), hash: pkg(n).slice(1), code: `ABC-${n}`, t
   blocked: '', termLabel: '2026/2027 - Winter Quarter', term: '2026/2027 winter', savedAt: 1 });
 const FAST = { loadMs: 100, answerMs: 100 };
 
-/** A copy of the extension with shorter waits in pass.js, so a time limit can be tested in seconds. */
-function quicker(times) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-quick-'));
-  for (const part of ['manifest.json', 'src', 'icons']) fs.cpSync(path.join(extPath, part), path.join(dir, part), { recursive: true });
-  const file = path.join(dir, 'src/content/features/pass.js');
-  let code = fs.readFileSync(file, 'utf8');
-  for (const [name, ms] of Object.entries(times)) {
-    const re = new RegExp(`const ${name} = [^;]+;`);
-    if (!re.test(code)) throw new Error(`pass.js has no ${name}`);
-    code = code.replace(re, `const ${name} = ${ms};`);
-  }
-  fs.writeFileSync(file, code);
-  return dir;
-}
+const PASS = 'src/content/features/pass.js';
 
 /** A browser with these classes saved and a pass open, on the home page. */
 async function world({ ext, classes = [], say = {} } = {}) {
@@ -159,7 +145,7 @@ const groups = {
 
   // ---------- Another class on screen ----------
   async leaving() {
-    const w = await world({ ext: quicker({ GREY_MS: 3000 }), classes: [210, 211], say: { 210: { loadMs: 100, grey: true }, 211: { loadMs: 100 } } });
+    const w = await world({ ext: quicker(PASS, { GREY_MS: 3000 }), classes: [210, 211], say: { 210: { loadMs: 100, grey: true }, 211: { loadMs: 100 } } });
     await w.row(210).locator('.tssp-pass-go').click();
     const grey = await w.outcome(210);
     check('a greyed out class: "Open and enroll" is offered', grey.state === 'blocked' && /greyed out/.test(grey.text), JSON.stringify(grey));
@@ -223,7 +209,7 @@ const groups = {
 
   // ---------- Time limits ----------
   async greyForever() {
-    const w = await world({ ext: quicker({ GREY_MS: 2500 }), classes: [218] });
+    const w = await world({ ext: quicker(PASS, { GREY_MS: 2500 }), classes: [218] });
     await w.openAndEnroll(218, { loadMs: 100, greyAfterPick: true, greyMs: 9000 });
     await w.page.waitForTimeout(6500);
     check('"Open and enroll" ends when Enroll / Save stays greyed out after the grading pick', /ABC-218: .*greyed out/.test(await w.toasts()), await w.toasts());
@@ -234,7 +220,7 @@ const groups = {
 
   async lateFrame() {
     // The hidden page's own steps together must not outlast the home page's patience.
-    const w = await world({ ext: quicker({ LOAD_MS: 4000, ANSWER_MS: 1500 }), classes: [219, 220], say: { 219: { loadMs: 100, greyAfterPick: true, greyMs: 14700 }, 220: { loadMs: 100, answerMs: 5000 } } });
+    const w = await world({ ext: quicker(PASS, { LOAD_MS: 4000, ANSWER_MS: 1500 }), classes: [219, 220], say: { 219: { loadMs: 100, greyAfterPick: true, greyMs: 14700 }, 220: { loadMs: 100, answerMs: 5000 } } });
     await w.row(219).locator('.tssp-pass-go').click();
     const r = await w.outcome(219, 40000);
     const before = (await w.pressed()).length;
