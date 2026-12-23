@@ -475,6 +475,53 @@
     document.dispatchEvent(new CustomEvent('tssplus:classes', { detail: JSON.stringify(entries) }));
   });
 
+  /*
+   * Academic History's tables of courses, shown or not (history.js). On
+   * computers TSS's "By Quarter" list can leave a whole quarter out while its
+   * "By Course" table has it. Only what the tables say is read: column titles and cells.
+   */
+  function controlText(c, depth) {
+    if (!c || depth > 4) return '';
+    for (const get of ['getText', 'getTitle', 'getNumber']) {
+      const v = typeof c[get] === 'function' ? c[get]() : '';
+      if (typeof v === 'string' && v.trim()) return v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    const kids = typeof c.getItems === 'function' ? c.getItems() : typeof c.getContent === 'function' ? c.getContent() : [];
+    return (Array.isArray(kids) ? kids : []).map((k) => controlText(k, depth + 1)).filter(Boolean).join(' ');
+  }
+  function controls(type) {
+    const Element = sap.ui.require && sap.ui.require('sap/ui/core/Element');
+    return Element && Element.registry ? Element.registry.filter((c) => c.isA(type)) : [];
+  }
+  document.addEventListener('tssplus:read-courses', () => {
+    let tables = [];
+    try {
+      if (ui5Ready()) {
+        tables = controls('sap.m.Table').map((t) => ({ heads: t.getColumns().map((c) => controlText(c.getHeader(), 0).replace(/:$/, '')), t }))
+          .filter(({ heads }) => ['course', 'grade', 'year', 'session'].every((x) => heads.some((k) => k.toLowerCase().replace(/^academic /, '') === x)))
+          .map(({ heads, t }) => ({ heads, rows: t.getItems().filter((i) => typeof i.getCells === 'function').map((i) => i.getCells().map((c) => controlText(c, 0))) }));
+      }
+    } catch (_) {
+      tables = [];
+    }
+    document.dispatchEvent(new CustomEvent('tssplus:courses', { detail: JSON.stringify(tables) }));
+  });
+  // Switches Academic History between "By Quarter" and "By Course" as a click would. detail: the button's text.
+  document.addEventListener('tssplus:history-view', (e) => {
+    try {
+      const want = String(e.detail || '');
+      if (!/^By (Quarter|Course)$/.test(want) || !ui5Ready()) return;
+      for (const seg of controls('sap.m.SegmentedButton')) {
+        const items = seg.getItems();
+        const item = items.find((i) => i.getText() === want);
+        if (!item || items.length !== 2 || !items.every((i) => /^By (Quarter|Course)$/.test(i.getText())) || !seg.getDomRef()) continue;
+        if (seg.getSelectedItem() !== item.getId() && item.oButton) item.oButton.firePress();
+      }
+    } catch (_) {
+      /* the page stays as it is */
+    }
+  });
+
   // Presses one of TSS's own buttons by id, as a tap would (enrollment page field boxes).
   // On touch phones UI5 ignores clicks sent from script, so this goes through UI5 itself.
   document.addEventListener('tssplus:press', (e) => {

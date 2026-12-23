@@ -1090,6 +1090,16 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
   padding: 8px 0;
   border-bottom: 1px solid var(--tssp-line);
 }
+/* A quarter TSS leaves out of its own list, with its courses. */
+.tssp-ah-term:has(> .tssp-ah-left) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.tssp-ah-left {
+  flex: 1 0 100%;
+  color: var(--tssp-label);
+  font-size: 0.8125rem;
+}
 .tssp-ah-term-name {
   font-weight: 600;
 }

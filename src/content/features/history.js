@@ -18,6 +18,13 @@
  * (Course, Course Title, Units, Grading Option, Grade, Grade Points) under a
  * "2026/2027 Fall Quarter" title, already newest first. TS+ reads all of them.
  *
+ * That "By Quarter" list is not always whole: TSS was seen leaving a quarter
+ * out of it while its own course table, the one phones get and
+ * computers show under "By Course", had them, as did the degree audit. So on
+ * computers TS+ counts from that table: read through UI5 (main-world.js) if TSS
+ * has it at hand, or by switching to "By Course" and back once. A quarter TSS
+ * leaves out is listed with its courses. Failing all that, a note says what to do.
+ *
  * "Transcript PDF" saves an unofficial transcript laid out like TritonLink's
  * (shared/transcript.js). Everything is computed on the phone from what the
  * page shows; nothing is sent anywhere. Structure from a snapshot of the real
@@ -37,6 +44,7 @@
     units: /^units$/i,
     points: /^grade points$/i
   };
+  const LOOK_MS = 4000; // how long "By Course" gets to fill
   const UNIT_CHOICES = [1, 2, 3, 4, 5, 6, 8, 12];
   const WHAT_IF_GRADES = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'F'];
 
@@ -123,6 +131,57 @@
     return found;
   }
 
+  /** "Undergraduate" or "Non-Degree": which record the page shows. */
+  function careerShown() {
+    const sec = sectionByTitle(/^academic history$/i);
+    return text(sec && sec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';
+  }
+
+  const courseKey = (c) => `${c.code}|${globalThis.TSSPlusParse.termOf(c.session, c.year).label}`;
+  const keysOf = (courses) => new Set(courses.map(courseKey));
+
+  /** TSS's whole course table as UI5 has it, shown or not: a list of courses, or null. */
+  function readWholeList(byTerm) {
+    let tables = [];
+    const got = (e) => { try { tables = JSON.parse(e.detail) || []; } catch (_) { tables = []; } };
+    document.addEventListener('tssplus:courses', got);
+    document.dispatchEvent(new CustomEvent('tssplus:read-courses'));
+    document.removeEventListener('tssplus:courses', got);
+    for (const { heads, rows } of tables) {
+      const courses = rows.map((cells) => {
+        const rec = Object.fromEntries(heads.map((k, i) => [k, cells[i] || '']));
+        return Object.fromEntries(Object.entries(FIELDS).map(([f, re]) => [f, pick(rec, re)]));
+      }).filter((c) => c.code && c.year && c.session);
+      if (covers(courses, byTerm)) return courses;
+    }
+    return null;
+  }
+
+  /** Is this list about the same record (not the other tab's), and at least as long? */
+  function covers(courses, byTerm) {
+    const keys = keysOf(courses);
+    const mine = [...keysOf(byTerm)];
+    return courses.length >= byTerm.length && mine.length > 0 && mine.filter((k) => keys.has(k)).length >= mine.length * 0.8;
+  }
+
+  /** The whole list, plus anything only the quarters have; a grade the quarters show wins. */
+  function together(byTerm, whole) {
+    const shown = new Map(byTerm.map((c) => [courseKey(c), c]));
+    const keys = keysOf(whole);
+    return [
+      ...whole.map((c) => {
+        const o = shown.get(courseKey(c));
+        return o ? { ...c, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)) } : c;
+      }),
+      ...byTerm.filter((c) => !keys.has(courseKey(c)))
+    ];
+  }
+
+  /** Units earned elsewhere (AP, other colleges), from External Work's "Total Credits". */
+  function transferUnits() {
+    return sectionRecords(/^external work$/i).reduce((sum, r) => sum + (parseFloat(pick(r, /^total credits?$/i)) || 0), 0);
+  }
+
   function student() {
     const title = document.querySelector('.sapUxAPObjectPageHeaderTitle');
     const name = text(title && title.querySelector('[role=heading]'));
@@ -164,6 +223,9 @@
     },
     stop() {
       this.unsub && this.unsub();
+      clearInterval(this.lookTimer);
+      if (this.switching) document.dispatchEvent(new CustomEvent('tssplus:history-view', { detail: 'By Quarter' }));
+      this.switching = false;
       this.clear();
       delete this.ctx.features.history;
     },
@@ -185,8 +247,9 @@
     },
 
     apply() {
-      if (!document.body) return;
+      if (!document.body || this.switching) return;
       this.found = findCourses();
+      if (this.found) this.complete();
       if (!this.found) {
         if (document.querySelector('[data-tssp-ah]')) this.clear();
         return;
@@ -194,6 +257,7 @@
       const P = globalThis.TSSPlusParse;
       if (!this.found.perTerm) this.sortRows(this.found.table); // terms with their own tables are in order already
       this.summary = P.summarizeHistory(this.found.courses);
+      this.transfer = transferUnits();
       const historySec = sectionByTitle(/^academic history$/i) || this.found.table.closest('.sapUxAPObjectPageSection');
       this.career = text(historySec && historySec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';
 
@@ -208,6 +272,65 @@
       const cumNote = placeholder(sectionByTitle(/^cumulative summary$/i), /future release/i);
       if (cumNote) this.place('cumulative', cumNote, true, () => this.renderCumulative());
       else document.querySelector('[data-tssp-ah="cumulative"]')?.remove();
+    },
+
+    /** Computers: makes the quarters' courses whole from TSS's own course table (see the top). */
+    complete() {
+      const P = globalThis.TSSPlusParse;
+      const { found } = this;
+      const career = careerShown();
+      this.whole = this.whole || {};
+      this.left = [];
+      this.unsure = false;
+      if (!found.perTerm) {
+        // "By Course" is showing: remember it for when you go back to "By Quarter".
+        if (found.courses.length && found.courses.every((c) => c.year && c.session)) this.whole[career] = found.courses;
+        return;
+      }
+      const byTerm = found.courses;
+      const terms = new Set(byTerm.map((c) => P.termOf(c.session, c.year).label));
+      let whole = readWholeList(byTerm);
+      if (whole) this.whole[career] = whole;
+      else if (this.whole[career] && covers(this.whole[career], byTerm)) {
+        // Read a while ago: only for quarters TSS leaves out, so a course you dropped since does not come back.
+        whole = this.whole[career].filter((c) => !terms.has(P.termOf(c.session, c.year).label));
+      }
+      if (!whole) {
+        this.unsure = true;
+        this.lookByCourse(career);
+        return;
+      }
+      found.courses = together(byTerm, whole);
+      this.left = [...new Set(found.courses.map((c) => P.termOf(c.session, c.year).label))].filter((t) => !terms.has(t));
+    },
+
+    /** Switches TSS to "By Course", reads its table and switches back; once per record. */
+    lookByCourse(career) {
+      this.looked = this.looked || new Set();
+      const buttons = [...document.querySelectorAll('.sapMSegBBtn')].filter((b) => shown(b) && /^By (Quarter|Course)$/.test(text(b)));
+      const quarter = buttons.find((b) => text(b) === 'By Quarter');
+      if (this.looked.has(career) || buttons.length !== 2 || !quarter.classList.contains('sapMSegBBtnSel')) return;
+      this.looked.add(career);
+      this.switching = true;
+      const view = (name) => document.dispatchEvent(new CustomEvent('tssplus:history-view', { detail: name }));
+      const began = Date.now();
+      let size = -1;
+      view('By Course');
+      this.lookTimer = setInterval(() => {
+        const now = careerShown() === career ? findCourses() : null;
+        const list = now && !now.perTerm ? now.courses : [];
+        // The same length twice in a row: TSS is done filling it.
+        const settled = list.length > 0 && list.length === size;
+        size = list.length;
+        if (settled) this.whole[career] = list;
+        if (!settled && Date.now() - began < LOOK_MS) return;
+        clearInterval(this.lookTimer);
+        view('By Quarter');
+        this.lookTimer = setTimeout(() => {
+          this.switching = false;
+          this.apply();
+        }, 300);
+      }, 150);
     },
 
     /**
@@ -277,7 +400,7 @@
     /** Puts a box after a TSS note (hiding the note) or before an element, re-rendering only when its numbers change. */
     place(kind, anchor, replacesNote, render) {
       let box = document.querySelector(`[data-tssp-ah="${kind}"]`);
-      const sig = JSON.stringify([this.summary, this.career, kind === 'cumulative' ? this.whatIf : null]);
+      const sig = JSON.stringify([this.summary, this.career, this.transfer, this.left, this.unsure, kind === 'cumulative' ? this.whatIf : null]);
       const where = replacesNote ? anchor.nextElementSibling : anchor.previousElementSibling;
       if (box && where !== box) {
         box.remove();
@@ -304,7 +427,7 @@
           h('div', { class: 'tssp-ah-gpa' },
             h('span', { class: 'tssp-ah-big' }, gpa == null ? 'No GPA yet' : gpa.toFixed(3)),
             h('span', { class: 'tssp-ah-label' }, [gpa == null ? '' : 'GPA', this.career].filter(Boolean).join(' · ')),
-            h('span', { class: 'tssp-ah-sub' }, `${fmtUnits(s.total.passed)} units passed · ${fmtUnits(s.letter.gpaUnits)} GPA units`)),
+            h('span', { class: 'tssp-ah-sub' }, `${fmtUnits(s.total.passed)} units passed · ${fmtUnits(s.letter.gpaUnits)} GPA units${this.withTransfer() ? ` · ${this.withTransfer()} with transfer credit` : ''}`)),
           h('button', { type: 'button', class: 'tssp-ah-btn', onclick: () => this.downloadPdf() }, 'Transcript PDF')),
         h('div', { class: 'tssp-ah-terms', role: 'list' }, terms.map((t) => {
           const pending = t.courses.every((c) => !c.grade);
@@ -312,9 +435,17 @@
             h('span', { class: 'tssp-ah-term-name' }, t.label),
             h('span', { class: 'tssp-ah-term-nums' }, pending ? `${t.courses.length} course${t.courses.length === 1 ? '' : 's'} in progress`
               : [`${fmtUnits(t.passed)} units`, t.gpa == null ? 'P/NP only' : `GPA ${t.gpa.toFixed(3)}`,
-                t.courses.some((c) => !c.grade) ? `${t.courses.filter((c) => !c.grade).length} in progress` : ''].filter(Boolean).join(' · ')));
+                t.courses.some((c) => !c.grade) ? `${t.courses.filter((c) => !c.grade).length} in progress` : ''].filter(Boolean).join(' · ')),
+            (this.left || []).includes(t.label) ? h('span', { class: 'tssp-ah-left' },
+              `${t.courses.map((c) => `${c.code} ${c.grade || 'in progress'}`).join(', ')}. TSS leaves this quarter out of the list below.`) : null);
         })),
+        this.unsure ? h('div', { class: 'tssp-ah-note tssp-ah-unsure' }, 'TSS\'s By Quarter list can leave a quarter out. If one is missing, press By Course below and TS+ will count everything.') : null,
         h('div', { class: 'tssp-ah-note' }, 'Calculated by TS+ from the courses below, using TSS\'s grade points. Not an official GPA.'));
+    },
+
+    /** "60.5": UC San Diego units and transfer credit together, as the degree audit counts them; '' without any. */
+    withTransfer() {
+      return this.transfer > 0 && !/non-degree/i.test(this.career) ? fmtUnits(Math.round((this.summary.total.passed + this.transfer) * 100) / 100) : '';
     },
 
     renderCumulative() {
@@ -334,6 +465,7 @@
             h('th', { class: 'tssp-ah-pts' }, 'Grade points'), h('th', {}, 'GPA'))),
           h('tbody', {}, row('Letter', s.letter), row('P/NP', s.pnp), row('Total', s.total, 'tssp-ah-total'))),
         h('div', { class: 'tssp-ah-sub' }, `Upper division units passed: ${s.upperPassed.toFixed(2)}`),
+        this.withTransfer() ? h('div', { class: 'tssp-ah-sub' }, `With transfer credit (${fmtUnits(this.transfer)} units): ${this.withTransfer()} units`) : null,
         h('details', { class: 'tssp-ah-whatif', open: this.whatIf.length > 0 },
           h('summary', {}, 'What if?'),
           h('p', { class: 'tssp-ah-note' }, 'Add courses you are taking or planning, with the grade you expect, to see your GPA after them.'),
@@ -363,13 +495,13 @@
         const events = sectionRecords(/^academic events$/i).map((r) => ({ name: pick(r, /event/i), date: pick(r, /begin date|^date$/i) })).filter((e) => e.name);
         const now = new Date();
         const bytes = globalThis.TSSPlusTranscript.build({
-          student: student(), career: this.career, created: now, summary: this.summary, external: ext, events
+          student: student(), career: this.career, created: now, summary: this.summary, withTransfer: this.withTransfer(), external: ext, events
         });
         const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const name = `academic-history-${day}.pdf`;
         this.ctx.download(name, bytes, 'application/pdf');
         this.lastPdf = bytes;
-        this.ctx.toast(`Saved ${name} to your downloads. It is unofficial, like TritonLink's was.`, { id: 'transcript', timeout: 5000 });
+        this.ctx.toast(this.unsure ? `Saved ${name}. TSS can leave a quarter out of its By Quarter list: check that yours are all there.` : `Saved ${name} to your downloads. It is unofficial, like TritonLink's was.`, { id: 'transcript', timeout: 5000 });
       } catch (e) {
         console.warn('[TS+] transcript PDF failed', e);
         this.ctx.toast('Could not make the transcript PDF on this page.', { id: 'transcript' });
@@ -378,6 +510,6 @@
   });
 
   function fmtUnits(n) {
-    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+    return String(Math.round(n * 100) / 100);
   }
 })();

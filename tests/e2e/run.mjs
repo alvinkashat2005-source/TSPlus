@@ -357,6 +357,50 @@ await page.waitForTimeout(300);
   check('computer: the GPA is read from a table per term', byTerm.gpa === '3.500' && /12 units passed · 8 GPA units/.test(byTerm.sub) &&
     JSON.stringify(byTerm.terms) === JSON.stringify(['Winter Quarter 2027 1 course in progress', 'Fall Quarter 2026 8 units · GPA 3.500', 'Summer Session 2 2026 4 units · P/NP only']), JSON.stringify(byTerm));
   await dp.evaluate(() => { document.getElementById('ah-terms').replaceWith(window.__ahOld); });
+
+  // TSS leaves a quarter out of "By Quarter" that its own course table has: TS+ counts it all the same.
+  const partial = (hasTable) => (async () => {
+    const q = await ctx.newPage();
+    await q.goto('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
+    await q.waitForFunction(() => document.getElementById('tssplus-root'));
+    await q.evaluate((hasTable) => {
+      const cell = (t) => `<td class="sapMListTblCell"><span class="sapMText">${t}</span></td>`;
+      const table = (heads, rows) => `<table class="sapMListTbl"><thead><tr class="sapMListTblHeader">${heads.map((x) => `<th class="sapMListTblHeaderCell" role="columnheader">${x}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr class="sapMListTblRow">${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
+      const term = (name, rows) => `<li class="sapMLIB sapFGLI"><div class="sapMTitle"><span>${name}</span></div>${table(['Course', 'Course Title', 'Units', 'Grading Option', 'Grade', 'Grade Points'], rows)}</li>`;
+      const heads = ['Course', 'Course Title', 'Grade', 'Year', 'Session', 'Acad. Level', 'Attempted', 'Earned', 'Grade Points'];
+      const all = [['ABC-101', 'Now', '', '2026/2027', 'Winter Quarter', 'Upper Division', '4.00', '0.00', ''], ['ABC-125', 'Examples', 'A', '2026/2027', 'Fall Quarter', 'Upper Division', '4.00', '4.00', '16.0000'],
+        ['XYZ-104', 'Left out', 'A-', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '4.00', '14.8000'], ['XYZ-118', 'Left out too', 'A', '2025/2026', 'Fall Quarter', 'Upper Division', '4.00', '4.00', '16.0000'], ['XYZ-010', 'Basics', 'B', '2024/2025', 'Fall Quarter', 'Lower Division', '4.00', '4.00', '12.0000']];
+      const old = [...document.querySelectorAll('table.sapMListTbl')].find((t) => /Grade/.test(t.tHead.textContent) && /Course/.test(t.tHead.textContent));
+      const box = document.createElement('div');
+      box.id = 'ah-views';
+      const quarters = '<ul>' + term('2026/2027 Winter Quarter', [['ABC-101', 'Now', '4.00', 'Letter Grade', '', '']]) + term('2026/2027 Fall Quarter', [['ABC-125', 'Examples', '4.00', 'Letter Grade', 'A', '16.0000']]) + term('2024/2025 Fall Quarter', [['XYZ-010', 'Basics', '4.00', 'Letter Grade', 'B', '12.0000']]) + '</ul>';
+      window.__views = [];
+      const show = (name) => {
+        box.innerHTML = `<ul class="sapMSegB" id="seg">${['By Quarter', 'By Course'].map((x) => `<li class="sapMSegBBtn${x === name ? ' sapMSegBBtnSel' : ''}">${x}</li>`).join('')}</ul>` + (name === 'By Quarter' ? quarters : table(heads, all));
+        window.__view = name;
+      };
+      show('By Quarter');
+      old.replaceWith(box);
+      const txt = (t) => ({ getText: () => t });
+      const list = {
+        isA: (t) => t === 'sap.m.Table', getColumns: () => heads.map((x) => ({ getHeader: () => txt(x) })), getItems: () => all.map((r) => ({ getCells: () => r.map(txt) }))
+      };
+      const items = ['By Quarter', 'By Course'].map((x) => ({ getId: () => x, getText: () => x, oButton: { firePress: () => { window.__views.push(x); show(x); } } }));
+      const seg = { isA: (t) => t === 'sap.m.SegmentedButton', getItems: () => items, getSelectedItem: () => window.__view, getDomRef: () => document.getElementById('seg') };
+      const Element = { registry: { filter: (f) => [...(hasTable ? [list] : []), seg].filter(f) } };
+      window.sap = { ui: { getCore: () => ({ isInitialized: () => true, byId: () => null }), require: (n) => (n === 'sap/ui/core/Element' ? Element : undefined) } };
+    }, hasTable);
+    await q.waitForFunction(() => /3\.675/.test(document.querySelector('.tssp-ah-big')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    await q.waitForTimeout(700);
+    const got = await q.evaluate(() => ({ gpa: document.querySelector('.tssp-ah-big')?.textContent, sub: document.querySelector('.tssp-ah-sub')?.textContent, left: document.querySelector('.tssp-ah-left')?.textContent || '',
+      terms: document.querySelectorAll('.tssp-ah-term').length, views: window.__views, view: window.__view, unsure: !!document.querySelector('.tssp-ah-unsure'), boxes: document.querySelectorAll('[data-tssp-ah=terms]').length }));
+    await q.close();
+    return got;
+  })();
+  const [quiet, looked] = [await partial(true), await partial(false)];
+  const whole = (g) => g.gpa === '3.675' && /^16 units passed · 16 GPA units/.test(g.sub) && g.terms === 4 && /^XYZ-104 A-, XYZ-118 A\. TSS leaves this quarter out/.test(g.left) && !g.unsure && g.boxes === 1 && g.view === 'By Quarter';
+  check('computer: a quarter TSS leaves out of By Quarter still counts, and is named', whole(quiet) && quiet.views.length === 0, JSON.stringify(quiet));
+  check('computer: without that table at hand, TS+ looks under By Course once and switches back', whole(looked) && looked.views.join() === 'By Course,By Quarter', JSON.stringify(looked));
   // A course page on a computer: sections in table columns, the facts as titled boxes, and labels in a form.
   await dp.evaluate(() => {
     const block = document.querySelector('.socPkgBlock');

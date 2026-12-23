@@ -125,6 +125,10 @@
     table(sumCols, [sumRow('Letter', s.letter), sumRow('P/NP', s.pnp), sumRow('TOTAL', s.total)], { boxed: false, size: 10, headerSize: 10 });
     y += 14;
     pdf.text(`Total UCSD Upper Division Units Passed: ${f2(s.upperPassed)}`, M, y, { size: 9, bold: true });
+    if (data.withTransfer) {
+      y += 13;
+      pdf.text(`Total Units with Transfer Credit: ${f2(Number(data.withTransfer))}`, M, y, { size: 9, bold: true });
+    }
     y += 18;
     for (const line of pdf.wrap('All units are quarter units. TS+ calculated these totals from the courses TSS lists under Academic History' +
       (data.career ? ` (${data.career})` : '') + '. They may differ from your official record, for example after repeated courses or other adjustments.', PAGE_W - 2 * M, 9, false)) {
