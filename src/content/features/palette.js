@@ -97,7 +97,7 @@
       cmds.push({
         label: 'Toggle dark mode', hint: 'TS+', icon: '🌓',
         run: () => {
-          const dark = /dark|hcb|invert/.test(this.ctx.settings.theme);
+          const dark = /dark|hcb/.test(this.ctx.settings.theme);
           this.ctx.saveSettings({ theme: dark ? 'sap_horizon' : 'sap_horizon_dark' });
         }
       });

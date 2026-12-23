@@ -180,12 +180,16 @@
   }
 
   function isDark() {
-    return settings.theme === 'sap_horizon_dark' || settings.theme === 'sap_horizon_hcb' || settings.theme === 'invert' ||
+    return settings.theme === 'sap_horizon_dark' || settings.theme === 'sap_horizon_hcb' ||
       (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function isContrast() {
+    return /_hc[bw]$/.test(settings.theme);
   }
   function applyThemeClass() {
     if (!shadow) return;
     shadow.host.classList.toggle('dark', isDark());
+    shadow.host.classList.toggle('contrast', isContrast());
   }
 
   /**
@@ -366,6 +370,7 @@
     onPanel,
     currentPanel,
     isDark,
+    isContrast,
     saveSettings: (patch) => TSSPlusSettings.save(patch),
     parse: globalThis.TSSPlusParse,
     features: {} // features publish entry points here, e.g. ctx.features.planner.open()

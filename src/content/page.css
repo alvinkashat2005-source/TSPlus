@@ -14,6 +14,16 @@ html.tssp-dark, html.sapUiTheme-sap_horizon_dark, html.sapUiTheme-sap_horizon_hc
   --tssp-hover: rgba(77, 177, 255, .12);
 }
 
+/* High contrast: SAP's black and white themes, with lines you can see. */
+html.tssp-contrast {
+  --tssp-text: #000000; --tssp-label: #000000; --tssp-link: #000000; --tssp-line: #000000;
+  --tssp-pos: #006362; --tssp-crit: #5c5c00; --tssp-neg: #ab0000; --tssp-card: #ffffff; --tssp-hover: #f7c9a7;
+}
+html.tssp-contrast.tssp-dark {
+  --tssp-text: #ffffff; --tssp-label: #ffffff; --tssp-link: #ffffff; --tssp-line: #ffffff;
+  --tssp-pos: #99cc99; --tssp-crit: #ffab1d; --tssp-neg: #ff5e5e; --tssp-card: #000000; --tssp-hover: #795100;
+}
+
 /*
  * Page-level tweaks. Every rule is gated by a class TS+ puts on <html>, so
  * turning a setting off removes its effect immediately.
@@ -124,24 +134,12 @@ html.tssp-triton #shell-header .sapUshellShellHeadItm:active {
     background: rgba(255, 255, 255, 0.12) !important;
   }
 }
-html.tssp-triton:not(.tssp-dark) .sapMBtnEmphasized > .sapMBtnInner {
+html.tssp-triton:not(.tssp-dark, .tssp-contrast) .sapMBtnEmphasized > .sapMBtnInner {
   background: #00629b !important;
   border-color: #00629b !important;
 }
-html.tssp-triton:not(.tssp-dark) .sapMLnk:not(.sapMLnkDsbl) {
+html.tssp-triton:not(.tssp-dark, .tssp-contrast) .sapMLnk:not(.sapMLnkDsbl) {
   color: #00629b;
-}
-
-/* Fallback dark mode for when the server lacks UI5's dark theme. */
-html.tssp-invert {
-  filter: invert(0.92) hue-rotate(180deg);
-  background: #fff;
-}
-html.tssp-invert img,
-html.tssp-invert video,
-html.tssp-invert canvas,
-html.tssp-invert #tssplus-root {
-  filter: invert(1) hue-rotate(180deg);
 }
 
 html.tssp-picking,
@@ -717,9 +715,9 @@ html.tssp-dark .tssp-filter-toggle {
 
 /* ---------- Dark mode polish ---------- */
 
-/* SAP's dark theme draws the UC San Diego logo at 60% of its size on TSS's own. */
+/* SAP's themes draw the UC San Diego logo at 60% of its size in TSS's own. */
 @media (min-width: 641px) {
-  html.tssp-dark #shell-header-icon {
+  html.tssp-saptheme #shell-header-icon {
     margin: 0 23px !important;
     transform: scale(1.53);
   }
@@ -727,7 +725,7 @@ html.tssp-dark .tssp-filter-toggle {
 
 /* Outline each card so it stands apart from the page. On the Overview Page the
    outline goes on the card itself, not its padded wrapper. */
-html.tssp-dark [data-tssp-section]:not(.easyScanLayoutItemWrapper),
+html.tssp-dark [id*="homeApp"] [data-tssp-section]:not(.easyScanLayoutItemWrapper),
 html.tssp-dark .sapOvpBaseCard {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) !important;
   border-radius: 14px !important;
@@ -1540,3 +1538,53 @@ html.tssp-dark .tssp-pass-savebtn { border-color: var(--tssp-link); color: var(-
 .tssp-pass-saved { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--tssp-pos); }
 .tssp-pass-tick { width: 6px; height: 11px; margin: 0 3px 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .tssp-pass-note { flex-basis: 100%; color: var(--tssp-label); font-size: 13px; }
+
+/* ---------- High contrast (theme.js) ----------
+   SAP's high contrast themes are black and white with a line around everything you can
+   press. What TS+ adds follows that, in place of its soft tints. */
+html.tssp-contrast.tssp-triton #shell-header :is(.sapUshellShellHeadItm, .sapUshellShellIco, .sapUshellAppTitle, .sapUshellShellHeadItmCntnt, .sapUshellHeadTitle) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+html.tssp-contrast.tssp-ovpdesk .sapUshellEasyScanLayoutInner {
+  box-shadow: 0 0 0 2px var(--tssp-line) !important;
+}
+html.tssp-contrast .sapOvpBaseCard :is(.sapUiCalWH, .sapUiCalHead button) {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+html.tssp-contrast.tssp-cal .sapOvpBaseCard .sapUiCalItem:not(.sapUiCalItemSel) .sapUiCalItemText {
+  color: var(--tssp-text) !important;
+}
+html.tssp-contrast.tssp-cal .sapOvpBaseCard .sapUiCalItemOtherMonth .sapUiCalItemText {
+  opacity: 0.6;
+}
+html.tssp-contrast.tssp-cal .sapOvpBaseCard .sapUiCalItemNow .sapUiCalItemText {
+  box-shadow: inset 0 0 0 2px var(--tssp-text) !important;
+}
+html.tssp-contrast.tssp-cal .sapOvpBaseCard .sapUiCalItemSel .sapUiCalItemText {
+  background: var(--tssp-text) !important;
+  color: var(--tssp-card) !important;
+}
+html.tssp-contrast .tssp-rmp.tssp-rmp[data-state] {
+  background: var(--tssp-card);
+  color: var(--tssp-text);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+html.tssp-contrast .tssp-rmp-star { color: inherit; }
+html.tssp-contrast .tssp-filter-toggle.tssp-filter-toggle { color: var(--tssp-text); }
+html.tssp-contrast .tssp-ah-btn:not(.tssp-ah-ghost) {
+  background: var(--tssp-text);
+  border-color: var(--tssp-text);
+  color: var(--tssp-card);
+}
+html.tssp-contrast .tssp-ah-big { color: var(--tssp-text); }
+html.tssp-contrast { --tssp-pass-btn: var(--tssp-text); --tssp-pass-btn-text: var(--tssp-card); }
+html.tssp-contrast .tssp-pass-savebtn { border-color: currentColor; color: var(--tssp-text); }
+/* A field you can change is one box, not a box with a boxed arrow in it. */
+html.tssp-contrast [data-tssp-field][data-tssp-field] [data-tssp-pick], html.tssp-contrast [data-tssp-pick] { border-color: currentColor !important; }
+html.tssp-contrast [data-tssp-pick] .sapMBtnInner {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}

@@ -38,7 +38,7 @@ TSSPlus.register({
     const img = document.getElementById('shell-header-icon');
     if (!img || !this.ctx.isTop) return;
     // Any SAP theme picked in TS+ (dark, light, high contrast) loses the UCSD logo.
-    const sapTheme = this.resolved && this.resolved !== 'default' && this.resolved !== 'invert';
+    const sapTheme = this.resolved && this.resolved !== 'default';
     if (!sapTheme) {
       if (img.src) this.rememberLogo(img.src);
     } else if (this.brandLogo && img.src !== this.brandLogo) {
@@ -68,14 +68,14 @@ TSSPlus.register({
     this.resolved = theme;
     html.classList.toggle('tssp-focus', !!s.focusRings);
     html.classList.toggle('tssp-triton', !!s.tritonColors);
-    html.classList.toggle('tssp-invert', theme === 'invert');
-    html.classList.toggle('tssp-dark', theme === 'invert' || /dark|hcb/.test(theme));
+    html.classList.toggle('tssp-saptheme', theme !== 'default'); // one of SAP's themes in place of TSS's own
+    html.classList.toggle('tssp-dark', /dark|hcb/.test(theme));
+    html.classList.toggle('tssp-contrast', /_hc[bw]$/.test(theme));
     html.classList.toggle('tssp-scaled', Number(s.textScale) !== 100);
     html.style.setProperty('--tssp-scale', String(Number(s.textScale) || 100));
     this.applyCompact();
     // Hand the UI5 theme to the page's own world.
-    const ui5Theme = theme === 'invert' ? 'default' : theme;
-    document.dispatchEvent(new CustomEvent('tssplus:theme', { detail: ui5Theme }));
+    document.dispatchEvent(new CustomEvent('tssplus:theme', { detail: theme }));
     this.keepLogo();
   },
   applyCompact() {

@@ -590,6 +590,22 @@ await setSettings({ planner: true });
 await page.waitForTimeout(400);
 
 // Theme via UI5
+// High contrast: what TS+ draws goes black and white with it, and the old filter-based mode becomes plain dark.
+{
+  const look = () => page.evaluate(() => { const h = document.documentElement; const v = (n) => getComputedStyle(h).getPropertyValue(n).trim(); return { cls: ['tssp-dark', 'tssp-contrast', 'tssp-invert'].filter((c) => h.classList.contains(c)).join(), text: v('--tssp-text'), line: v('--tssp-line'), card: v('--tssp-card'), filter: getComputedStyle(h).filter, ui: document.getElementById('tssplus-root').className }; });
+  await setSettings({ theme: 'sap_horizon_hcb' });
+  await page.waitForTimeout(400);
+  const hcb = await look();
+  await setSettings({ theme: 'sap_horizon_hcw' });
+  await page.waitForTimeout(400);
+  const hcw = await look();
+  await setSettings({ theme: 'invert' });
+  await page.waitForTimeout(400);
+  const old = await look();
+  check('high contrast (dark) is white on black', hcb.cls === 'tssp-dark,tssp-contrast' && hcb.text === '#ffffff' && hcb.line === '#ffffff' && hcb.card === '#000000', JSON.stringify(hcb));
+  check('high contrast (light) is black on white', hcw.cls === 'tssp-contrast' && hcw.text === '#000000' && hcw.line === '#000000' && hcw.card === '#ffffff', JSON.stringify(hcw));
+  check('the old "fallback" dark mode turns into the real one', old.cls === 'tssp-dark' && old.filter === 'none', JSON.stringify(old));
+}
 await setSettings({ theme: 'sap_horizon_dark' });
 await page.waitForTimeout(400);
 check('dark theme applied through UI5', (await page.evaluate(() => window.__theme)) === 'sap_horizon_dark');

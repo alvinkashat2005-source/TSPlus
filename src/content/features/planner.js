@@ -440,6 +440,7 @@
         this.restoreScroll(keep);
       }
       this.host.classList.toggle('dark', this.ctx.isDark());
+      this.host.classList.toggle('contrast', this.ctx.isContrast());
       for (const b of this.tabsEl.children) {
         const on = b.dataset.tab === this.tab;
         b.classList.toggle('on', on);

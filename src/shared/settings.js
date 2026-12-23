@@ -60,7 +60,9 @@
   const STORAGE_KEY = 'settings';
 
   function merge(stored) {
-    return Object.assign({}, DEFAULTS, stored || {});
+    const s = Object.assign({}, DEFAULTS, stored || {});
+    if (s.theme === 'invert') s.theme = 'sap_horizon_dark'; // the filter-based dark mode is gone
+    return s;
   }
 
   async function load() {

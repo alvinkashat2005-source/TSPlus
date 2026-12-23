@@ -7,8 +7,7 @@ const GROUPS = [
     items: [
       { key: 'theme', label: 'Theme', type: 'select', options: [
         ['default', 'TSS default'], ['auto', 'Match my system'], ['sap_horizon', 'Light'],
-        ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)'],
-        ['invert', 'Dark (fallback filter)']
+        ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)']
       ], help: 'Uses TSS\'s own theme engine. Try the fallback if Dark does not change anything.' },
       { key: 'tritonColors', label: 'UC San Diego colors', help: 'Navy and gold header and buttons.' },
       { key: 'declutter', label: 'Hide things you never use', help: 'TS+ button > "Hide things on this page", then tap.' },

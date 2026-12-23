@@ -28,6 +28,16 @@ globalThis.TSSPlusStyles = `
   --accent: #4fb3e8;
   --shadow: 0 12px 40px rgba(0, 0, 0, .5);
 }
+/* High contrast: black and white, and lines you can see. */
+:host(.contrast) {
+  --bg: #ffffff; --bg-2: #ffffff; --bg-3: #ffffff; --fg: #000000; --fg-2: #000000; --line: #000000;
+  --accent: #000000; --danger: #ab0000; --ok: #006362; --shadow: none;
+}
+:host(.contrast.dark) {
+  --bg: #000000; --bg-2: #000000; --bg-3: #000000; --fg: #ffffff; --fg-2: #ffffff; --line: #ffffff;
+  --accent: #ffffff; --danger: #ff5e5e; --ok: #99cc99;
+}
+:host(.contrast) .btn.primary { color: var(--bg); }
 * { box-sizing: border-box; }
 button, input, select { font: inherit; color: inherit; }
 
