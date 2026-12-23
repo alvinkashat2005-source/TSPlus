@@ -60,18 +60,6 @@ await page.waitForTimeout(500);
 const wide = await read();
 check('computer: fields are one width, and two on a line share it', wide.grade === 520 && Math.abs(wide.year - wide.term) < 3 && wide.year > 220, JSON.stringify(wide));
 check('computer: answers use the width of the form', wide.answer > 700, JSON.stringify(wide));
-await page.setViewportSize({ width: 384, height: 719 });
-await page.waitForTimeout(400);
-
-await sw.evaluate(async () => {
-  const cur = (await chrome.storage.sync.get('settings')).settings || {};
-  await chrome.storage.sync.set({ settings: Object.assign(cur, { phoneFit: false }) });
-});
-await page.waitForFunction(() => !document.documentElement.classList.contains('tssp-phonefit'));
-await page.waitForTimeout(300);
-const off = await read();
-check('with "Fit pages" off, the form is as TSS made it', off.grade < 120 && off.answer < 170 && off.next === 'fixed' && off.file < 40, JSON.stringify(off));
-
 await ctx.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

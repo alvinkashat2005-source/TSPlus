@@ -1,0 +1,51 @@
+// Shared by the Chromium tests: a browser with the extension loaded, mock TSS pages, and check().
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+export const here = path.dirname(fileURLToPath(import.meta.url));
+export const extPath = path.resolve(here, '../..');
+export const shots = process.argv[2]; // folder for screenshots, if wanted
+const mock = fs.readFileSync(path.join(here, 'mock-tss.html'), 'utf8');
+const mockPages = fs.readFileSync(path.join(here, 'mock-pages.html'), 'utf8');
+const mockShell = fs.readFileSync(path.join(here, 'mock-shell.html'), 'utf8');
+export const serve = (route) => {
+  const url = route.request().url();
+  if (url.includes('/sap/opu/')) { // a made-up enroll reply, for collect mode's request log
+    const body = '--b\r\nContent-Type: application/http\r\n\r\nHTTP/1.1 201 Created\r\nsap-message: {"severity":"success","message":"Enrolled in ABC 125","details":[]}\r\n\r\n{}\r\n--b--';
+    return route.fulfill({ status: 200, contentType: 'multipart/mixed; boundary=b', body });
+  }
+  return route.fulfill({ status: 200, contentType: 'text/html', body: url.includes('/pages') ? mockPages : url.includes('/shell') ? mockShell : mock });
+};
+// RateMyProfessors is always on: a stand-in that knows nobody answers, so tests never reach the real site.
+export const noRatings = (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { newSearch: { teachers: { edges: [] } } } }) });
+
+/** A browser with the extension. `ext`: another copy of it; the rest goes to Playwright. */
+export async function launch({ ext = extPath, args = [], ...options } = {}) {
+  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-')), {
+    channel: 'chromium', headless: true, viewport: { width: 1280, height: 860 }, ...options,
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, ...args]
+  });
+  await ctx.route('https://tss.ucsd.edu/**', serve);
+  await ctx.route('https://www.ratemyprofessors.com/**', noRatings);
+  const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  const setSettings = (patch) => sw.evaluate(async (p) => {
+    const cur = (await chrome.storage.sync.get('settings')).settings || {};
+    await chrome.storage.sync.set({ settings: Object.assign(cur, p) });
+  }, patch);
+  return { ctx, sw, setSettings };
+}
+
+let failures = 0;
+export const fail = () => { failures++; };
+export const check = (name, ok, extra = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+  if (!ok) failures++;
+};
+export function done() {
+  console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+  process.exit(failures ? 1 : 0);
+}

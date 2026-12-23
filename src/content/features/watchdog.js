@@ -4,7 +4,6 @@
  */
 TSSPlus.register({
   name: 'watchdog',
-  setting: 'loadingWatchdog',
   topOnly: true,
   SELECTOR: '.sapUiLocalBusyIndicator, .sapMBusyDialog, .sapMBusyIndicator, .sapUshellLoadingDialog, .sapUiBusy, .sapUiBLy.sapUiBLyBusy',
   start(ctx) {
@@ -33,7 +32,7 @@ TSSPlus.register({
     const now = Date.now();
     if (!this.busySince) {
       this.busySince = now;
-      this.limit = (Number(this.ctx.settings.watchdogSeconds) || 25) * 1000;
+      this.limit = 25 * 1000;
     }
     if (!this.close && now - this.busySince >= this.limit) {
       const secs = Math.round((now - this.busySince) / 1000);

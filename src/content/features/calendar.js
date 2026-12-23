@@ -36,11 +36,9 @@
     },
 
     apply() {
-      const s = this.ctx.settings;
       if (!document.body) return;
-      document.documentElement.classList.toggle('tssp-cal', !!s.cleanCalendar);
-      if (s.clock12) this.convert();
-      else this.restore();
+      document.documentElement.classList.add('tssp-cal');
+      this.convert();
       this.sortDay();
     },
 

@@ -23,14 +23,22 @@
   <main id="settings"></main>
 
   <section class="group" id="reminder-group">
-    <h2>Enrollment window reminders</h2>
-    <p class="hint">Get a notification 15 minutes and 1 minute before each window opens. Find your times under "My Appointment Times" in TSS.</p>
+    <h2>Your enrollment windows</h2>
+    <p class="hint">Find your times under "My Appointment Times" in TSS.</p>
     <ul id="reminders" class="reminders"></ul>
     <form id="add-reminder" class="add-row">
       <input id="rem-label" type="text" placeholder="First pass" aria-label="Label">
       <input id="rem-at" type="datetime-local" required aria-label="Date and time">
       <button type="submit">Add</button>
     </form>
+  </section>
+
+  <section class="group" id="testing">
+    <h2>Testing</h2>
+    <div class="opt">
+      <div class="txt">Collect pages<small id="collect-help"></small></div>
+      <label class="switch"><input id="collect" type="checkbox" aria-label="Collect pages"><span></span></label>
+    </div>
   </section>
 
   <footer>

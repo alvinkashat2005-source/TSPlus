@@ -60,7 +60,6 @@
 
   TSSPlus.register({
     name: 'enroll',
-    setting: 'tidyEnroll',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;

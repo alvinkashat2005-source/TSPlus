@@ -1,66 +1,17 @@
 /* Settings UI, shared by the toolbar popup and the full options page. */
 const S = globalThis.TSSPlusSettings;
 
-const GROUPS = [
-  {
-    title: 'Look and feel',
-    items: [
-      { key: 'theme', label: 'Theme', type: 'select', options: [
-        ['default', 'TSS default'], ['auto', 'Match my system'], ['sap_horizon', 'Light'],
-        ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)']
-      ], help: 'Uses TSS\'s own theme engine. Try the fallback if Dark does not change anything.' },
-      { key: 'tritonColors', label: 'UC San Diego colors', help: 'Navy and gold header and buttons.' },
-      { key: 'declutter', label: 'Hide things you never use', help: 'TS+ button > "Hide things on this page", then tap.' },
-      { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and UCSD Alumni cards. Turn off if you take DES courses.' },
-      { key: 'appGrid', label: 'App grid', help: 'Long link lists on the home page become a grid of icons.' },
-      { key: 'tidyEmpty', label: 'Shrink empty widgets', help: 'Drops big "No classes" style pictures.' },
-      { key: 'compactProfile', label: 'Slim profile bar', help: 'Phones: your name and TSN at the top of the home page; tap for the rest.' },
-      { key: 'mergeLinks', label: 'One app grid', help: 'Phones: the useful More Links join TSS Apps, and the More Links card goes away.' },
-      { key: 'tidyEnroll', label: 'Tidy enrollment page', help: 'Phones: a class\'s enrollment page gets a big Enroll / Save button, fields in two columns, tap-to-pick boxes for Grading Option and Viewing, and no endless loading dots.' },
-      { key: 'readableTimetable', label: 'Timetable as a list', help: 'Phones: My Timetable shows each day under the other, with times, course names, holidays and finals, in place of the cramped 7-column grid.' },
-      { key: 'compactTables', label: 'Compact tables', help: 'The extra details under each table row (like in Academic History) sit side by side instead of one per line.' },
-      { key: 'compactFilters', label: 'Fewer filters', help: 'Search, required and filled-in filters stay; the rest fold behind "More filters".' },
-      { key: 'phoneFit', label: 'Fit pages to phone screens', help: 'Smaller profile photos in page headers, a full-width timetable and full-width fields in forms (like the TEA request).' },
-      { key: 'autoHideHeader', label: 'Hide the top bar while scrolling', help: 'On phones, the TSS header slides away as you scroll down and comes back when you scroll up.' },
-      { key: 'clock12', label: '12-hour times', help: 'Shows class times like 7:00 PM instead of 19:00.' },
-      { key: 'cleanCalendar', label: 'Cleaner calendar', help: 'The home page calendar fills its card, with dots for class days and no grey weekend boxes.' },
-      { key: 'textScale', label: 'Text size', type: 'select', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
-      { key: 'focusRings', label: 'Clear keyboard focus', help: 'Bright outline on the focused element when you use a keyboard (computers only).' }
-    ]
-  },
-  {
-    title: 'Navigation',
-    items: [
-      { key: 'palette', label: 'Command palette (Ctrl/⌘+K)', help: 'Type to jump to any page, tile or link.' },
-      { key: 'launcher', label: 'Floating TS+ button' },
-      { key: 'courseCodeFix', label: 'Smart course search', help: 'Type "cse 12"; TS+ searches "CSE-012".' },
-      { key: 'passEnroll', label: 'Enroll from the home page', help: 'Star (wishlist) classes on their enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
-      { key: 'backClosesTab', label: 'Back button that does nothing', help: '"Go To Enrollment" opens a new tab, where TSS\'s back button does nothing. TS+ closes that tab instead, taking you back to where you were.' }
-    ]
-  },
-  {
-    title: 'Tools',
-    items: [
-      { key: 'planner', label: 'Class planner', help: 'In My Timetable: your week at a glance, conflict check, .ics export.' },
-      { key: 'plannerSync', label: 'Fill the planner from TSS', help: 'Reads your classes from My Timetable and My Courses whenever you open them. Stays on this device.' },
-      { key: 'gpa', label: 'GPA and transcript on Academic History', help: 'Fills in term summaries, cumulative GPA and what-if grades, lists courses newest term first, and saves an unofficial transcript PDF.' },
-      { key: 'tidyClasses', label: 'Simpler Schedule of Classes', help: 'One line per course, course facts on one line, readable meeting times, and a big enrollment button.' },
-      { key: 'rmpContextMenu', label: 'RateMyProfessors lookup', help: 'Select a name, right click.', needs: 'contextMenus' }
-    ]
-  },
-  {
-    title: 'Reliability',
-    items: [
-      { key: 'keepAlive', label: 'Keep me signed in', help: 'Stops idle timeouts while TSS is open.' },
-      { key: 'keepAliveMinutes', label: 'Keep-alive every (minutes)', type: 'number', min: 2, max: 30, dependsOn: 'keepAlive' },
-      { key: 'sessionRecovery', label: 'Session recovery', help: 'After a timeout, sign back in and return to the same page.' },
-      { key: 'fixStuckPages', label: 'Fix the wrong-page glitch', help: 'Reloads by itself when TSS shows My Home in place of the page it was opening.' },
-      { key: 'loadingWatchdog', label: 'Stuck-loading helper', help: 'Offers a reload when TSS spins too long.' },
-      { key: 'watchdogSeconds', label: 'Offer reload after (seconds)', type: 'number', min: 10, max: 120, dependsOn: 'loadingWatchdog' },
-      { key: 'maintenanceBanner', label: 'Maintenance warning', help: 'TSS is down nightly 11 p.m. to 7 a.m. PT.' },
-      { key: 'bookingReminders', label: 'Enrollment window reminders', needs: 'notifications' }
-    ]
-  }
+// Everything else in TS+ is always on.
+const ITEMS = [
+  { key: 'theme', label: 'Theme', options: [
+    ['default', 'TSS default'], ['auto', 'Match my system'], ['sap_horizon', 'Light'],
+    ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)']
+  ] },
+  { key: 'textScale', label: 'Text size', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
+  { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and UCSD Alumni cards. Turn off if you take DES courses.' },
+  { key: 'passEnroll', label: 'Enroll from the home page', help: 'Star classes on their enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
+  { key: 'keepAlive', label: 'Keep me signed in', help: 'Stops TSS from signing you out while it is open.' },
+  { key: 'bookingReminders', label: 'Enrollment window reminders', help: 'A notification 15 minutes and 1 minute before each window you add below.', needs: 'notifications' }
 ];
 
 let settings;
@@ -77,29 +28,19 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 function renderSettings() {
-  const main = document.getElementById('settings');
-  main.replaceChildren();
-  for (const g of GROUPS) {
-    const sec = el('section', { class: 'group' }, el('h2', {}, g.title));
-    for (const it of g.items) {
-      if (it.dependsOn && !settings[it.dependsOn]) continue;
-      if (it.needs && !chrome[it.needs]) continue; // e.g. Firefox for Android
-      let control;
-      if (it.type === 'select') {
-        control = el('select', { 'aria-label': it.label, onchange: (e) => save({ [it.key]: isNaN(e.target.value) ? e.target.value : Number(e.target.value) }) },
-          ...it.options.map(([v, l]) => el('option', { value: String(v), selected: String(settings[it.key]) === String(v) }, l)));
-      } else if (it.type === 'number') {
-        control = el('input', { type: 'number', min: String(it.min), max: String(it.max), value: String(settings[it.key]), 'aria-label': it.label,
-          onchange: (e) => save({ [it.key]: Math.min(it.max, Math.max(it.min, Number(e.target.value) || it.min)) }) });
-      } else {
-        control = el('label', { class: 'switch' },
-          el('input', { type: 'checkbox', checked: !!settings[it.key], 'aria-label': it.label, onchange: (e) => save({ [it.key]: e.target.checked }) }),
-          el('span'));
-      }
-      sec.append(el('div', { class: 'opt' }, el('div', { class: 'txt' }, it.label, it.help ? el('small', {}, it.help) : null), control));
-    }
-    main.append(sec);
+  const sec = el('section', { class: 'group' });
+  for (const it of ITEMS) {
+    if (it.needs && !chrome[it.needs]) continue; // Firefox for Android has no notifications
+    const control = it.options
+      ? el('select', { 'aria-label': it.label, onchange: (e) => save({ [it.key]: isNaN(e.target.value) ? e.target.value : Number(e.target.value) }) },
+        ...it.options.map(([v, l]) => el('option', { value: String(v), selected: String(settings[it.key]) === String(v) }, l)))
+      : el('label', { class: 'switch' },
+        el('input', { type: 'checkbox', checked: !!settings[it.key], 'aria-label': it.label, onchange: (e) => save({ [it.key]: e.target.checked }) }),
+        el('span'));
+    sec.append(el('div', { class: 'opt' }, el('div', { class: 'txt' }, it.label, it.help ? el('small', {}, it.help) : null), control));
   }
+  document.getElementById('settings').replaceChildren(sec);
+  document.getElementById('reminder-group').hidden = !chrome.notifications || !settings.bookingReminders;
 }
 
 function fmtWhen(iso) {
@@ -149,9 +90,6 @@ document.getElementById('full').addEventListener('click', (e) => {
 
 if (location.pathname.endsWith('options.html')) document.body.classList.add('full');
 
-// Reminders need desktop notifications, which Firefox for Android lacks.
-if (!chrome.notifications) document.getElementById('reminder-group').hidden = true;
-
 // Firefox can install the extension without access to TSS; without it nothing runs.
 const ORIGINS = { origins: ['https://tss.ucsd.edu/*', 'https://sis.ucsd.edu/*'] };
 const ALL_SITES = { origins: ['<all_urls>'] };
@@ -185,6 +123,26 @@ if (shots) {
   addEventListener('hashchange', showShots);
   showShots();
 }
+
+// Collect mode, for testing (removed before 1.0). TSS pages follow the saved state: a pill
+// appears at the top of the page, and tapping it saves, shares or stops.
+const collect = document.getElementById('collect');
+const showCollect = async () => {
+  const { collect: st } = await chrome.storage.local.get('collect');
+  const n = ((st && st.entries) || []).length;
+  collect.checked = Boolean(st && st.on);
+  document.getElementById('collect-help').textContent = collect.checked
+    ? `On, ${n} saved. In TSS, tap the "Collecting" pill at the top to share or stop.`
+    : `Saves the TSS pages you open, to report a problem.${n ? ` ${n} still saved: turn it on to share them.` : ''}`;
+};
+collect.addEventListener('change', async () => {
+  const { collect: st } = await chrome.storage.local.get('collect');
+  await chrome.storage.local.set({ collect: { entries: [], ...st, on: collect.checked, ...(collect.checked ? { startedAt: Date.now(), full: false } : {}) } });
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.collect) showCollect();
+});
+showCollect();
 
 // RateMyProfessors ratings need access to ratemyprofessors.com (options page, #ratings).
 const ratings = document.getElementById('ratings');

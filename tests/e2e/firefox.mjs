@@ -131,7 +131,7 @@ try {
   await sleep(500);
   const access = await exec(`return document.getElementById('access').hidden`);
   check('host access granted at install (no prompt shown)', access === true);
-  check('options page renders settings', (await exec(`return document.querySelectorAll('.opt').length`)) > 10);
+  check('options page renders settings', (await exec(`return document.querySelectorAll('#settings .opt').length`)) === 6);
   check('screenshot permission section stays out of the way', (await exec(`return document.getElementById('shots').hidden`)) === true);
   await go(popupUrl + '#screenshots');
   await sleep(500);
@@ -161,7 +161,7 @@ try {
   check('real time zone errors and ordinary dates are unchanged', pst.bad === 'RangeError' && pst.time === '12:00:00 AM', JSON.stringify(pst));
   for (let i = 0; i < 30 && !(await exec(`return !!document.getElementById('tssplus-root')`)); i++) await sleep(200);
   check('content scripts run on tss.ucsd.edu', await exec(`return !!document.getElementById('tssplus-root')`));
-  check('launcher rendered', (await shadow(`return s.querySelectorAll('.launcher').length`)) === 1);
+  check('no floating TS+ button', (await shadow(`return s.querySelectorAll('.launcher').length`)) === 0);
   check('UCSD colors applied', await exec(`return document.documentElement.classList.contains('tssp-triton')`));
 
   // Smart course search
@@ -224,23 +224,6 @@ try {
   await sleep(200);
   await shot('ff-home-phone.png');
 
-  // Hide things on this page: tap a link with a real WebDriver click
-  await shadow(`s.querySelector('.launcher').click()`);
-  await shadowClick('Hide things on this page');
-  await sleep(200);
-  const tileEl = Object.values(await wd('POST', `${S}/element`, { using: 'css selector', value: '#card01 li[data-row="My Holds"]' }))[0];
-  await wd('POST', `${S}/element/${tileEl}/click`, {});
-  await sleep(200);
-  const pick = await shadow(`return s.querySelector('.pick-msg').textContent`);
-  check('hide tool selects the tapped link', /Hide "My Holds"\?$/.test(pick), pick);
-  await shadowClick('Select bigger area');
-  await sleep(150);
-  check('"Select bigger area" picks the whole card', /TSS Apps - Main Campus/.test(await shadow(`return s.querySelector('.pick-msg').textContent`)));
-  await shadow(`[...s.querySelectorAll('.pick-sheet button')].find((b) => b.textContent === 'Hide').click()`);
-  await sleep(300);
-  check('card hidden', await exec(`return getComputedStyle(document.getElementById('card01')).display === 'none'`));
-  await shadowClick('Done');
-
   // Other TSS pages at phone width (shaped like the real ones)
   await go('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
   for (let i = 0; i < 25 && !(await exec(`return !!document.querySelector('.tssp-filter-toggle')`)); i++) await sleep(200);
@@ -282,12 +265,16 @@ try {
   await wd('POST', `${S}/window/rect`, { width: 1280, height: 900 });
 
   // Collect mode
-  await shadow(`s.querySelector('.launcher').click()`);
-  await shadowClick('Collect pages');
+  await go(popupUrl);
+  await exec(`document.getElementById('collect').click()`);
+  await sleep(300);
+  await go('https://tss.ucsd.edu/fiori#Shell-home');
+  for (let i = 0; i < 30 && !(await shadow(`return !!s.querySelector('.collect-pill')`).catch(() => false)); i++) await sleep(200);
+  await shadow(`s.querySelector('.collect-pill').click()`);
   await sleep(400);
   const shotsRow = await shadow(`return s.querySelector('.shots-row')?.textContent || ''`);
   check('screenshots need the extra permission, and the panel offers it', /Allow screenshots/.test(shotsRow), shotsRow);
-  await shadowClick('Start collecting');
+  await shadow(`s.querySelector('.panel-scrim').click()`);
   let pill = '';
   for (let i = 0; i < 30 && !/1 saved|Saved/.test(pill); i++) {
     await sleep(300);

@@ -45,7 +45,6 @@
 
   TSSPlus.register({
     name: 'back',
-    setting: 'backClosesTab',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;

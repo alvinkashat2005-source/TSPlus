@@ -66,8 +66,8 @@ TSSPlus.register({
     const html = document.documentElement;
     const theme = this.resolveTheme(s.theme);
     this.resolved = theme;
-    html.classList.toggle('tssp-focus', !!s.focusRings);
-    html.classList.toggle('tssp-triton', !!s.tritonColors);
+    html.classList.add('tssp-focus');
+    html.classList.add('tssp-triton');
     html.classList.toggle('tssp-saptheme', theme !== 'default'); // one of SAP's themes in place of TSS's own
     html.classList.toggle('tssp-dark', /dark|hcb/.test(theme));
     html.classList.toggle('tssp-contrast', /_hc[bw]$/.test(theme));

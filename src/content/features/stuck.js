@@ -78,7 +78,6 @@
 
   TSSPlus.register({
     name: 'stuck',
-    setting: 'fixStuckPages',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;

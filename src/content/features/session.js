@@ -27,13 +27,9 @@
       this.ctx = ctx;
       this.schedule();
     },
-    update(s, prev) {
-      if (s.keepAliveMinutes !== prev.keepAliveMinutes) this.schedule();
-    },
     schedule() {
       clearInterval(this.timer);
-      const mins = Math.max(2, Number(this.ctx.settings.keepAliveMinutes) || 8);
-      this.timer = setInterval(() => this.ping(), mins * 60 * 1000);
+      this.timer = setInterval(() => this.ping(), 8 * 60 * 1000);
     },
     async ping() {
       if (location.hostname !== 'tss.ucsd.edu') return;
@@ -54,7 +50,6 @@
 
   TSSPlus.register({
     name: 'session',
-    setting: 'sessionRecovery',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;

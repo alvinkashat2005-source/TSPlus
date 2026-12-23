@@ -213,7 +213,6 @@
 
   TSSPlus.register({
     name: 'history',
-    setting: 'gpa',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;

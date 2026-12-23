@@ -104,28 +104,6 @@ input[type=text], input[type=number], input[type=date], input:not([type]), selec
 .banner.down { background: #fde7e7; color: #6b1010; border-color: #f2b8b8; }
 .banner button { background: none; border: 0; cursor: pointer; font-size: 16px; color: inherit; }
 
-/* ---------- Launcher ---------- */
-.launcher {
-  position: fixed; left: -100px; top: -100px; width: 48px; height: 48px; border-radius: 50%;
-  background: var(--navy); color: var(--gold); border: 2px solid var(--gold); cursor: grab;
-  font-weight: 800; font-size: 14px; letter-spacing: -.5px; box-shadow: var(--shadow);
-  transition: transform .2s ease, opacity .2s ease; touch-action: none; user-select: none; -webkit-user-select: none;
-}
-.launcher:hover { transform: scale(1.06); }
-.launcher.dragging { transition: none; cursor: grabbing; transform: scale(1.1); opacity: .9; }
-.launcher.tucked { transform: translateX(65%); opacity: .45; }
-.launcher.left.tucked { transform: translateX(-65%); }
-.launcher-menu {
-  position: fixed; background: var(--bg); border: 1px solid var(--line);
-  border-radius: 12px; box-shadow: var(--shadow); padding: 6px; min-width: 230px; animation: pop .14s ease-out;
-}
-.launcher-menu button {
-  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 18px;
-  background: none; border: 0; padding: 9px 12px; border-radius: 8px; cursor: pointer; text-align: left;
-}
-.launcher-menu button:hover { background: var(--bg-2); }
-.launcher-menu kbd { font: 11px ui-monospace, monospace; color: var(--fg-2); }
-
 /* ---------- Panels ---------- */
 .panel-wrap { position: fixed; inset: 0; z-index: 4; } /* above the banner and the collect pill */
 .panel-scrim { position: absolute; inset: 0; background: rgba(10, 18, 32, .35); animation: fade .15s; }
@@ -211,18 +189,6 @@ table.grid tr.planned td { background: color-mix(in srgb, var(--gold) 12%, trans
 .pal .foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11px; color: var(--fg-2); }
 .pal .foot kbd { font: 11px ui-monospace, monospace; background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 
-/* ---------- Hide-things picker ---------- */
-.pick-box {
-  position: fixed; display: none; pointer-events: none; border: 3px solid var(--gold); border-radius: 6px;
-  background: rgba(255, 205, 0, .18); box-shadow: 0 0 0 9999px rgba(10, 18, 32, .25); transition: all .12s ease;
-}
-.pick-sheet {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(520px, calc(100vw - 20px));
-  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-top: 4px solid var(--gold);
-  border-radius: 14px; box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px; animation: pop .15s ease-out;
-}
-.pick-msg { font-weight: 600; }
-
 /* ---------- Day picker (phones) ---------- */
 .day-picker { display: flex; gap: 4px; margin-bottom: 8px; overflow-x: auto; }
 .day-picker button {
@@ -258,8 +224,6 @@ table.grid tr.planned td { background: color-mix(in srgb, var(--gold) 12%, trans
   input[type=text], input[type=number], input[type=date], input:not([type]), select { font-size: 16px; padding: 8px; }
   .pal input { font-size: 18px; }
   .pal li { padding: 12px; }
-  .launcher { width: 46px; height: 46px; font-size: 13px; opacity: .92; }
-  .launcher-menu button { padding: 13px 14px; }
 }
 
 /* RateMyProfessors panel (rmp.js) */

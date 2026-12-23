@@ -4,7 +4,6 @@
  */
 TSSPlus.register({
   name: 'course-code',
-  setting: 'courseCodeFix',
   start(ctx) {
     const looksLikeSearch = (input) => {
       if (!(input instanceof HTMLInputElement)) return false;

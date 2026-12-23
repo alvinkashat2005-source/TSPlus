@@ -63,7 +63,6 @@
 
   TSSPlus.register({
     name: 'classes',
-    setting: 'tidyClasses',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;

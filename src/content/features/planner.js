@@ -188,7 +188,6 @@
 
   TSSPlus.register({
     name: 'planner',
-    setting: 'planner',
     topOnly: true,
     start(ctx) {
       this.ctx = ctx;
@@ -230,10 +229,9 @@
 
     /** What the planner is working from, for snapshots and collect mode. Masked: counts only. */
     debugLines(raw) {
-      const s = this.ctx.settings;
       const courses = this.courses || [];
       const out = [
-        `Planner settings: plannerSync=${s.plannerSync !== false} clock12=${s.clock12} dates=${this.all ? JSON.stringify(this.termDates()) : '?'}, view=${this.view || 'main'}`,
+        `Planner state: dates=${this.all ? JSON.stringify(this.termDates()) : '?'}, view=${this.view || 'main'}`,
         `Quarter shown: ${this.q || '?'}; quarters with classes: ${this.all ? [...this.quartersWithClasses()].sort().join(', ') : '?'}`,
         `Synced: ${this.synced ? JSON.stringify({ ...this.synced, at: new Date(this.synced.at).toISOString() }) : 'never'}`,
         `Courses: ${courses.length} (${courses.filter((c) => c.source === 'tss').length} from TSS, ${courses.filter((c) => c.source !== 'tss').length} typed, ${courses.filter((c) => c.hidden).length} hidden)`
@@ -255,7 +253,6 @@
     watch() {
       this.mount();
       this.homeButton();
-      if (this.ctx.settings.plannerSync === false) return;
       if (!document.querySelector(CALENDAR) && !document.querySelector('li.sapMObjLItem .sapMObjLTitle')) return;
       clearTimeout(this.syncTimer);
       this.syncTimer = setTimeout(() => this.sync(), 700);
@@ -367,7 +364,7 @@
 
     /** On a phone, the Timetable tab shows TS+'s week list in place of TSS's 7-column grid. */
     listOn() {
-      return this.tab === 'timetable' && this.ttView !== 'grid' && this.ctx.settings.readableTimetable !== false && this.ctx.isNarrow();
+      return this.tab === 'timetable' && this.ttView !== 'grid' && this.ctx.isNarrow();
     },
 
     use(data) {
@@ -550,7 +547,7 @@
       body.classList.toggle('plan', this.tab === 'planner');
       if (this.tab === 'planner') this.render(body);
       else if (this.listOn()) this.renderTimetable(body);
-      else if (this.ctx.settings.readableTimetable !== false && this.ctx.isNarrow()) body.append(this.ttSwitch('Show as a list', 'list'));
+      else if (this.ctx.isNarrow()) body.append(this.ttSwitch('Show as a list', 'list'));
       if (keep) {
         body.style.minHeight = '';
         this.restoreScroll(keep);
@@ -750,7 +747,6 @@
     renderSource(viaTss, missing) {
       const { h } = this.ctx;
       const link = (label) => h('button', { type: 'button', class: 'btn small', onclick: () => this.openTimetable() }, label);
-      if (this.ctx.settings.plannerSync === false) return null;
       if (!viaTss && Object.keys(this.syncs).length) {
         // Other quarters came through, so TS+ is reading the timetable: this one has nothing in it.
         return h('div', { class: 'section sync-note muted' }, missing

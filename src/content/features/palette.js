@@ -57,7 +57,6 @@
 
   TSSPlus.register({
     name: 'palette',
-    setting: 'palette',
     start(ctx) {
       this.ctx = ctx;
       this.onKey = (e) => {
@@ -89,8 +88,6 @@
       const cmds = [];
       if (f.planner) cmds.push({ label: 'Open class planner', hint: 'TS+', icon: '🗓️', run: () => f.planner.open() });
       if (f.history && f.history.available) cmds.push({ label: 'Download transcript PDF', hint: 'TS+', icon: '🎓', run: () => f.history.downloadPdf() });
-      if (f.declutter) cmds.push({ label: 'Hide things on this page', hint: 'TS+', icon: '🧹', run: () => f.declutter.startPicking() });
-      if (f.declutter && f.declutter.count()) cmds.push({ label: 'Show hidden items', hint: 'TS+', icon: '👁️', run: () => f.declutter.openHiddenList() });
       if (f.snapshot) cmds.push({ label: 'Report a layout problem', hint: 'Saves a page snapshot', icon: '🩺', run: () => f.snapshot.save() });
       if (f.collect) cmds.push({ label: 'Collect pages', hint: 'Snapshot every page you open, share them at once', icon: '📚', run: () => f.collect.open() });
       cmds.push({ label: 'TS+ settings', hint: 'TS+', icon: '⚙️', run: () => chrome.runtime.sendMessage({ type: 'openOptions' }) });

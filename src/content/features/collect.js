@@ -56,7 +56,12 @@
       window.addEventListener('hashchange', this.onHash);
       this.onStorage = (changes, area) => {
         if (area === 'local' && changes[KEY]) {
+          const was = this.state.on;
           this.state = changes[KEY].newValue || EMPTY;
+          if (this.state.on && !was) { // turned on in TS+'s settings: this page counts too
+            this.lastAt = {};
+            this.touch();
+          }
           this.sync();
         }
       };
@@ -135,7 +140,7 @@
       const host = document.getElementById('tssplus-root');
       const keepPanel = Boolean(this.subject());
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-      const hide = keepPanel ? this.ctx.h('style', {}, '.launcher, .launcher-menu, .collect-pill, .collect-save, .toasts { visibility: hidden !important; }') : null;
+      const hide = keepPanel ? this.ctx.h('style', {}, '.collect-pill, .collect-save, .toasts { visibility: hidden !important; }') : null;
       let res;
       try {
         if (hide) this.ctx.ui().append(hide);
@@ -186,7 +191,7 @@
     sync() {
       if (this.state.on && Date.now() - (this.state.startedAt || 0) > AUTO_OFF_MS) {
         this.save({ ...this.state, on: false });
-        this.ctx.toast(`Collect mode turned itself off after 3 hours. ${this.count} views are saved; open it from the TS+ menu to share them.`, { timeout: 0 });
+        this.ctx.toast(`Collect mode turned itself off after 3 hours. ${this.count} views are saved; turn it on again in TS+'s settings to share them.`, { timeout: 0 });
         return;
       }
       this.renderPill();

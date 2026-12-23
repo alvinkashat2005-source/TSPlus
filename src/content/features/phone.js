@@ -86,18 +86,15 @@
     },
 
     apply() {
-      const s = this.ctx.settings;
       const html = document.documentElement;
       if (!document.body) return;
-      html.classList.toggle('tssp-tables', !!s.compactTables);
-      html.classList.toggle('tssp-phonefit', !!s.phoneFit);
-      if (s.compactTables) this.markWideValues();
-      if (s.phoneFit) this.fitTables();
-      else this.unfitTables();
-      if (s.compactFilters) this.foldFilters();
-      else this.removeFilters();
+      html.classList.add('tssp-tables');
+      html.classList.add('tssp-phonefit');
+      this.markWideValues();
+      this.fitTables();
+      this.foldFilters();
       const head = document.getElementById('header-shellArea');
-      const auto = Boolean(s.autoHideHeader && this.phone.matches && head);
+      const auto = Boolean(this.phone.matches && head);
       html.classList.toggle('tssp-autohead', auto);
       if (!auto) html.classList.remove('tssp-headhidden');
       else if (head.offsetHeight) html.style.setProperty('--tssp-head-h', head.offsetHeight + 'px');

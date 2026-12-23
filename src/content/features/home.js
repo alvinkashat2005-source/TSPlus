@@ -240,11 +240,9 @@
       const s = this.ctx.settings;
       const html = document.documentElement;
       if (!document.body) return;
-      html.classList.toggle('tssp-appgrid', !!s.appGrid);
-      html.classList.toggle('tssp-tidy', !!s.tidyEmpty);
-      // Undo what a setting that was turned off had hidden.
+      html.classList.add('tssp-appgrid');
+      html.classList.add('tssp-tidy');
       if (!s.mainCampusMode) this.ctx.unhideAll('campus');
-      if (!s.tidyEmpty) this.ctx.unhideAll('empty');
 
       this.applyOverview(s);
 
@@ -258,12 +256,12 @@
           this.ctx.hideEl(section, 'campus');
           continue;
         }
-        if (s.appGrid && this.phone.matches && !section.querySelector('[data-tssp-grid]')) gridify(section);
-        if (s.tidyEmpty) tidyEmpty(section, this.ctx);
+        if (this.phone.matches && !section.querySelector('[data-tssp-grid]')) gridify(section);
+        tidyEmpty(section, this.ctx);
       }
     },
     /** Puts Overview Page cards into normal flow, keeping their on-screen order. */
-    flowCards(cards, s) {
+    flowCards(cards) {
       const html = document.documentElement;
       const desk = !this.phone.matches;
       const known = (c) => this.order.has(c) || c.hasAttribute('data-tssp-hide');
@@ -276,7 +274,7 @@
       html.classList.add('tssp-ovpflow');
       html.classList.toggle('tssp-ovpdesk', desk);
       const sorted = cards.filter((c) => this.order.has(c)).sort((a, b) => this.order.get(a) - this.order.get(b));
-      const me = s.compactProfile && sorted.find((c) => profileOf(c));
+      const me = sorted.find((c) => profileOf(c));
       if (me) sorted.unshift(...sorted.splice(sorted.indexOf(me), 1)); // the profile bar goes first
       sorted.forEach((c, i) => {
         if (c.style.getPropertyValue('order') !== String(i)) c.style.setProperty('order', String(i), 'important');
@@ -398,8 +396,8 @@
     applyOverview(s) {
       const cards = [...document.querySelectorAll(OVP_CARD)];
       if (!cards.length) return;
-      this.flowCards(cards, s);
-      this.mergeLinks(cards, s.mergeLinks);
+      this.flowCards(cards);
+      this.mergeLinks(cards);
       for (const card of cards) {
         const title = ovpTitle(card);
         if (title && card.getAttribute('data-tssp-section') !== title) card.setAttribute('data-tssp-section', title);
@@ -409,16 +407,16 @@
           continue;
         }
         if (card.getAttribute('data-tssp-hide') === 'campus') this.ctx.unhideEl(card);
-        this.profileBar(card, s.compactProfile);
+        this.profileBar(card);
         // Again when the grid has a row that is not a tile yet: a link copied from More Links after TSS redrew
         // that card comes without the tile marks (seen on the real site: icon cut off, arrow, no name).
-        if (s.appGrid && (!card.querySelector('[data-tssp-grid]') || card.querySelector(`[data-tssp-grid] > li:not([data-tssp-tile], ${NO_DATA})`))) gridify(card);
-        if (s.tidyEmpty) tidyEmpty(card, this.ctx);
+        if (!card.querySelector('[data-tssp-grid]') || card.querySelector(`[data-tssp-grid] > li:not([data-tssp-tile], ${NO_DATA})`)) gridify(card);
+        tidyEmpty(card, this.ctx);
       }
     },
 
     /** More Links joins TSS Apps: copies of the kept links, More Links hidden. */
-    mergeLinks(cards, on) {
+    mergeLinks(cards) {
       const apps = cards.find((c) => APPS_CARD.test(ovpTitle(c)));
       const links = cards.find((c) => LINKS_CARD.test(ovpTitle(c)));
       // Only the links: the card's title row is a list item too.
@@ -429,7 +427,7 @@
         return t ? text(t) : '';
       };
       const appRows = apps ? rowsOf(apps) : [];
-      if (!on || !apps || !links || !appRows.length) {
+      if (!apps || !links || !appRows.length) {
         document.querySelectorAll('[data-tssp-copy]').forEach((el) => el.remove());
         if (links && links.getAttribute('data-tssp-hide') === 'links') this.ctx.unhideEl(links);
         return;
@@ -483,9 +481,9 @@
     },
 
     /** The profile card shows only a bar with name and TSN until it is tapped. */
-    profileBar(card, on) {
+    profileBar(card) {
       const bar = card.querySelector('.tssp-me');
-      const who = on && profileOf(card);
+      const who = profileOf(card);
       if (!who) {
         if (bar) bar.remove();
         if (card.hasAttribute('data-tssp-me')) card.removeAttribute('data-tssp-me');

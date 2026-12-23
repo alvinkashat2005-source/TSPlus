@@ -1,7 +1,6 @@
 /* Warns before and during TSS's nightly downtime (11 p.m. to 7 a.m. Pacific). */
 TSSPlus.register({
   name: 'maintenance',
-  setting: 'maintenanceBanner',
   topOnly: true,
   start(ctx) {
     this.ctx = ctx;

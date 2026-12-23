@@ -156,7 +156,7 @@ html.tssp-picking * {
 
 /* ---------- Home page tidy-up (home.js) ---------- */
 
-/* Hiding (main campus mode, empty widgets, "Hide things") uses inline styles so it
+/* Hiding (main campus mode, empty widgets) uses inline styles so it
    also works inside web components' shadow roots; see hideEl in core.js. */
 
 /* Overview Page cards (the real TSS home page) are positioned by script with

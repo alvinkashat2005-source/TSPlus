@@ -1,7 +1,6 @@
 /*
  * Background worker:
  *  - booking window reminders (alarms + notifications)
- *  - right-click "Look up on RateMyProfessors"
  *  - opening the settings page for content scripts
  *  - RateMyProfessors ratings next to instructors (only
  *    instructor names are sent to ratemyprofessors.com)
@@ -10,25 +9,11 @@
 // settings.js listed before it in the manifest.
 if (typeof TSSPlusSettings === 'undefined' && typeof importScripts === 'function') importScripts('shared/settings.js');
 
-// Firefox for Android has no context menus or notifications.
-const HAS_MENUS = Boolean(chrome.contextMenus);
+// Firefox for Android has no notifications.
 const HAS_NOTIFICATIONS = Boolean(chrome.notifications);
 
 const TSS_URL = 'https://sis.ucsd.edu/';
-const RMP_MENU = 'tssplus-rmp';
-const RMP_SCHOOL_ID = 1079; // UC San Diego on ratemyprofessors.com
-
-async function syncContextMenu(settings) {
-  if (!HAS_MENUS) return;
-  await chrome.contextMenus.removeAll();
-  if (!settings.rmpContextMenu) return;
-  chrome.contextMenus.create({
-    id: RMP_MENU,
-    title: 'Look up "%s" on RateMyProfessors',
-    contexts: ['selection'],
-    documentUrlPatterns: ['https://tss.ucsd.edu/*', 'https://sis.ucsd.edu/*']
-  });
-}
+const REMINDER_MINUTES = [15, 1]; // before each enrollment window
 
 async function syncAlarms(settings) {
   const alarms = await chrome.alarms.getAll();
@@ -38,7 +23,7 @@ async function syncAlarms(settings) {
   for (const r of settings.reminders || []) {
     const at = Date.parse(r.at);
     if (Number.isNaN(at)) continue;
-    for (const lead of settings.reminderLeadMinutes || [15, 1]) {
+    for (const lead of REMINDER_MINUTES) {
       const when = at - lead * 60 * 1000;
       if (when > now) chrome.alarms.create(`rem|${r.id}|${lead}`, { when });
     }
@@ -46,22 +31,17 @@ async function syncAlarms(settings) {
 }
 
 async function syncAll() {
-  const settings = await TSSPlusSettings.load();
-  await Promise.all([syncContextMenu(settings), syncAlarms(settings)]);
+  await syncAlarms(await TSSPlusSettings.load());
 }
 
-chrome.runtime.onInstalled.addListener(syncAll);
+chrome.runtime.onInstalled.addListener(() => {
+  syncAll();
+  chrome.storage.local.remove(['hiddenItems', 'launcherPos']); // "Hide things" and the floating button, both gone since 0.20.0
+});
 chrome.runtime.onStartup.addListener(syncAll);
 TSSPlusSettings.onChange(async (next, prev) => {
-  if (next.rmpContextMenu !== prev.rmpContextMenu) await syncContextMenu(next);
-  if (JSON.stringify([next.reminders, next.bookingReminders, next.reminderLeadMinutes]) !==
-      JSON.stringify([prev.reminders, prev.bookingReminders, prev.reminderLeadMinutes])) await syncAlarms(next);
-});
-
-chrome.contextMenus?.onClicked.addListener((info) => {
-  if (info.menuItemId !== RMP_MENU || !info.selectionText) return;
-  const q = encodeURIComponent(info.selectionText.trim().replace(/\s+/g, ' ').slice(0, 80));
-  chrome.tabs.create({ url: `https://www.ratemyprofessors.com/search/professors/${RMP_SCHOOL_ID}?q=${q}` });
+  if (JSON.stringify([next.reminders, next.bookingReminders]) !==
+      JSON.stringify([prev.reminders, prev.bookingReminders])) await syncAlarms(next);
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
