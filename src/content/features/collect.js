@@ -8,7 +8,7 @@
  * - A page can keep a few different states (empty, with search results,
  *   with a dialog open); see planCapture in shared/parse.js.
  * - With screenshots allowed (options page, #screenshots), each view also
- *   keeps a picture of the visible screen, shrunk to SHOT_WIDTH. TS+'s own
+ *   keeps a picture of the visible screen, shrunk to shotWidth(). TS+'s own
  *   buttons are hidden for the moment the picture is taken.
  * - TS+'s own panels (ratings details and so on) are saved too: while
  *   one is open its contents go into the view, it stays in the picture, and
@@ -21,7 +21,8 @@
   const KEY = 'collect';
   const TEXT_PREFIX = 'collect:';
   const SHOT_PREFIX = 'collect-shot:';
-  const SHOT_WIDTH = 540; // px; enough to read a phone screen, about 60 KB each
+  // px; enough to read the text: about 60 KB each on a phone, 150 KB on a computer
+  const shotWidth = () => (innerWidth > 640 ? 1280 : 540);
   const SHOT_QUALITY = 0.6;
   const BUSY = '.sapUiLocalBusyIndicator, .sapMBusyDialog, .sapMBusyIndicator, .sapUshellLoadingDialog, .sapUiBusy, .sapUiBLy.sapUiBLyBusy';
   const QUIET_MS = 2000; // the page must be still this long before it is saved
@@ -159,7 +160,7 @@
       await img.decode();
       // Firefox for Android includes the strip behind its toolbar; keep only the page.
       const srcH = Math.min(img.naturalHeight, Math.round(img.naturalWidth * innerHeight / innerWidth));
-      const scale = Math.min(1, SHOT_WIDTH / img.naturalWidth);
+      const scale = Math.min(1, shotWidth() / img.naturalWidth);
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.naturalWidth * scale);
       canvas.height = Math.round(srcH * scale);

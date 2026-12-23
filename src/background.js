@@ -102,6 +102,7 @@ async function shotStatus() {
 async function captureTab(tab) {
   try {
     if (!tab || !/^https:\/\/tss\.ucsd\.edu\//.test(tab.url || '')) return { error: 'not a TSS tab' };
+    if (!tab.active) return { error: 'tab not in front' }; // the picture is of the front tab
     const data = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 85 });
     return { data };
   } catch (e) {

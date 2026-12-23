@@ -1218,6 +1218,21 @@ await ctx.close();
   await pp.reload();
   await pp.waitForFunction(() => /4\.4/.test(document.querySelector('#soc-prof + .tssp-rmp')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   check('ratings: a name is looked up once, then remembered', rmpCalls.length === before, JSON.stringify(rmpCalls.length - before));
+
+  // On a computer the picture stays wide enough to read.
+  const wide = await sc.newPage();
+  await ssw.evaluate(async () => {
+    const { collect } = await chrome.storage.local.get('collect');
+    await chrome.storage.local.set({ collect: { ...collect, on: true, startedAt: Date.now() } });
+  });
+  await wide.setViewportSize({ width: 1440, height: 900 });
+  await wide.goto('https://tss.ucsd.edu/pages#YStudent-myAcademicHistory');
+  let big = null;
+  for (let i = 0; i < 60 && !big; i++) {
+    await wide.waitForTimeout(300);
+    big = await ssw.evaluate(async () => (((await chrome.storage.local.get('collect')).collect || { entries: [] }).entries.find((e) => e.shot && e.shot.w > e.shot.h) || {}).shot || null);
+  }
+  check('screenshots: on a computer they are 1280px wide', !!big && big.w === 1280 && Math.abs(big.h - 800) < 3, JSON.stringify(big));
   await sc.close();
 }
 
