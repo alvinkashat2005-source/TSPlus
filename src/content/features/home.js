@@ -50,7 +50,9 @@
   const APPS_CARD = /^TSS Apps\b/i;
   const LINKS_CARD = /^More Links\b/i;
   const DES_CARD = /^Extended Studies\b/i;
-  const COURSES_CARD = /^Enrolled (Courses|Modules)$/i;
+  // TSS calls it "View All Courses (Click here)" when the page first opens and "Enrolled Courses" later.
+  const COURSES_CARD = /^(view all|enrolled|booked|my)\b.*\b(courses|modules)\b/i;
+  const NO_DATA = '.sapMListNoData'; // TSS's "No data" row, which it can leave in a list that has filled up since
   const LINKS_LEFT_OUT = [/^canvas$/i, /^class planner$/i, /register to vote/i];
 
   const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -132,7 +134,7 @@
 
   /** Marks a list of icon + label rows so CSS can lay it out as a grid. */
   function gridify(section) {
-    const rows = [...section.querySelectorAll(ROW_SEL)].filter((r) => !r.querySelector(ROW_SEL));
+    const rows = [...section.querySelectorAll(ROW_SEL)].filter((r) => !r.querySelector(ROW_SEL) && !r.matches(NO_DATA));
     const groups = new Map();
     for (const r of rows) {
       const g = groups.get(r.parentElement) || [];
@@ -222,6 +224,7 @@
       const html = document.documentElement;
       html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow', 'tssp-ovpdesk');
       html.style.removeProperty('--tssp-ovp-pull');
+      html.style.removeProperty('--tssp-ovp-shift');
       document.querySelectorAll(OVP_CARD).forEach((c) => {
         c.style.removeProperty('order');
         c.style.removeProperty('--tssp-row');
@@ -289,7 +292,9 @@
       let row = 5; // rows 1 to 4: classes saved for your pass, you, apps, courses
       for (const c of sorted) {
         const title = ovpTitle(c);
-        let spot = c === me ? 'me' : appsRe.test(title) ? 'apps' : COURSES_CARD.test(title) ? 'courses' : c.querySelector('.sapUiCal') ? 'classes' : 'more';
+        let spot = c === me ? 'me' : appsRe.test(title) ? 'apps' : COURSES_CARD.test(title) || c.querySelector('.sapMObjLItem') ? 'courses' : c.querySelector('.sapUiCal') ? 'classes' : 'more';
+        // While TSS redraws a card it has no title or content for a moment: it keeps its place.
+        if (spot === 'more') spot = c.getAttribute('data-tssp-spot') || spot;
         if (spot !== 'more' && seen.has(spot)) spot = 'more';
         seen.add(spot);
         if (c.getAttribute('data-tssp-spot') !== spot) c.setAttribute('data-tssp-spot', spot);
@@ -309,8 +314,19 @@
       if (!scroller || !box) return;
       const pull = parseFloat(html.style.getPropertyValue('--tssp-ovp-pull')) || 0;
       const gap = box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop + pull;
+      if (desk) this.center(box, scroller);
       const next = Math.max(0, Math.round(gap - (desk ? DESK_GAP : TOP_GAP)));
       if (next !== pull) html.style.setProperty('--tssp-ovp-pull', next + 'px');
+    },
+
+    /** TSS leaves more room on the left of the cards than on the right: the panel goes in the middle. */
+    center(panel, scroller) {
+      const html = document.documentElement;
+      const now = parseFloat(html.style.getPropertyValue('--tssp-ovp-shift')) || 0;
+      const a = panel.getBoundingClientRect();
+      const b = scroller.getBoundingClientRect();
+      const next = Math.round(now + (b.left + scroller.clientWidth / 2) - (a.left + a.width / 2));
+      if (next !== now) html.style.setProperty('--tssp-ovp-shift', next + 'px');
     },
 
     applyOverview(s) {
@@ -330,7 +346,7 @@
         this.profileBar(card, s.compactProfile);
         // Again when the grid has a row that is not a tile yet: a link copied from More Links after TSS redrew
         // that card comes without the tile marks (seen on the real site: icon cut off, arrow, no name).
-        if (s.appGrid && (!card.querySelector('[data-tssp-grid]') || card.querySelector('[data-tssp-grid] > li:not([data-tssp-tile])'))) gridify(card);
+        if (s.appGrid && (!card.querySelector('[data-tssp-grid]') || card.querySelector(`[data-tssp-grid] > li:not([data-tssp-tile], ${NO_DATA})`))) gridify(card);
         if (s.tidyEmpty) tidyEmpty(card, this.ctx);
       }
     },
@@ -341,7 +357,7 @@
       const links = cards.find((c) => LINKS_CARD.test(ovpTitle(c)));
       // Only the links: the card's title row is a list item too.
       const rowsOf = (card) => [...(card.querySelector('.sapOvpCardContentContainer') || card).querySelectorAll(ROW_SEL)]
-        .filter((r) => !r.querySelector(ROW_SEL) && !r.hasAttribute('data-tssp-copy'));
+        .filter((r) => !r.querySelector(ROW_SEL) && !r.hasAttribute('data-tssp-copy') && !r.matches(NO_DATA));
       const labelOf = (row) => {
         const t = row.querySelector('[data-tssp-tile-text], .sapMSLITitleOnly, .sapMSLITitle') || firstTextElement(row, row.querySelector(ICON_SEL));
         return t ? text(t) : '';

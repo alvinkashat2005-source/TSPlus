@@ -532,7 +532,7 @@
         // No star TS+ can read: its own button does the same.
         let note;
         if (test) note = 'Test (collect mode is on): you are already in this class, so Enroll on the home page only opens this page out of sight and presses nothing.';
-        else if (!saved) note = 'One tap to enroll from your home page when your pass opens.';
+        else if (!saved) note = (this.ctx.isTouch() ? 'One tap' : 'One click') + ' to enroll from your home page when your pass opens.';
         else note = `It is ${where}`;
         el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
           saved

@@ -49,6 +49,18 @@
     if (el && el.getAttribute('data-tssp-hide') !== REASON) ctx.hideEl(el, REASON);
   }
 
+  /** One of the course's facts as a few words ("4 units"), or '' when it says nothing. */
+  function fact(title, values) {
+    const v = values.find(Boolean);
+    if (!v) return '';
+    if (/credit|unit/i.test(title)) {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? `${n % 1 ? n.toFixed(1) : n} unit${n === 1 ? '' : 's'}` : v;
+    }
+    if (/fee/i.test(title)) return /^\$?0(\.0+)?( [A-Z]{3})?$/.test(v) ? '' : `Materials fee ${v}`;
+    return /level/i.test(title) ? v : `${title}: ${v}`;
+  }
+
   TSSPlus.register({
     name: 'classes',
     setting: 'tidyClasses',
@@ -98,20 +110,33 @@
         for (const item of cntr.querySelectorAll('.sapMHdrCntrItemCntr')) {
           const title = text(item.querySelector('h3, .sapMTitle'));
           const values = [...item.querySelectorAll('.sapMText')].map(text).filter((v) => !/^[–-]?\s*(empty value)?$/i.test(v));
-          if (!values.length) continue;
-          const v = values[0];
-          if (/credit|unit/i.test(title)) {
-            const n = parseFloat(v);
-            facts.push(Number.isFinite(n) ? `${n % 1 ? n.toFixed(1) : n} unit${n === 1 ? '' : 's'}` : v);
-          } else if (/fee/i.test(title)) {
-            if (!/^\$?0(\.0+)?$/.test(v)) facts.push(`Materials fee ${v}`);
-          } else if (/level/i.test(title)) facts.push(v);
-          else facts.push(`${title}: ${v}`);
+          const f = fact(title, values);
+          if (f) facts.push(f);
         }
         if (!facts.length) continue;
         const line = facts.join(' · ');
         place(ctx, cntr, 'before', 'facts', line, () => h('div', { class: 'tssp-soc-facts' }, line));
         hide(ctx, cntr);
+      }
+
+      // The same facts on computers: titled boxes side by side ("Credits / 4.00 / -").
+      const facets = page.querySelector('.sapUxAPObjectPageHeaderDetails .sapFDynamicPageHeaderContent > .sapMFlexBox');
+      if (facets && !facets.matches(`[${ADDED}]`)) {
+        const facts = [];
+        const boxes = [...facets.children].filter((c) => !c.hasAttribute(ADDED));
+        const plain = boxes.length > 0 && boxes.every((b) => b.querySelector('h3.sapMTitle') && !b.querySelector('a, button, input'));
+        if (plain) {
+          for (const box of boxes) {
+            const values = [...box.querySelectorAll('.sapMText')].filter((v) => !v.querySelector('.sapMEmptyIndicator')).map(text);
+            const f = fact(text(box.querySelector('h3.sapMTitle')), values);
+            if (f) facts.push(f);
+          }
+        }
+        if (facts.length) {
+          const line = facts.join(' · ');
+          place(ctx, facets, 'before', 'facts', line, () => h('div', { class: 'tssp-soc-facts' }, line));
+          hide(ctx, facets);
+        }
       }
 
       // Section count and search: only worth it with several sections.
@@ -157,17 +182,7 @@
         const val = row.querySelector('.sapMListTblSubCntVal');
         if (!val) continue;
         if (/^event schedule$/i.test(hdr)) {
-          const span = val.querySelector(':scope > .sapMText') || val.firstElementChild;
-          const raw = text(span);
-          const parts = globalThis.TSSPlusParse.formatEventSchedule(raw);
-          if (!parts || !span) continue;
-          row.setAttribute(MARK, 'sched');
-          place(ctx, span, 'after', 'sched', raw, () => h('div', { class: 'tssp-soc-sched' }, parts.map((p) =>
-            h('div', { class: `tssp-soc-meet${p.kind === 'exam' ? ' tssp-soc-exam' : ''}` },
-              h('b', {}, p.kind === 'exam' ? `${p.label}${p.day ? ' ' + p.day : ''}` : p.label),
-              h('span', {}, p.time),
-              p.place ? h('span', { class: 'tssp-soc-place' }, p.place) : null))));
-          hide(ctx, span);
+          if (this.schedule(val)) row.setAttribute(MARK, 'sched');
         } else if (/^location$/i.test(hdr) && /^uc san diego$/i.test(text(val))) {
           hide(ctx, row);
         } else if (/^(event )?status$/i.test(hdr)) {
@@ -175,6 +190,42 @@
           else row.setAttribute(MARK, 'alert');
         }
       }
+
+      // The same on computers, where these are columns: a column that only says "UC San Diego" or "Scheduled" goes.
+      for (const table of block.querySelectorAll('table.sapMListTbl')) {
+        const heads = [...table.querySelectorAll(':scope > thead th')];
+        const rows = [...table.querySelectorAll(':scope > tbody > tr.sapMListTblRow')];
+        if (!rows.length) continue;
+        heads.forEach((th, i) => {
+          const name = text(th);
+          const cells = rows.map((tr) => tr.children[i]).filter(Boolean);
+          if (/^instructors?$/i.test(name) && th.getAttribute(MARK) !== 'prof') th.setAttribute(MARK, 'prof'); // wide enough for a name and its rating
+          if (/^event schedule$/i.test(name)) cells.forEach((td) => this.schedule(td));
+          const same = /^location$/i.test(name) ? /^(uc san diego)?$/i : /^(event )?status$/i.test(name) ? /^(scheduled|active|open)?$/i : null;
+          if (!same) return;
+          const dull = cells.length === rows.length && cells.every((td) => same.test(text(td)));
+          for (const el of [th, ...cells]) {
+            if (dull) hide(ctx, el);
+            else if (el.getAttribute('data-tssp-hide') === REASON) ctx.unhideEl(el);
+          }
+        });
+      }
+    },
+
+    /** Shows a cell's meetings one per line; false when it is not a schedule TS+ can read. */
+    schedule(val) {
+      const { h } = this.ctx;
+      const span = val.querySelector(':scope > .sapMText') || val.firstElementChild;
+      const raw = text(span);
+      const parts = globalThis.TSSPlusParse.formatEventSchedule(raw);
+      if (!parts || !span) return false;
+      place(this.ctx, span, 'after', 'sched', raw, () => h('div', { class: 'tssp-soc-sched' }, parts.map((p) =>
+        h('div', { class: `tssp-soc-meet${p.kind === 'exam' ? ' tssp-soc-exam' : ''}` },
+          h('b', {}, p.kind === 'exam' ? `${p.label}${p.day ? ' ' + p.day : ''}` : p.label),
+          h('span', {}, p.time),
+          p.place ? h('span', { class: 'tssp-soc-place' }, p.place) : null))));
+      hide(this.ctx, span);
+      return true;
     }
   });
 })();

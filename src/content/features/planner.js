@@ -459,8 +459,9 @@
     homeButton() {
       const { h } = this.ctx;
       for (const title of document.querySelectorAll('.sapOvpCardTitle')) {
-        if (text(title) !== 'Upcoming Classes') continue;
+        // TSS blanks the title while it redraws the card, so the calendar in it counts too.
         const head = title.closest('.ovpHeaderContainer');
+        if (text(title) !== 'Upcoming Classes' && (text(title) || !title.closest('.sapOvpBaseCard')?.querySelector('.sapUiCal'))) continue;
         if (!head || head.querySelector('.tssp-plan-btn')) continue;
         const item = title.closest('.sapMFlexItem');
         const btn = h('button', { type: 'button', class: 'tssp-plan-btn' }, 'Class planner');

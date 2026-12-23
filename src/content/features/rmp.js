@@ -41,6 +41,13 @@
         if (val) addFrom(val);
       }
     }
+    // A label and its value in a form (a class's enrollment page).
+    for (const label of root.querySelectorAll('.sapUiForm .sapMLabel')) {
+      if (label.closest('#tssplus-root') || !LABEL.test(text(label).replace(/\s*:$/, ''))) continue;
+      const cell = label.closest('.sapUiRespGridBreak, .sapUiFormElementLbl');
+      const val = cell && cell.nextElementSibling;
+      if (val && !val.matches('.sapUiRespGridBreak') && text(val)) addFrom(val);
+    }
     // A column of a table.
     for (const table of root.querySelectorAll('table.sapMListTbl')) {
       const heads = [...table.querySelectorAll(':scope > thead th')];

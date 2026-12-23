@@ -46,6 +46,12 @@ html.tssp-focus:not(.tssp-keys) .sapFDynamicPageTitleFocus::before {
     width: 100% !important;
     box-shadow: none !important;
   }
+  /* My Appointment Times has no side margins of its own: the ones the other pages have. */
+  [id^="application-YStudent-apptTimes"] .sapMPageHeader .sapMBarPH { padding-inline: 48px !important; }
+  [id^="application-YStudent-apptTimes"] .sapUiCompFilterBar { padding-inline: 48px !important; box-sizing: border-box; }
+  [id^="application-YStudent-apptTimes"] .sapFGridList { padding-inline: 32px !important; box-sizing: border-box; }
+  [id^="application-YStudent-apptTimes"] .sapMPageFooter .sapMTB { padding-inline: 48px !important; }
+  [id^="application-YStudent-apptTimes"] .sapFGridList .sapUiIcon.sapUiSmallMarginEnd { margin-inline-end: 8px !important; }
 }
 
 /* Computers: a table whose columns do not add up to its width ends in a blank grey
@@ -238,6 +244,8 @@ html.tssp-appgrid [data-tssp-tile-text] {
    apps as icons, your courses in a row under them, and the calendar on the
    right. The cards lose their own box; hairlines separate them. */
 html.tssp-ovpdesk .sapUshellEasyScanLayout {
+  position: relative !important;
+  left: var(--tssp-ovp-shift, 0px) !important;
   overflow: visible !important;
   text-align: left !important;
   white-space: normal !important;
@@ -290,6 +298,8 @@ html.tssp-ovpdesk .easyScanLayoutItemWrapper:not(#a#a) :is(.sapUiComponentContai
   box-shadow: none !important;
   background-color: transparent !important;
 }
+/* "No data" stays behind in lists that have filled up since. */
+html.tssp-ovpflow .easyScanLayoutItemWrapper ul:has(> .sapMSLI, > .sapMObjLItem) > .sapMListNoData { display: none !important; }
 html.tssp-ovpdesk .easyScanLayoutItemWrapper { border-radius: 0 !important; }
 html.tssp-ovpdesk .easyScanLayoutItemWrapper :is(.sapUiComponentContainer, .sapUiComponentContainer > div, .sapUiView, .sapOvpBaseCardWrapper, .sapOvpBaseCard) {
   display: block !important;
@@ -386,8 +396,27 @@ html.tssp-ovpdesk [data-tssp-spot="classes"] .sapOvpCardContentContainer { overf
 html.tssp-ovpdesk [data-tssp-spot="classes"] .sapOvpCardContentContainer :is(.equalColumns, .columns) { width: 100% !important; box-sizing: border-box; }
 html.tssp-ovpdesk [data-tssp-spot="classes"] figure .sapMTitle, html.tssp-ovpdesk [data-tssp-spot="classes"] figure .sapMTitle span { font-size: 14px !important; font-weight: 400 !important; color: var(--tssp-label) !important; }
 html.tssp-ovpdesk [data-tssp-spot="classes"] .columns { flex-wrap: wrap !important; padding: 0 8px 8px !important; }
+/* TSS blanks the title while it redraws the card. */
+html.tssp-ovpdesk [data-tssp-spot="classes"] .ovpHeaderContainer { min-height: 44px; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .ovpHeaderContainer .sapOvpCardTitle:empty::before { content: "Upcoming Classes"; }
+/* Tight enough for the calendar and a day's classes to fit the window. */
+html.tssp-ovpdesk [data-tssp-spot="classes"] .columns .sapMFlexItem { margin: 0 !important; padding: 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapUiCal { padding: 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapUiUnifiedLegend { margin: 0 !important; padding: 8px 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .custWrap.sapMList { width: auto !important; margin: 0 8px !important; max-height: 212px; overflow: hidden auto; border-top: 1px solid var(--tssp-line) !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLI { width: auto !important; padding: 8px 4px !important; background: transparent !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLIContent { padding: 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLITitle { padding: 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLITitleText { font-weight: 700; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLIDescription { margin: 0 !important; font-size: 13px !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLIFooter { padding: 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMNLIFooterItem { font-size: 12.5px !important; }
+/* A day with no classes says so once. */
+html.tssp-ovpdesk [data-tssp-spot="classes"] figure { padding: 8px 0 !important; }
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMIllustratedMessageDescription,
+html.tssp-ovpdesk [data-tssp-spot="classes"] .sapMFlexItem:has(> figure) ~ .sapMFlexItem { display: none !important; }
 html.tssp-ovpdesk [data-tssp-spot="classes"] .columns > .sapMFlexItem { flex: 1 1 100% !important; max-width: 100% !important; }
-html.tssp-ovpdesk.tssp-cal [data-tssp-spot="classes"] .sapUiCalItem { height: 38px !important; }
+html.tssp-ovpdesk.tssp-cal [data-tssp-spot="classes"] .sapUiCalItem { height: 34px !important; }
 /* Narrow windows: one column, the calendar after the courses. */
 @media (max-width: 900px) {
   html.tssp-ovpdesk .sapUshellEasyScanLayoutInner { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none !important; }
@@ -712,7 +741,15 @@ html.tssp-cal .sapOvpBaseCard .sapUiCalItemSel .sapUiCalItemText {
   color: #ffffff !important;
   font-weight: 700 !important;
 }
-html.tssp-cal .sapOvpBaseCard .sapUiCalItem:focus-visible .sapUiCalItemText {
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem .sapUiCalItemText {
+  outline: none !important;
+}
+/* UI5's own box around the chosen day. */
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem .sapUiCalItemText::before,
+html.tssp-cal .sapOvpBaseCard .sapUiCalItem .sapUiCalItemText::after {
+  display: none !important;
+}
+html.tssp-cal.tssp-keys .sapOvpBaseCard .sapUiCalItem:focus-visible .sapUiCalItemText {
   outline: 2px solid #00629b !important;
   outline-offset: 1px;
 }
@@ -765,6 +802,11 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
   line-height: 1.2 !important;
   overflow: visible !important;
   margin: 0 !important;
+}
+
+/* Academic History on computers: TSS makes every term as tall as the longest one. */
+[id*="myAcHist"] .sapUiLayoutCSSGridBoxLayoutContainer {
+  grid-auto-rows: auto !important;
 }
 
 /* ---------- GPA and transcript on Academic History (history.js) ----------
@@ -938,6 +980,10 @@ html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] {
   padding: 0 0 8px !important;
   text-align: left !important;
 }
+@media (min-width: 641px) {
+  /* In line with the code above it. */
+  html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] { padding: 0 16px 8px !important; }
+}
 html.tssp-soc .sapMListTblSubCnt[data-tssp-soc="title"] .sapMListTblSubCntRow {
   display: block !important;
   margin: 0 !important;
@@ -990,43 +1036,51 @@ html.tssp-soc .socSectionId {
 .tssp-soc-seats.tssp-soc-warning { color: var(--tssp-crit); }
 .tssp-soc-seats.tssp-soc-error,
 .tssp-soc-seats.tssp-soc-full { color: var(--tssp-neg); }
-html.tssp-soc .socPkgHeader {
-  flex-wrap: wrap !important;
-  gap: 10px !important;
-  height: auto !important;
+/* Phones: the button to enroll takes the full width. On computers it stays TSS's, at the right of its section. */
+@media (max-width: 640px) {
+  html.tssp-soc .socPkgHeader {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    height: auto !important;
+  }
+  html.tssp-soc .socPkgHeaderMain {
+    flex: 1 1 auto !important;
+    width: auto !important;
+  }
+  html.tssp-soc .socPkgHeaderRight {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  html.tssp-soc .socPkgHeaderRight > .sapMFlexItem:has(.socRegisterBtn),
+  html.tssp-soc .socRegisterBtn {
+    width: 100% !important;
+    max-width: none !important;
+  }
+  html.tssp-soc .socRegisterBtn {
+    height: auto !important;
+    min-height: 44px !important;
+    padding: 0 !important;
+  }
+  html.tssp-soc .socRegisterBtn > .sapMBtnInner {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    border-radius: 10px !important;
+    font-size: 1rem !important;
+  }
+  html.tssp-soc .socRegisterBtn .sapMBtnContent {
+    line-height: 1.2 !important;
+  }
 }
-html.tssp-soc .socPkgHeaderMain {
-  flex: 1 1 auto !important;
-  width: auto !important;
-}
-html.tssp-soc .socPkgHeaderRight {
-  flex: 1 1 100% !important;
-  width: 100% !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
-}
-html.tssp-soc .socPkgHeaderRight > .sapMFlexItem:has(.socRegisterBtn),
-html.tssp-soc .socRegisterBtn {
-  width: 100% !important;
-  max-width: none !important;
-}
-html.tssp-soc .socRegisterBtn {
-  height: auto !important;
-  min-height: 44px !important;
-  padding: 0 !important;
-}
-html.tssp-soc .socRegisterBtn > .sapMBtnInner {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 100% !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  border-radius: 10px !important;
-  font-size: 1rem !important;
-}
-html.tssp-soc .socRegisterBtn .sapMBtnContent {
-  line-height: 1.2 !important;
+@media (min-width: 641px) {
+  html.tssp-soc .socPkgHeader { align-items: center !important; height: auto !important; }
+  html.tssp-soc .socEventTable .sapMLnk { white-space: normal !important; }
+  html.tssp-soc .socEventTable th[data-tssp-soc="prof"] { width: 28% !important; }
 }
 .tssp-soc-sched {
   display: flex;
@@ -1059,7 +1113,7 @@ html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="alert"] .sapMListTblSubCntVal
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin: 0 0 0 6px;
+  margin: -2px 0 -4px 6px; /* no taller than the text, so rows and names stay in line */
   padding: 1px 8px;
   min-height: 22px;
   border: 0;
@@ -1071,6 +1125,7 @@ html.tssp-soc .sapMListTblSubCntRow[data-tssp-soc="alert"] .sapMListTblSubCntVal
   color: #3a4a5c;
   white-space: nowrap;
 }
+.sapUiForm .tssp-rmp { vertical-align: top; margin-top: -3px; }
 .tssp-rmp-star { color: #c69214; }
 .tssp-rmp[data-state="good"] { background: #dff3e4; color: #1c5e2f; }
 .tssp-rmp[data-state="ok"] { background: #fff3cd; color: #7a5600; }
@@ -1121,6 +1176,19 @@ html.tssp-ovpflow [data-tssp-me="open"] .tssp-me { border-bottom: 1px solid var(
 /* Open: the bar already says who you are, so the card shows just the photo, email and address. */
 html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard .sapUiHLayout .sapUiHLayoutChildWrapper:not(:first-child) { display: none !important; }
 html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMQuickViewPage) { height: auto !important; }
+
+/* Enrollment page on every screen: no decorative round icon, no empty space under the fields, and the status in the size of the rest. */
+[data-tssp-enroll-page] :is(.sapUxAPObjectPageHeaderContentImageContainer, .sapUxAPObjectPageHeaderObjectImageContainer),
+[data-tssp-enroll-page] .sapUxAPObjectPageHeaderContent > .sapUiVlt:not(:has(.sapUiVltCell > *)) {
+  display: none !important;
+}
+@media (min-width: 641px) {
+  [data-tssp-enroll-page] .sapUxAPObjectPageHeaderContent { padding-top: 20px !important; }
+  [data-tssp-enroll-page] [data-tssp-fields] { flex-wrap: wrap; column-gap: 32px; }
+  [data-tssp-enroll-page] [data-tssp-fields] > [data-tssp-field][data-tssp-field] { margin: 12px 0 0 !important; }
+  [data-tssp-field] .sapMObjectStatusLarge { padding-top: 3px !important; }
+  [data-tssp-field] .sapMObjectStatusLarge .sapMObjStatusText { font-size: 14px !important; line-height: 1.2 !important; font-weight: 700 !important; }
+}
 
 /* Enrollment page, phones: a big "Enroll / Save", fields in two columns, tap-to-pick boxes (features/enroll.js). */
 @media (max-width: 640px) {
@@ -1175,10 +1243,6 @@ html.tssp-ovpflow [data-tssp-me="open"] .sapMQuickViewCard :is(.sapMNav, .sapMQu
     justify-content: center !important;
   }
 
-  /* The decorative round icon above the title. */
-  [data-tssp-enroll-page] :is(.sapUxAPObjectPageHeaderContentImageContainer, .sapUxAPObjectPageHeaderObjectImageContainer) {
-    display: none !important;
-  }
   [data-tssp-enroll-page] .sapUxAPObjectPageHeaderContentItem {
     width: 100% !important;
   }

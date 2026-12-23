@@ -1,5 +1,5 @@
 /*
- * Shows "Enroll" wording in place of SAP's "Book" wording
+ * Fixes TSS's wording. Shows "Enroll" wording in place of SAP's "Book" wording
  * ("Book Courses" -> "Enroll in Courses", "Booked" -> "Enrolled").
  * The word "book" on its own changes only where it means enrolling: a course
  * called "The Book of Nature" and a list of books stay as they are.
@@ -12,6 +12,9 @@ TSSPlus.register({
     [/\bRebook(ed|ing)?\b/gi, (m, s) => matchCase(m, 're-enroll' + (s === 'ed' ? 'ed' : s === 'ing' ? 'ing' : ''))],
     [/\bBooking(s)?\b/gi, (m, s) => matchCase(m, 'enrollment' + (s || ''))],
     [/\bBooked\b/gi, (m) => matchCase(m, 'enrolled')],
+    [/^(\s*)View All Courses \(Click here\)(\s*)$/i, '$1Enrolled Courses$2'], // the home card, until TSS names it so itself
+    [/^(\s*)Modules(\s*\(\d+\))?(\s*)$/, '$1Courses$2$3'], // the title of My Courses
+    [/<\/?(?:strong|b|em|i|u|p|br|span)\s*\/?>/gi, ''], // tags TSS shows as text ("<strong>If you have ...</strong>")
     [/^(\s*)Book(?=\s*(\/|$)| (Now|Selected)\b)/, '$1Enroll'], // a button: "Book", "Book / Save"
     [/\b(cannot|can not|can't|could not|couldn't|can|may|must|unable to|able to|want to|try to) book\b/g, '$1 enroll']
   ],
@@ -25,9 +28,9 @@ TSSPlus.register({
     if (!root) return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: (n) => {
-        if (!/book/i.test(n.data)) return NodeFilter.FILTER_REJECT;
+        if (!/book|View All Courses|^\s*Modules\b|^\s*Standard\s*$|<\/?(?:strong|b|em|i|u|p|br|span)\s*\/?>/i.test(n.data)) return NodeFilter.FILTER_REJECT;
         const p = n.parentElement;
-        if (!p || p.closest('script, style, textarea, input, [contenteditable=true], #tssplus-root')) return NodeFilter.FILTER_REJECT;
+        if (!p || p.closest('script, style, textarea, input, pre, code, [contenteditable=true], #tssplus-root')) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
@@ -36,6 +39,8 @@ TSSPlus.register({
     for (const n of nodes) {
       let text = n.data;
       for (const [re, rep] of this.RULES) text = text.replace(re, rep);
+      // My Holds has the name of a saved view ("Standard") where its title should be.
+      if (/^\s*Standard\s*$/.test(text) && n.parentElement.closest('[id*="MYHOLDSList"].sapMVarMngmtTitle, [id*="MYHOLDSList"] .sapMVarMngmtTitle')) text = 'My Holds';
       if (text !== n.data) {
         if (!this.originals.has(n)) this.originals.set(n, n.data);
         n.data = text;

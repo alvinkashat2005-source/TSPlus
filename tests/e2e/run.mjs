@@ -114,6 +114,29 @@ check('computer: the apps are a grid of icons, with the useful More Links among 
 check('computer: the home page fits the window without scrolling', desk.panel.b <= desk.vh, JSON.stringify(desk));
 check('computer: main campus mode hides Alumni and Extended Studies', !(await shown('#card02')) && !(await shown('#card00')));
 if (shots) await page.screenshot({ path: path.join(shots, 'desktop-home.png') });
+check('computer: the panel is in the middle of the page', Math.abs((desk.panel.l + desk.panel.r) / 2 - 640) <= 8, JSON.stringify(desk.panel));
+// While it loads, TSS blanks or renames card titles and leaves "No data" rows behind: the layout holds.
+await page.evaluate(() => {
+  document.querySelector('#card05 .sapOvpCardTitle').textContent = 'View All Courses (Click here)';
+  document.querySelector('#card05').removeAttribute('data-tssp-spot');
+  document.querySelector('#card12 .sapOvpCardTitle').textContent = '';
+  const ul = document.querySelector('#card01 [data-tssp-grid]');
+  const li = document.createElement('li');
+  li.className = 'sapMLIB sapMListNoData';
+  li.textContent = 'No data';
+  ul.append(li);
+  for (const el of [ul, ...ul.querySelectorAll('*')]) for (const a of [...el.attributes]) if (/^data-tssp-(grid|tile|flat)/.test(a.name)) el.removeAttribute(a.name);
+});
+await page.waitForFunction(() => document.querySelector('#card01 [data-tssp-grid]') && document.querySelector('#card05[data-tssp-spot="courses"]'), null, { timeout: 5000 }).catch(() => {});
+await page.waitForTimeout(300);
+const held = await page.evaluate(() => ({ grid: getComputedStyle(document.querySelector('#card01 li[data-tssp-tile]')?.parentElement || document.body).display,
+  courses: document.getElementById('card05').getAttribute('data-tssp-spot'), title: document.querySelector('#card05 .sapOvpCardTitle').textContent, classes: document.getElementById('card12').getAttribute('data-tssp-spot'),
+  noData: getComputedStyle(document.querySelector('#card01 .sapMListNoData')).display, btn: !!document.querySelector('#card12 .tssp-plan-btn') }));
+check('computer: the home page keeps its shape while TSS redraws cards', JSON.stringify(held) === JSON.stringify({ grid: 'grid', courses: 'courses', title: 'Enrolled Courses', classes: 'classes', noData: 'none', btn: true }), JSON.stringify(held));
+await page.evaluate(() => {
+  document.querySelector('#card12 .sapOvpCardTitle').textContent = 'Upcoming Classes';
+  document.querySelector('#card01 .sapMListNoData').remove();
+});
 check('main campus mode hides a web component card (title in shadow DOM)', !(await shown('#wc-des')), await page.evaluate(() => { const e = document.getElementById('wc-des'); return `hide=${e.getAttribute('data-tssp-hide')} section=${e.getAttribute('data-tssp-section')}`; }));
 check('empty widget illustration removed', !(await shown('#upcoming-empty svg')) && (await page.evaluate(() => document.getElementById('upcoming-empty').textContent.includes('No classes'))));
 await setSettings({ mainCampusMode: false });
@@ -275,6 +298,30 @@ await page.waitForTimeout(300);
   check('computer: the GPA is read from a table per term', byTerm.gpa === '3.500' && /12 units passed · 8 GPA units/.test(byTerm.sub) &&
     JSON.stringify(byTerm.terms) === JSON.stringify(['Winter Quarter 2027 1 course in progress', 'Fall Quarter 2026 8 units · GPA 3.500', 'Summer Session 2 2026 4 units · P/NP only']), JSON.stringify(byTerm));
   await dp.evaluate(() => { document.getElementById('ah-terms').replaceWith(window.__ahOld); });
+  // A course page on a computer: sections in table columns, the facts as titled boxes, and labels in a form.
+  await dp.evaluate(() => {
+    const block = document.querySelector('.socPkgBlock');
+    const t = document.createElement('div');
+    t.id = 'soc-wide';
+    const row = (sec, who) => `<tr class="sapMListTblRow"><td class="sapMListTblCell"><span class="sapMText">${sec}</span></td><td class="sapMListTblCell"><span class="sapMText">Tu, Th 11:00 am - 12:20 pm In Person @ Center Hall Room 119 Final Examination 03/18/2027 11:30 am - 02:29 pm In Person @ Center Hall Room 119</span></td><td class="sapMListTblCell"><a class="sapMLnk">${who}</a></td><td class="sapMListTblCell"><span class="sapMText">UC San Diego</span></td><td class="sapMListTblCell"><span class="sapMText">Scheduled</span></td></tr>`;
+    t.innerHTML = '<div class="sapMListTblCnt socEventTable"><table class="sapMListTbl"><thead><tr>' + ['Section', 'Event Schedule', 'Instructor', 'Location', 'Event Status'].map((x) => `<th class="sapMListTblHeaderCell">${x}</th>`).join('') + '</tr></thead><tbody>' + row('001-000', 'Riley Stone') + '</tbody></table></div>';
+    block.append(t);
+    const f = document.createElement('div');
+    f.id = 'form-wide';
+    f.className = 'sapUiForm';
+    f.innerHTML = '<div class="sapUiRespGridBreak"><span class="sapMLabel">Instructor:</span></div><div><a class="sapMLnk">Riley Stone</a></div><p id="tags">&lt;strong&gt;Upload it below.&lt;/strong&gt;</p><p id="mods">Modules (7)</p>';
+    document.body.append(f);
+  });
+  await dp.waitForFunction(() => document.querySelector('#soc-wide .tssp-soc-sched') && document.querySelector('#form-wide .tssp-rmp'), null, { timeout: 5000 }).catch(() => {});
+  const soc = await dp.evaluate(() => {
+    const vis = [...document.querySelectorAll('#soc-wide th')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent);
+    const btn = document.querySelector('.socRegisterBtn');
+    return { vis, meets: document.querySelectorAll('#soc-wide .tssp-soc-meet').length, chip: !!document.querySelector('#form-wide .tssp-rmp'), tags: document.getElementById('tags').textContent, mods: document.getElementById('mods').textContent, btn: btn ? Math.round(btn.getBoundingClientRect().width) : 0 };
+  });
+  check('computer: a course page has one line per meeting and no filler columns', JSON.stringify(soc.vis) === JSON.stringify(['Section', 'Event Schedule', 'Instructor']) && soc.meets === 2, JSON.stringify(soc));
+  check('computer: "Go To Enrollment" stays a normal button', soc.btn > 0 && soc.btn < 300, JSON.stringify(soc));
+  check('instructor in a form gets a rating, and tags shown as text are cleaned up', soc.chip && soc.tags === 'Upload it below.' && soc.mods === 'Courses (7)', JSON.stringify(soc));
+  await dp.evaluate(() => { document.getElementById('soc-wide').remove(); document.getElementById('form-wide').remove(); });
   const d = await dp.evaluate(() => ({
     pop: Math.round(document.querySelector('.sapMListTblSubRow').getBoundingClientRect().height),
     photo: Math.round(document.getElementById('ah-photo').getBoundingClientRect().width),

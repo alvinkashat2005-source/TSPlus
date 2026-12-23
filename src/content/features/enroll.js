@@ -23,6 +23,8 @@
  *    (it comes back by itself if TSS ever fills it);
  *  - in the class details, leaves out the labels with nothing under them
  *    (Modality, Credit Options and Event Text were empty in the snapshot).
+ * On computers it only drops the icon, the empty labels and spaces and the stuck
+ * loading section, and shows the status in the size of the other fields.
  * Nothing is removed from TSS; turning the setting off puts everything back.
  */
 (function () {
@@ -106,14 +108,13 @@
     /**
      * The class details (Modality, Meeting Times, Credit Options, Event Text...) are
      * label/value pairs in TSS forms; several are always empty. Pairs with nothing in
-     * them are put away on phones, and come back when TSS fills them.
+     * them are put away, and come back when TSS fills them.
      */
     hideEmptyPairs(page) {
-      const narrow = this.ctx.isNarrow();
       for (const cell of page.querySelectorAll('.sapUiFormResGridCont > .sapUiRespGridBreak')) {
         const value = cell.nextElementSibling;
         if (!cell.querySelector('.sapMLabel') || !value || value.classList.contains('sapUiRespGridBreak')) continue;
-        const empty = narrow && !text(value) && !value.querySelector('input, textarea, button, a, img, .sapUiIcon, .sapMObjStatusIcon');
+        const empty = !text(value) && !value.querySelector('input, textarea, button, a, img, .sapUiIcon, .sapMObjStatusIcon');
         for (const el of [cell, value]) {
           const mine = el.getAttribute('data-tssp-hide') === HIDE;
           if (empty && !mine) this.ctx.hideEl(el, HIDE);
@@ -178,7 +179,7 @@
           continue;
         }
         if (!this.loadingSince.has(sec)) this.loadingSince.set(sec, Date.now());
-        if (Date.now() - this.loadingSince.get(sec) >= LOADING_GIVE_UP_MS && this.ctx.isNarrow()) this.ctx.hideEl(sec, HIDE);
+        if (Date.now() - this.loadingSince.get(sec) >= LOADING_GIVE_UP_MS) this.ctx.hideEl(sec, HIDE);
       }
     }
   });
