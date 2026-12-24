@@ -105,6 +105,8 @@ FIREFOX_BIN=... GECKODRIVER=... npm run e2e:firefox   # real Firefox via geckodr
 
 The end-to-end tests use a mock page with UI5 class names because the real TSS needs a UCSD login. They cover course search, the palette, the planner filling itself from a timetable, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, the wrong-page fix, session recovery, reminders, the phone layouts, updating from an older version, and enrolling when TSS refuses, answers unclearly, is slow, or the page changes midway. The Firefox test serves the mock page over HTTPS on port 443 and points `tss.ucsd.edu` at it, so it needs `openssl` and permission to use that port.
 
+`tools/collector` is a separate extension for debugging, not part of TS+ or its packages. While it is on, it saves each TSS page you open, with its real text, into one file. `node tests/e2e/collector.mjs` tests it.
+
 ## Known limits
 
 - Built without access to a logged-in TSS session. The home page tidy-up (main campus mode, app grid, empty widgets, card outlines in dark mode) is based on a masked snapshot of the real home page, so it matches TSS's actual structure; the test page in `tests/e2e/mock-tss.html` copies that structure. The phone fixes for Academic History, Schedule of Classes (list and course pages) and the timetable are based on snapshots of those pages (`tests/e2e/mock-pages.html`). Other parts still follow UI5 conventions and TSS's public help pages.

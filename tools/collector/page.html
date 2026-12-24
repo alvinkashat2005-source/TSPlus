@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TSS Collector</title>
+<style>
+body { margin: 0; padding: 16px; width: 340px; max-width: 100%; box-sizing: border-box; font: 14px/1.45 system-ui, sans-serif; color: #1d2433; background: #fff; }
+h1 { font-size: 17px; margin: 0 0 8px; }
+p { margin: 8px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+button { font: inherit; padding: 8px 12px; border: 1px solid #c3cad6; border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
+button.main { background: #182b49; border-color: #182b49; color: #fff; }
+.quiet { color: #5a6478; font-size: 13px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>TSS Collector</h1>
+<p id="state" role="status"></p>
+<div class="row"><button id="toggle" class="main" type="button"></button><button id="share" type="button">Get the file</button></div>
+<div id="offer"></div>
+<div id="shots"><p class="quiet">Pictures are off. To save one with each page, the browser asks for access to all websites; only TSS is ever captured.</p>
+<button id="allow" type="button">Allow pictures</button></div>
+<p id="shots-on" class="quiet">Pictures are on.</p>
+<p class="quiet">Everything stays in this browser until you share the file.</p>
+<script src="saved.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
