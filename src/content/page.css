@@ -144,7 +144,8 @@ html.tssp-triton #shell-header .sapUshellShellHeadItm:active {
 
 /* ---------- TSS's top bar (header.js) ---------- */
 /* TS+'s search in place of TSS's (in the bar, and inside the "..." menu on phones). */
-html.tssp-search a#sf.sapUshellShellHeadItm { display: none !important; }
+html.tssp-search a#sf.sapUshellShellHeadItm,
+html.tssp-search #headEndItemsOverflow li[id$="-sf"] { display: none !important; }
 #tssp-search {
   flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; margin: 0 4px; padding: 0; border: 0; border-radius: 8px;
@@ -649,6 +650,58 @@ html.tssp-ovpdesk.tssp-cal [data-tssp-spot="classes"] .sapUiCalItem { height: 34
   html.tssp-phonefit table[data-tssp-fit] > tbody .sapMText {
     overflow-wrap: anywhere !important;
   }
+  /* ...and tables whose button did not fit: it gets a line of its own under the row, and the other columns share the width. */
+  html.tssp-phonefit table[data-tssp-drop],
+  html.tssp-phonefit table[data-tssp-drop] > :is(thead, tbody) { display: block !important; }
+  html.tssp-phonefit table[data-tssp-drop] > :is(thead, tbody) > tr:has(> .sapMListTblCell) {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    height: auto !important;
+    padding: 6px 4px !important;
+    border-bottom: 1px solid var(--tssp-line) !important;
+  }
+  html.tssp-phonefit table[data-tssp-drop] > :is(thead, tbody) > tr > :is(th, td) { display: none !important; }
+  html.tssp-phonefit table[data-tssp-drop] > :is(thead, tbody) > tr > .sapMListTblCell:has(*) {
+    display: block !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 4px !important;
+    border: 0 !important;
+    box-sizing: border-box !important;
+  }
+  html.tssp-phonefit table[data-tssp-drop] > thead > tr > .sapMListTblCell .sapMColumnHeader { padding: 0 !important; min-height: 0 !important; }
+  html.tssp-phonefit table[data-tssp-drop] > thead > tr > .sapMListTblCell:not(:has(.sapMText:not(:empty), .sapMLabel)) { display: none !important; }
+  html.tssp-phonefit table[data-tssp-drop] > tbody > tr > .sapMListTblCell:has(> .sapMBtn) { flex: 1 0 100% !important; }
+  html.tssp-phonefit table[data-tssp-drop] > tbody > tr > .sapMListTblCell > .sapMBtn { width: 100% !important; }
+  html.tssp-phonefit table[data-tssp-drop] .tssp-rmp { margin: 2px 0 0; }
+
+  /* Academic History, External Work in detail: what you took, an arrow, what it counts as. TSS's fixed widths
+     run off the screen; here both sides share it, under their headings (the first, "Group", is only a number). */
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent:has(> .sapMVBox .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList) > .sapMHBox:has(> .sapMHBox),
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox:has(> .sapMFlexItem > .sapMList):has(> .sapMFlexItem > .sapUiIcon) {
+    display: grid !important;
+    grid-template-columns: 22px minmax(0, 1fr) 22px minmax(0, 1fr);
+    width: auto !important;
+  }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent:has(> .sapMVBox .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList) > .sapMHBox:has(> .sapMHBox) { margin-inline: 0 !important; padding-inline: 8px !important; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent:has(> .sapMVBox .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList) > .sapMHBox:has(> .sapMHBox) > .sapMFlexItem:first-child { visibility: hidden; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent:has(> .sapMHBox > .sapMFlexItem > .sapMList) { padding-inline: 8px !important; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox:has(> .sapMFlexItem > .sapMList) > .sapMFlexItem,
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent:has(> .sapMVBox .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList) > .sapMHBox:has(> .sapMHBox) > .sapMFlexItem { width: auto !important; min-width: 0 !important; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapUiIcon { margin-inline: 2px !important; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList .sapMHBox > .sapMVBox { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList .sapMHBox > .sapMVBox .sapMText { width: auto !important; overflow-wrap: anywhere; }
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList .sapMHBox > .sapMVBox + .sapMFlexItem,
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList .sapMHBox > .sapMVBox + .sapMFlexItem > .sapMText,
+  html.tssp-phonefit [id*="myAcHist"] .sapMPanelContent:has(> .sapMVBox .sapMPanelContent > .sapMHBox > .sapMFlexItem > .sapMList) > .sapMHBox > .sapMHBox > .sapMFlexItem > .sapMLabel { flex: none !important; width: auto !important; }
+}
+
+/* TEA requests' status ("Approved" in a box): TSS draws the icon and the word at two heights, and cuts the box off below. */
+html.tssp-tables .sapMListTbl .sapMObjStatusInverted:has(> .sapMObjStatusIcon) { display: inline-flex !important; align-items: stretch !important; }
+html.tssp-tables .sapMListTbl .sapMObjStatusInverted:has(> .sapMObjStatusIcon) > :is(.sapMObjStatusIcon, .sapMObjStatusText) {
+  display: inline-flex !important; align-items: center !important; height: 22px !important; min-height: 0 !important; margin-block: 0 !important; padding-block: 0 !important; line-height: 1 !important; box-sizing: border-box !important;
 }
 
 /* The same fixes on computers, where there is room for one line. */

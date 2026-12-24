@@ -267,10 +267,13 @@
    */
   const SAME_TAB_MS = 8000;
   let sameTabUntil = 0;
-  document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest && e.target.closest('.socRegisterBtn');
-    if (btn) sameTabUntil = e.ctrlKey || e.metaKey || e.shiftKey || e.button ? 0 : Date.now() + SAME_TAB_MS;
-  }, true);
+  // A tap presses TSS's button before its "click" comes, so the finger going up counts too.
+  for (const press of ['pointerup', 'click']) {
+    document.addEventListener(press, (e) => {
+      const btn = e.target && e.target.closest && e.target.closest('.socRegisterBtn');
+      if (btn) sameTabUntil = e.ctrlKey || e.metaKey || e.shiftKey || e.button ? 0 : Date.now() + SAME_TAB_MS;
+    }, true);
+  }
   /** Goes to a TSS enrollment page in this tab; false when it is not one, or no click on the button led to it. */
   function openHere(url) {
     if (Date.now() > sameTabUntil) return false;

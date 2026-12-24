@@ -52,6 +52,12 @@ check('answers use the width of the screen', on.answer > 250, o);
 check('File Name is wide enough to read, and the table still fits', on.file > 80 && on.files <= on.filesRoom, o);
 check('the next-step button sits in its step, not over it', on.next === 'static', o);
 check('request list details line up on the left and none is cut off', on.left && !on.cut, o);
+const approved = await page.evaluate(() => {
+  const r = (s) => document.querySelector(s).getBoundingClientRect();
+  return { button: r('#toEnroll').width, cell: document.getElementById('toEnroll').parentElement.clientWidth, table: r('#approved').width, under: r('#toEnroll').top >= r('#teacher').bottom - 1,
+    lined: Math.abs(r('#approved th:nth-child(3)').left - r('#teacher').left) < 2 };
+});
+check('approved sections: "Go to Enrollment" is whole, on a line of its own, and the headings still line up', approved.button <= approved.cell && approved.button > approved.table - 40 && approved.under && approved.lined, JSON.stringify(approved));
 if (process.argv[2]) await page.screenshot({ path: path.join(process.argv[2], 'tea.png'), fullPage: true });
 
 // The same form on a computer: fields one width, two on a line sharing it, answers across.

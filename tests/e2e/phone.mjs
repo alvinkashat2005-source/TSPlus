@@ -394,6 +394,39 @@ import { launch, check, fail, done, shots } from './common.mjs';
   check('phone: "UC San Diego" location and "Scheduled" hidden, "Cancelled" stands out', !soc.loc && !soc.status && soc.cancelled === 'alert', JSON.stringify(soc));
   await pg.locator('#soc-enroll').tap();
   check('phone: the enrollment button still works', await pg.evaluate(() => window.__enroll === true));
+  // UI5 presses its buttons when the finger goes up, before the "click": the enrollment page still opens in this tab.
+  const soFar = phone.pages().length;
+  await pg.evaluate(() => {
+    const b = document.getElementById('soc-enroll');
+    window.__order = [];
+    b.addEventListener('click', () => window.__order.push('click'));
+    b.addEventListener('touchend', () => { window.__order.push('press'); window.__was = location.hash; window.open(`${location.pathname}#ZUSModule-display?TileType=MYMOD&/Detail/x`, '_blank'); window.__went = location.hash; location.hash = window.__was; }, { once: true });
+  });
+  await pg.locator('#soc-enroll').tap();
+  await pg.waitForTimeout(600);
+  const tapped = await pg.evaluate(() => [window.__order.join(), window.__went]);
+  check('phone: a tap on "Go To Enrollment" opens it in the same tab', tapped[0] === 'press,click' && /^#ZUSModule-display/.test(tapped[1]) && phone.pages().length === soFar, JSON.stringify([tapped, phone.pages().length - soFar]));
+  // Academic History, External Work in detail (shaped like SAP's controls: fixed 4rem columns): all of it on the screen.
+  const ext = await pg.evaluate(async () => {
+    const text = (t, w = '') => `<div class="sapMFlexItem"><span class="sapMText" style="display:inline-block;${w}">${t}</span></div>`;
+    const list = (c, t, g) => `<div class="sapMFlexItem"><div class="sapMList"><ul style="margin:0;padding:0;list-style:none"><li><div class="sapMFlexBox sapMHBox" style="display:flex;justify-content:space-between"><div class="sapMFlexBox sapMVBox sapMFlexItem" style="min-width:66px">${text(c)}${text(t)}</div>${text(g, 'width:4rem;margin-left:8px')}</div></li></ul></div></div>`;
+    const label = (t, w = '') => `<div class="sapMFlexItem"><span class="sapMLabel" style="display:inline-block;${w}">${t}</span></div>`;
+    const pair = (t) => `<div class="sapMFlexBox sapMHBox sapMFlexItem" style="display:flex">${label(t)}${label('Grade', 'width:4rem;margin-left:8px')}</div>`;
+    const d = document.createElement('div');
+    d.id = 'x--myAcHist--ext';
+    d.style.cssText = 'width:304px;font:14px Arial';
+    d.innerHTML = `<div class="sapMPanelContent" style="padding:0 16px;overflow:hidden"><div class="sapMFlexBox sapMHBox" style="display:flex;margin:0 16px">${label('Group', 'width:4rem')}${pair('External')}<div class="sapMFlexBox sapMHBox sapMFlexItem"></div>${pair('Internal')}</div>
+      <div class="sapMFlexBox sapMVBox"><div class="sapMFlexItem"><div class="sapMPanel"><div class="sapMPanelContent" style="padding:0 16px;overflow:hidden"><div class="sapMFlexBox sapMHBox" style="display:flex">${text('1', 'width:4rem')}${list('ABCD130', 'Example Studies', 'A')}<div class="sapMFlexItem"><span class="sapUiIcon" style="display:inline-block;width:14px;margin:0 16px"></span></div>${list('ABCD 125', 'Example Government', 'P')}</div></div></div></div></div></div>`;
+    document.body.append(d);
+    await new Promise((r) => { setTimeout(r, 100); });
+    const right = d.getBoundingClientRect().right;
+    const words = [...d.querySelectorAll('.sapMText, .sapMLabel')].filter((e) => e.textContent);
+    const left = (t) => Math.round(words.find((e) => e.textContent === t).getBoundingClientRect().left);
+    const out = { cut: words.filter((e) => e.getBoundingClientRect().right > right).map((e) => e.textContent), heads: [left('External') - left('ABCD130'), left('Internal') - left('ABCD 125')] };
+    d.remove();
+    return out;
+  });
+  check('phone: External Work in detail fits, both sides under their headings', !ext.cut.length && ext.heads.every((x) => Math.abs(x) < 2), JSON.stringify(ext));
   // RateMyProfessors: on without asking.
   const chip = await pg.evaluate(() => {
     const c = document.querySelector('#soc-prof + .tssp-rmp');
@@ -433,6 +466,16 @@ import { launch, check, fail, done, shots } from './common.mjs';
   const white = 'rgb(255, 255, 255)';
   check('phone: back, menu and "more" buttons show white on the navy bar', hd.back === white && hd.more === white && hd.menu === white, JSON.stringify(hd));
   check('phone: the avatar keeps its own colors', hd.avatar === 'rgb(0, 87, 210)', hd.avatar);
+  const menu = await sp.evaluate(() => {
+    const d = document.createElement('div');
+    d.id = 'headEndItemsOverflow';
+    d.innerHTML = '<ul id="headEndItemsOverflowList"><li id="__item0-headEndItemsOverflowList-0-sf">Search</li><li id="__item0-headEndItemsOverflowList-1-NotificationsCountButton">Notifications</li></ul>';
+    document.body.append(d);
+    const seen = [...d.querySelectorAll('li')].filter((li) => li.offsetHeight).map((li) => li.textContent);
+    d.remove();
+    return seen;
+  });
+  check('phone: the "..." menu has no second search', menu.join() === 'Notifications', menu.join());
   await sp.evaluate(() => { document.getElementById('tssplus-root').style.visibility = 'hidden'; }); // the maintenance banner can cover the bar
   await sp.locator('#backBtn').hover();
   await sp.evaluate(() => document.getElementById('title-focus').focus());

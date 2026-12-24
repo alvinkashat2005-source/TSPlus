@@ -92,6 +92,7 @@
       html.classList.add('tssp-phonefit');
       this.markWideValues();
       this.fitTables();
+      this.dropButtons();
       this.foldFilters();
       const head = document.getElementById('header-shellArea');
       const auto = Boolean(this.phone.matches && head);
@@ -157,8 +158,17 @@
       }
     },
 
+    /** Marks tables on phones whose button is wider than its column and cut off (a TEA request's "Go to Enrollment"). */
+    dropButtons() {
+      if (!this.phone.matches) return;
+      for (const btn of document.querySelectorAll('table.sapMListTbl:not([data-tssp-drop]) > tbody > tr > td.sapMListTblCell > button.sapMBtn')) {
+        const cell = btn.parentElement;
+        if (btn.offsetWidth > cell.clientWidth && cell.clientWidth) btn.closest('table').setAttribute('data-tssp-drop', '');
+      }
+    },
+
     unfitTables() {
-      document.querySelectorAll('[data-tssp-fit]').forEach((el) => el.removeAttribute('data-tssp-fit'));
+      for (const a of ['data-tssp-fit', 'data-tssp-drop']) document.querySelectorAll(`[${a}]`).forEach((el) => el.removeAttribute(a));
     },
 
     foldFilters() {
