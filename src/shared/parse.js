@@ -581,10 +581,10 @@
       }
       term.courses.push({ ...c, ...splitCourse(c.code), grade, attempted, earned, points });
     }
-    // Classes taken again after a D, F or NP. UCSD leaves the first grade out of the GPA (for up to 16 units,
+    // Classes taken again after a D or F (an NP never counts toward the GPA). UCSD leaves the first grade out of the GPA (for up to 16 units,
     // with exceptions TSS does not show here), which these totals do not do: history.js says so.
     const when = (c) => termOf(c.session, c.year).order;
-    const repeated = [...new Set(courses.filter((c) => /^(D[+-]?|F|NP)$/i.test(String(c.grade || '').trim()) &&
+    const repeated = [...new Set(courses.filter((c) => /^(D[+-]?|F)$/i.test(String(c.grade || '').trim()) &&
       courses.some((o) => o.code === c.code && when(o) > when(c))).map((c) => c.code))];
     // Newest term first, courses in each term by subject and number, as TritonLink listed them.
     const list = [...terms.values()].sort((a, b) => b.order - a.order).map(finish);

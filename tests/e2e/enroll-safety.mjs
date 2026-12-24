@@ -35,6 +35,12 @@ async function world({ ext, classes = [], say = {} } = {}) {
     pressed: () => page.evaluate(() => JSON.parse(localStorage.getItem('mockPressed') || '[]')),
     forget: () => page.evaluate(() => localStorage.removeItem('mockPressed')),
     saved: (n) => sw.evaluate(async (k) => (await chrome.storage.local.get('passClasses')).passClasses.find((c) => c.key === k), keyOf(n)),
+    /** The state saved for a class. The row shows it first and it is saved a moment later, so this waits up to 3 s for `want`. */
+    savedAs: async (n, want) => {
+      let state;
+      for (let i = 0; i < 30 && (state = (await w.saved(n)).state) !== want; i++) await page.waitForTimeout(100);
+      return state === want;
+    },
     go: async (hash, ms = 0) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(ms); },
     row: (n, on = page) => on.locator('.tssp-pass-row', { hasText: `ABC-${n}` }),
     /** Waits until the class's row says something final; gives { state, text, button }. */
@@ -91,7 +97,7 @@ const groups = {
     check('an unclear answer is unknown, with TSS\'s words and "Check My Courses"; the button opens the page', r.state === 'unknown' && /Your request was received\./.test(r.text) && /Check My Courses/.test(r.text) && r.button === 'Open' && !(await w.saved(204)).state, JSON.stringify(r));
     await w.row(207).locator('.tssp-pass-go').click();
     const ok = await w.outcome(207);
-    check('...unless the page\'s Status field says Enrolled', ok.state === 'enrolled' && (await w.saved(207)).state === 'enrolled', JSON.stringify(ok));
+    check('...unless the page\'s Status field says Enrolled', ok.state === 'enrolled' && (await w.savedAs(207, 'enrolled')), JSON.stringify(ok));
     await w.ctx.close();
   },
 

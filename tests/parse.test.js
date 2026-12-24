@@ -431,10 +431,12 @@ test('buildIcs follows the calendar standard, and a class keeps its id', () => {
   assert.equal(new Set(lines([a, b]).filter((l) => l.startsWith('UID'))).size, 3);
 });
 
-test('summarizeHistory says which classes were taken again after a D, F or NP', () => {
+test('summarizeHistory says which classes were taken again after a D or F', () => {
   const row = (code, grade, session) => ({ code, grade, year: '2026/2027', session, units: '4.00' });
   const again = (list) => P.summarizeHistory(list).repeated;
-  assert.deepEqual(again([row('ABC-125', 'F', 'Fall Quarter'), row('ABC-125', 'B', 'Winter Quarter'), row('ABC-010', 'NP', 'Fall Quarter'), row('ABC-010', '', 'Spring Quarter')]), ['ABC-125', 'ABC-010']);
+  assert.deepEqual(again([row('ABC-125', 'F', 'Fall Quarter'), row('ABC-125', 'B', 'Winter Quarter'), row('ABC-010', 'D-', 'Fall Quarter'), row('ABC-010', '', 'Spring Quarter')]), ['ABC-125', 'ABC-010']);
+  // An NP was never in the GPA, so taking the class again changes nothing there.
+  assert.deepEqual(again([row('ABC-010', 'NP', 'Fall Quarter'), row('ABC-010', 'A', 'Spring Quarter')]), []);
   // A class taken twice for credit, a D not taken again, and a D after a better grade are not repeats of that kind.
   assert.deepEqual(again([row('COMM-080', 'A', 'Fall Quarter'), row('COMM-080', '', 'Winter Quarter'), row('ABC-011', 'D+', 'Fall Quarter'), row('ABC-012', 'B', 'Fall Quarter'), row('ABC-012', 'D', 'Winter Quarter')]), []);
 });
