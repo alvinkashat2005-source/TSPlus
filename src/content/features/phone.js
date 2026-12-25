@@ -72,6 +72,7 @@
     },
     stop() {
       this.phone.removeEventListener('change', this.run);
+      clearTimeout(this.topTimer);
       document.removeEventListener('focusout', this.onFocusOut, true);
       document.removeEventListener('scroll', this.onScroll, { capture: true });
       removeEventListener('hashchange', this.onRoute);
@@ -113,7 +114,12 @@
       const delta = top - st.last;
       st.last = top;
       this.scrolls.set(el, st);
-      if (Date.now() < (this.headUntil || 0)) return;
+      if (Date.now() < (this.headUntil || 0)) {
+        // Back at the top already, where no more scrolling comes: look again once the bar has settled.
+        clearTimeout(this.topTimer);
+        if (top < HEAD_TOP) this.topTimer = setTimeout(() => el.isConnected && el.scrollTop < HEAD_TOP && this.showHead(), HEAD_SETTLE);
+        return;
+      }
       if (top < HEAD_TOP) return this.showHead();
       st.run = Math.sign(delta) === Math.sign(st.run) ? st.run + delta : delta;
       if (st.run > HEAD_MOVE) this.setHead(true);
@@ -163,6 +169,7 @@
       if (!this.phone.matches) return;
       for (const btn of document.querySelectorAll('table.sapMListTbl:not([data-tssp-drop]) > tbody > tr > td.sapMListTblCell > button.sapMBtn')) {
         const cell = btn.parentElement;
+        if (!(btn.querySelector('.sapMBtnContent, bdi') || btn).textContent.trim()) continue; // an icon
         if (btn.offsetWidth > cell.clientWidth && cell.clientWidth) btn.closest('table').setAttribute('data-tssp-drop', '');
       }
     },

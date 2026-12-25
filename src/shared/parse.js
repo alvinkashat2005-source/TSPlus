@@ -572,7 +572,7 @@
       } else if (PASS_NO_PASS.has(grade)) {
         points = 0;
         for (const b of [pnp, total, term]) b.attempted += attempted;
-      } else {
+      } else if (grade !== 'W') { // withdrawn: no grade is coming
         inProgress += 1;
       }
       if (grade && earned) {
@@ -585,7 +585,7 @@
     // with exceptions TSS does not show here), which these totals do not do: history.js says so.
     const when = (c) => termOf(c.session, c.year).order;
     const repeated = [...new Set(courses.filter((c) => /^(D[+-]?|F)$/i.test(String(c.grade || '').trim()) &&
-      courses.some((o) => o.code === c.code && when(o) > when(c))).map((c) => c.code))];
+      courses.some((o) => o.code === c.code && !/^W$/i.test(String(o.grade || '').trim()) && when(o) > when(c))).map((c) => c.code))];
     // Newest term first, courses in each term by subject and number, as TritonLink listed them.
     const list = [...terms.values()].sort((a, b) => b.order - a.order).map(finish);
     for (const t of list) t.courses.sort(compareCourses);

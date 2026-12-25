@@ -145,7 +145,7 @@
     // An open TS+ panel lives in TS+'s shadow root, which the page walk skips.
     const panel = ctx.currentPanel && ctx.currentPanel();
     if (panel && panel.id !== 'snapshot') {
-      lines.push(`TS+ panel open: "${panel.title}" (${panel.id}), narrow=${ctx.isNarrow()}`);
+      lines.push(`TS+ panel open: "${keepOrMask(panel.title, true)}" (${panel.id}), narrow=${ctx.isNarrow()}`);
       const feature = ctx.features[panel.id];
       if (feature && feature.debugLines) {
         try {

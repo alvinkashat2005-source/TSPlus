@@ -287,7 +287,7 @@
       }
     };
     const onKey = (e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !root.querySelector('.pal-wrap')) { // the search over it closes first
         e.stopPropagation();
         panel.close();
       }

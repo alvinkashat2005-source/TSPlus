@@ -261,7 +261,9 @@
       const P = this.ctx.parse;
       const entries = document.querySelector(CALENDAR) ? readEntries() : null;
       if (this.keepEntries(entries) && this.listOn()) this.paint();
-      const mine = readMyCourses(document);
+      // Not while you search My Courses: the list is only what matches then.
+      const searching = [...document.querySelectorAll('.sapMSF input')].some((i) => i.value.trim() && i.getClientRects().length);
+      const mine = searching ? [] : readMyCourses(document);
       const home = readHomeCourses(document);
       await this.ctx.store.change(KEY, { courses: [] }, (saved) => {
         const before = JSON.stringify(saved);

@@ -31,7 +31,11 @@
       if (links.length) for (const a of links) out.push({ el: a, name: text(a) });
       else {
         const span = val.querySelector('.sapMText') || val;
-        for (const name of text(span).split(/\s*[;\n]\s*/)) if (name) out.push({ el: span, name, multi: true });
+        // Several instructors: one to a line, or with semicolons.
+        for (const part of (span.textContent || '').split(/[;\n]/)) {
+          const name = part.replace(/\s+/g, ' ').trim();
+          if (name) out.push({ el: span, name, multi: true });
+        }
       }
     };
     // Pop-ins under a table row.
@@ -187,7 +191,11 @@
 
     async open(name, query) {
       const { h } = this.ctx;
+      if (this.opening === query) return; // tapped again while it loads: a second panel would close the first
+      this.opening = query;
       const r = await this.lookup(query, name);
+      if (this.opening !== query) return; // another one was tapped since
+      this.opening = null;
       let details = null;
       const panel = this.ctx.openPanel({
         id: 'rmp',

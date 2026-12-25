@@ -108,8 +108,8 @@
       cmds.push({
         label: 'Toggle dark mode', hint: 'TS+', icon: '🌓',
         run: () => {
-          const dark = /dark|hcb/.test(this.ctx.settings.theme);
-          this.ctx.saveSettings({ theme: dark ? 'sap_horizon' : 'sap_horizon_dark' });
+          // As it looks now: "Match my system" can be either. Light again is UCSD's own look.
+          this.ctx.saveSettings({ theme: this.ctx.isDark() ? 'default' : 'sap_horizon_dark' });
         }
       });
       cmds.push({ label: 'Reload this page', hint: 'Fixes most stuck screens', icon: '↻', run: () => location.reload() });

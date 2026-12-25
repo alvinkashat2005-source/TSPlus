@@ -166,15 +166,14 @@
 
   /** The whole list, plus anything only the quarters have; a grade the quarters show wins. */
   function together(byTerm, whole) {
-    const shown = new Map(byTerm.map((c) => [courseKey(c), c]));
-    const keys = keysOf(whole);
-    return [
-      ...whole.map((c) => {
-        const o = shown.get(courseKey(c));
-        return o ? { ...c, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)) } : c;
-      }),
-      ...byTerm.filter((c) => !keys.has(courseKey(c)))
-    ];
+    // One for one: a course can be there twice in a quarter (two independent studies).
+    const shown = new Map();
+    for (const c of byTerm) shown.set(courseKey(c), [...(shown.get(courseKey(c)) || []), c]);
+    const both = whole.map((c) => {
+      const o = (shown.get(courseKey(c)) || []).shift();
+      return o ? { ...c, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)) } : c;
+    });
+    return [...both, ...[...shown.values()].flat()];
   }
 
   /** Schools and units earned elsewhere (AP, other colleges), from External Work; null when it does not say (its Detail view, or still loading). */
@@ -261,7 +260,8 @@
       const historySec = sectionByTitle(/^academic history$/i) || this.found.table.closest('.sapUxAPObjectPageSection');
       this.career = text(historySec && historySec.querySelector('.sapMITBSelected .sapMITHTextContent, .sapMITBSelected .sapMITBText')) || '';
       this.external = externalWork() || this.external || [];
-      this.summary = P.addTransfer(P.summarizeHistory(this.found.courses), /non-degree/i.test(this.career) ? [] : this.external);
+      this.counted = /non-degree/i.test(this.career) ? [] : this.external; // transfer credit belongs to the degree
+      this.summary = P.addTransfer(P.summarizeHistory(this.found.courses), this.counted);
 
       // Above the courses: in place of the "term summaries" note, or just above the table.
       const termNote = placeholder(historySec, /term summar/i);
@@ -491,7 +491,7 @@
         const events = sectionRecords(/^academic events$/i).map((r) => ({ name: pick(r, /event/i), date: pick(r, /begin date|^date$/i) })).filter((e) => e.name);
         const now = new Date();
         const bytes = globalThis.TSSPlusTranscript.build({
-          student: student(), career: this.career, created: now, summary: this.summary, external: this.external, events
+          student: student(), career: this.career, created: now, summary: this.summary, external: this.counted, events
         });
         const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const name = `academic-history-${day}.pdf`;

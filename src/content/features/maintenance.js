@@ -14,6 +14,10 @@ TSSPlus.register({
     const m = parse.maintenanceState(new Date());
     const root = this.ctx.ui();
     root.querySelector('.banner')?.remove();
+    if (m.state === 'up' && this.dismissed) { // over: the next night says so again
+      this.dismissed = null;
+      sessionStorage.removeItem('tssp-maint-dismissed');
+    }
     if (m.state === 'up' || this.dismissed === m.state) return;
     const hrs = Math.floor(m.minutesLeft / 60);
     const mins = m.minutesLeft % 60;

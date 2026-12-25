@@ -9,7 +9,8 @@ TSSPlus.register({
       if (!(input instanceof HTMLInputElement)) return false;
       if (input.type === 'password' || input.closest('#tssplus-root')) return false;
       if (input.type === 'search' || input.closest('.sapMSF, .sapMSearchField, [role=search]')) return true;
-      const hint = [input.placeholder, input.getAttribute('aria-label'), input.title, input.id, input.name].join(' ');
+      // The end of the id only: every filter in Schedule of Classes has "MODULE" at the start of its own (Building: "CENTR 115").
+      const hint = [input.placeholder, input.getAttribute('aria-label'), input.title, input.id.split(/--|::/).pop(), input.name].join(' ');
       return /search|course|class|subject|module|catalog|find/i.test(hint);
     };
 

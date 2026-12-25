@@ -104,9 +104,12 @@
 
     /** Course list: a pop-in that only holds the title loses its "Title" label. */
     tidyList(table) {
-      for (const cnt of table.querySelectorAll('.sapMListTblSubCnt:not([data-tssp-soc])')) {
+      for (const cnt of table.querySelectorAll('.sapMListTblSubCnt')) {
         const rows = cnt.querySelectorAll('.sapMListTblSubCntRow');
-        if (rows.length === 1 && /^title$/i.test(hdrOf(rows[0]))) cnt.setAttribute(MARK, 'title');
+        const only = rows.length === 1 && /^title$/i.test(hdrOf(rows[0]));
+        if (only === (cnt.getAttribute(MARK) === 'title')) continue;
+        if (only) cnt.setAttribute(MARK, 'title');
+        else cnt.removeAttribute(MARK); // you added a column: its label is needed
       }
     },
 
