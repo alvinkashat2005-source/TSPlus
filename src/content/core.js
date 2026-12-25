@@ -95,7 +95,7 @@
    * `reason` lets different features hide and restore independently.
    */
   function hideEl(el, reason) {
-    if (el.getAttribute('data-tssp-hide') === reason) return;
+    if (el.getAttribute('data-tssp-hide') === reason && el.style.display === 'none') return;
     if (!el.hasAttribute('data-tssp-hide')) el.setAttribute('data-tssp-prev-display', el.style.getPropertyValue('display'));
     el.setAttribute('data-tssp-hide', reason);
     el.style.setProperty('display', 'none', 'important');
@@ -114,27 +114,43 @@
     for (const el of deepQueryAll(root, `[data-tssp-hide="${reason}"]`)) unhideEl(el);
   }
 
+  /*
+   * What TS+ marks TSS's elements with. When UI5 draws an element again it takes away every attribute and
+   * inline style it did not set itself, often with no other change to the page: what TS+ hid is back,
+   * and what it laid out is not. So a mark that goes missing counts as a change too.
+   */
+  const MARKS = ['hide', 'soc', 'wide', 'span', 'none', 'nolabel', 'fit', 'drop', 'folded', 'field', 'fields', 'pick', 'enroll', 'enroll-bar', 'enroll-foot',
+    'enroll-page', 'grid', 'tile', 'tile-icon', 'tile-text', 'tile-extra', 'flat', 'me', 'spot', 'sorted', 'twice', 'day', 'at', 'title', 'dup'].map((m) => `data-tssp-${m}`);
+  const AT_ONCE_MS = 300;
+
   /** One shared, throttled MutationObserver for everything that watches the page. */
   const mutationSubscribers = new Set();
   let mutationTimer = null;
   let observer = null;
+  let ranAtOnce = 0;
+  function runSubscribers() {
+    clearTimeout(mutationTimer);
+    mutationTimer = null;
+    for (const sub of mutationSubscribers) {
+      try {
+        sub();
+      } catch (e) {
+        console.warn('[TS+]', e);
+      }
+    }
+  }
   function onMutations(fn) {
     mutationSubscribers.add(fn);
     if (!observer) {
-      observer = new MutationObserver(() => {
-        if (mutationTimer) return;
-        mutationTimer = setTimeout(() => {
-          mutationTimer = null;
-          for (const sub of mutationSubscribers) {
-            try {
-              sub();
-            } catch (e) {
-              console.warn('[TS+]', e);
-            }
-          }
-        }, 250);
+      observer = new MutationObserver((records) => {
+        const wiped = records.some((r) => r.type === 'attributes' && r.oldValue !== null && !r.target.hasAttribute(r.attributeName));
+        if (!wiped && records.every((r) => r.type === 'attributes')) return; // TS+'s own marks going on
+        if (wiped && Date.now() - ranAtOnce > AT_ONCE_MS) {
+          ranAtOnce = Date.now();
+          runSubscribers(); // before the browser paints
+        } else if (!mutationTimer) mutationTimer = setTimeout(runSubscribers, 250);
       });
-      onReady(() => observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true }));
+      onReady(() => observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: MARKS }));
     }
     return () => mutationSubscribers.delete(fn);
   }
@@ -208,7 +224,8 @@
   let shadow = null;
   function ui() {
     if (shadow) return shadow;
-    const host = h('div', { id: 'tssplus-root' });
+    // The mark tells UI5 that this is part of its open dialog: otherwise it pulls the keyboard back into the dialog, and what you type here goes there.
+    const host = h('div', { id: 'tssplus-root', 'data-sap-ui-integration-popup-content': '' });
     // Keep the host out of layout and above UI5 popups (z-index ~ 100+).
     host.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483000;';
     shadow = host.attachShadow({ mode: 'open' });

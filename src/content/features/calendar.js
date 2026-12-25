@@ -55,6 +55,8 @@
         rows.forEach((li, i) => {
           const order = sorted ? '' : String(at[i]);
           if (li.style.getPropertyValue('order') !== order) li.style.setProperty('order', order);
+          if (order && li.getAttribute('data-tssp-at') !== order) li.setAttribute('data-tssp-at', order); // core.js notices when UI5 takes it, and the order with it
+          else if (!order && li.hasAttribute('data-tssp-at')) li.removeAttribute('data-tssp-at');
         });
       }
     },

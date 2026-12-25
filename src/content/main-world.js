@@ -127,6 +127,23 @@
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  /*
+   * TS+'s hidden pages (pass.js) must not be felt in the page you are on. TSS moves the keyboard to a
+   * page or dialog it opens, which took it from what you were typing: nothing in there takes it. And they
+   * share the tab's history: an address TSS sets there must not become a step you go Back through.
+   */
+  if (window !== window.top && /^tssp-pass-/.test(window.name)) {
+    for (const type of [HTMLElement, SVGElement]) type.prototype.focus = function () {};
+    window.focus = () => {};
+    let tries = 0;
+    const wait = setInterval(() => {
+      if (++tries > 600) return clearInterval(wait);
+      if (!window.hasher || typeof hasher.replaceHash !== 'function') return;
+      clearInterval(wait);
+      hasher.setHash = function (...path) { return hasher.replaceHash.apply(this, path); };
+    }, 100);
+  }
+
   // The launchpad's own code changes the address through this library, and acts before the address does.
   let hasherTries = 0;
   const hasherWait = inLaunchpad && setInterval(() => {

@@ -132,6 +132,14 @@
     if (src && img.getAttribute('src') !== src && img.getAttribute('data-tssp-bad') !== src) img.setAttribute('src', src);
   }
 
+  /** How many marks a grid has inside. It is noted on the list, so one that UI5 takes off (a picture drawn again) is missed. */
+  const marksIn = (list) => String(list.querySelectorAll('[data-tssp-tile], [data-tssp-tile-icon], [data-tssp-tile-text], [data-tssp-tile-extra], [data-tssp-flat]').length);
+  /** A section whose icon grid is there and whole. */
+  function gridded(section) {
+    const list = section.querySelector('[data-tssp-grid]');
+    return Boolean(list) && list.getAttribute('data-tssp-grid') === marksIn(list) && ![...list.children].some((r) => !r.hasAttribute('data-tssp-tile') && r.matches(`li:not(${NO_DATA})`));
+  }
+
   /** Marks a list of icon + label rows so CSS can lay it out as a grid. */
   function gridify(section) {
     const rows = [...section.querySelectorAll(ROW_SEL)].filter((r) => !r.querySelector(ROW_SEL) && !r.matches(NO_DATA));
@@ -154,7 +162,6 @@
       if (!/[A-Za-z]/.test(text(label)) || (icon.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_PRECEDING)) return; // a tile's icon comes first, then its name
       tiles.push({ row, icon, label });
     }
-    list.setAttribute('data-tssp-grid', '');
     for (const { row, icon, label } of tiles) {
       row.setAttribute('data-tssp-tile', '');
       icon.setAttribute('data-tssp-tile-icon', '');
@@ -169,6 +176,7 @@
         }
       }
     }
+    list.setAttribute('data-tssp-grid', marksIn(list));
   }
 
   function spacedText(root) {
@@ -256,7 +264,7 @@
           this.ctx.hideEl(section, 'campus');
           continue;
         }
-        if (this.phone.matches && !section.querySelector('[data-tssp-grid]')) gridify(section);
+        if (this.phone.matches && !gridded(section)) gridify(section);
         tidyEmpty(section, this.ctx);
       }
     },
@@ -410,7 +418,7 @@
         this.profileBar(card);
         // Again when the grid has a row that is not a tile yet: a link copied from More Links after TSS redrew
         // that card comes without the tile marks (seen on the real site: icon cut off, arrow, no name).
-        if (!card.querySelector('[data-tssp-grid]') || card.querySelector(`[data-tssp-grid] > li:not([data-tssp-tile], ${NO_DATA})`)) gridify(card);
+        if (!gridded(card)) gridify(card);
         tidyEmpty(card, this.ctx);
       }
     },
@@ -442,7 +450,12 @@
       }
       // TSS settles a tile's picture after drawing it (it tries a sharper "@2" file first): keep the copies' pictures in step.
       const originals = new Map(rowsOf(links).map((r) => [labelOf(r), r]));
-      for (const copy of list.querySelectorAll('[data-tssp-copy]')) syncPicture(copy, originals.get(copy.getAttribute('data-tssp-copy')));
+      const copies = [...list.querySelectorAll('[data-tssp-copy]')];
+      for (const copy of copies) syncPicture(copy, originals.get(copy.getAttribute('data-tssp-copy')));
+      // In TSS's order, also when one came later than the rest.
+      const order = [...originals.keys()];
+      const at = (copy) => order.indexOf(copy.getAttribute('data-tssp-copy'));
+      if (copies.some((c, i) => i && at(c) < at(copies[i - 1]))) list.append(...copies.sort((a, b) => at(a) - at(b)));
       if (links.getAttribute('data-tssp-hide') !== 'links') this.ctx.hideEl(links, 'links');
     },
 

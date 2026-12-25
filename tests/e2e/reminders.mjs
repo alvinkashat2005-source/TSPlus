@@ -15,9 +15,9 @@ const notes = async (want, ms = 6000) => {
   return sw.evaluate(() => self.notes.splice(0));
 };
 
-// The alarm a minute before is two seconds away; the one 15 minutes before is past, so it is not set.
-await setSettings({ reminders: [{ id: 'soon', label: 'First pass', at: new Date(Date.now() + 62000).toISOString() }] });
-let got = await notes(1);
+// The alarm a minute before is six seconds away; the one 15 minutes before is past, so it is not set.
+await setSettings({ reminders: [{ id: 'soon', label: 'First pass', at: new Date(Date.now() + 66000).toISOString() }] });
+let got = await notes(1, 12000);
 check('a minute before: "First pass opens in 1 minute", staying on screen', got.length === 1 && got[0].title === 'First pass opens in 1 minute' && got[0].requireInteraction === true, JSON.stringify(got));
 
 // The computer slept through both alarms: they go off together once it wakes.
@@ -41,6 +41,22 @@ const hint = async (context, id) => {
 };
 const away = await hint(ctx, new URL(sw.url()).host);
 check('in another time zone, the settings say the times in TSS are Pacific', /Pacific time/.test(away), away);
+// The browser has just started and TS+ is still reading the settings, slowly, when you add a window: its alarms stay.
+const alarms = await sw.evaluate(async (at) => {
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  await chrome.storage.sync.set({ settings: { reminders: [] } });
+  await wait(300);
+  const real = chrome.storage.sync.get.bind(chrome.storage.sync);
+  chrome.storage.sync.get = async (...a) => { const got = await real(...a); await wait(600); return got; };
+  const start = syncAll();
+  await wait(100);
+  chrome.storage.sync.get = real;
+  await chrome.storage.sync.set({ settings: { reminders: [{ id: 'new', label: 'Second pass', at }] } });
+  await start;
+  await wait(500);
+  return (await chrome.alarms.getAll()).map((a) => a.name).filter((n) => n.startsWith('rem|')).sort();
+}, minutes(600));
+check('a window added while TS+ is still starting up keeps its alarms', alarms.join() === 'rem|new|1,rem|new|15', alarms.join());
 const home = await launch({ timezoneId: 'America/Los_Angeles' });
 const there = await hint(home.ctx, new URL(home.sw.url()).host);
 check('...and nothing about it in California', !/Pacific/.test(there), there);

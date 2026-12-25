@@ -31,6 +31,9 @@
   };
   const CLICKABLE = 'a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], .sapMGT, .sapUshellTile, .sapMLnk, .sapMSLI, .sapMStdTile';
 
+  // TSS's (and TS+'s) buttons that change your record: never a search result, where Enter would press them.
+  const COMMITS = /^(enrol(?!lment)|book\b|drop\b|un-?enrol|withdraw|save\b|submit|delete|remove|confirm|accept|decline|try again)/i;
+
   /** Simple fuzzy match: every query character in order, rewarding word starts and runs. */
   function score(label, query) {
     if (!query) return { score: 1, marks: [] };
@@ -121,6 +124,7 @@
           if (el.closest('#tssplus-root, #shell-header, [aria-hidden=true]')) continue;
           if (el.parentElement && el.parentElement.closest(CLICKABLE)) continue; // nested clickables
           const label = labelOf(el);
+          if (el.matches('button, [role=button]') && COMMITS.test(label)) continue;
           if (label.length < 2 || seen.has(label.toLowerCase()) || !this.ctx.isVisible(el)) continue;
           seen.add(label.toLowerCase());
           cmds.push({ label, hint: 'On this page', icon: '↗', run: () => realClick(el) });
@@ -138,6 +142,7 @@
       const { h } = this.ctx;
       const root = this.ctx.ui();
       const all = this.commands();
+      const before = document.activeElement;
       let results = [];
       let sel = 0;
       const input = h('input', { type: 'text', placeholder: 'Search TSS', 'aria-label': 'Command', spellcheck: 'false' });
@@ -189,7 +194,11 @@
       });
 
       root.append(wrap);
-      this.close = () => { wrap.remove(); this.close = null; };
+      this.close = () => {
+        wrap.remove();
+        this.close = null;
+        if (before && before !== document.body && before.isConnected) before.focus({ preventScroll: true }); // where you were typing
+      };
       draw();
       input.focus();
     }

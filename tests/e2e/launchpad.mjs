@@ -89,7 +89,7 @@ const enrollPage = `sap.ui.define(['sap/ui/core/UIComponent', 'sap/uxap/ObjectPa
           keep('gradedAs', picked);
           Toast.show('Your booking was successful.');
           enrolled();
-          location.hash = location.hash.replace(/[?]+$/, '') + '??sap-iapp-state=MOCK';
+          hasher.setHash(location.hash.replace(/^#|[?]+$/g, '') + '??sap-iapp-state=MOCK'); // as SAP's own router does
         }, 1200);
       } });
       const star = new Button({ icon: read('stars').includes(n) ? 'sap-icon://favorite' : 'sap-icon://unfavorite', press: () => setTimeout(() => {
@@ -146,7 +146,20 @@ async function enrolling(kind) {
     await p.waitForFunction((c) => { const el = [...document.querySelectorAll('.tssp-pass-row')].find((x) => x.textContent.includes(c)); return el && !/^(ready|queued|loading|grading|pressed)$/.test(el.dataset.state); }, code, { timeout: 60000 }).catch(() => {});
     return { state: await row(code).getAttribute('data-state'), text: await row(code).textContent() };
   };
+  // Out of sight means out of the way: the keyboard stays where you type, and Back does not need an extra press.
+  await p.evaluate(() => { const i = document.createElement('input'); i.id = 'mine'; i.style.cssText = 'position:fixed;bottom:0;left:0;z-index:9999'; document.body.append(i); window.steps = history.length; });
+  let typing = true;
+  let typed = 0;
+  const typist = (async () => {
+    await p.waitForSelector('iframe.tssp-pass-frame', { state: 'attached' });
+    await p.evaluate(() => document.getElementById('mine').focus());
+    while (typing) { await p.keyboard.type('x'); typed++; await p.waitForTimeout(80); }
+  })().catch(() => {});
   const good = await outcome('ABC-125');
+  typing = false;
+  await typist;
+  const own = await p.evaluate(() => [document.getElementById('mine').value.length, history.length - window.steps]);
+  check(`${kind}: enrolling out of sight takes no key you type and adds no step to Back`, typed > 10 && own[0] === typed && own[1] === 0, `${typed} typed, ${own.join(' arrived, ')} steps`);
   check(`${kind}, real controls: Enroll on the home page picks the grading option, presses once and gives TSS's answer`, good.state === 'enrolled' && /Your booking was successful\./.test(good.text) &&
     (await p.evaluate(() => localStorage.pressed)) === '[125]' && (await p.evaluate(() => JSON.parse(localStorage.gradedAs))) === 'Letter Grade' && (await p.evaluate(() => location.hash)) === '#YStudent-Overview', JSON.stringify([good, await p.evaluate(() => localStorage.pressed)]));
   if (shots) await p.screenshot({ path: path.join(shots, `launchpad-enrolled-${kind}.png`) });
@@ -330,6 +343,54 @@ async function run(kind) {
   await ctx.close();
 }
 
+/** TS+'s search and marks against SAP's own dialog and drawing. */
+async function clashes() {
+  const { ctx } = await launch({});
+  await ctx.route('https://tss.ucsd.edu/**', (r) => {
+    const url = r.request().url();
+    if (/mock\/over\/.*Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: component('over', 'THE HOME PAGE') });
+    return /\/mock\/|\/themes\//.test(url) ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'text/html', body: html });
+  });
+  const p = await ctx.newPage();
+  await p.goto('https://tss.ucsd.edu/fiori#YStudent-Overview');
+  await p.waitForSelector('text=THE HOME PAGE >> visible=true', { timeout: 40000 });
+  await p.evaluate(() => new Promise((ok) => {
+    sap.ui.require(['sap/m/Dialog', 'sap/m/Input'], (D, I) => { window.dlg = new D({ title: 'TSS asks', content: [new I('inDlg')] }); dlg.attachAfterOpen(() => ok()); dlg.open(); });
+  }));
+  await p.keyboard.press('Control+k');
+  await p.waitForTimeout(300);
+  await p.keyboard.type('holds', { delay: 30 });
+  const typed = await p.evaluate(() => [document.getElementById('tssplus-root').shadowRoot.querySelector('.pal input')?.value, document.getElementById('inDlg-inner').value]);
+  check('over a TSS dialog, what you type in TS+\'s search goes there, not into the dialog', typed.join() === 'holds,', typed.join());
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(500);
+  const after = await p.evaluate(() => [Boolean(document.getElementById('tssplus-root').shadowRoot.querySelector('.pal')), dlg.isOpen(), document.activeElement.id]);
+  check('...Esc closes the search, not the dialog, and you are back in its box', after.join() === 'false,true,inDlg-inner', after.join());
+  await p.evaluate(() => dlg.close());
+  // A long detail under a table row, which TS+ gives a line of its own, drawn again by UI5.
+  const kept = await p.evaluate(() => new Promise((ok) => {
+    sap.ui.require(['sap/m/Table', 'sap/m/Column', 'sap/m/ColumnListItem', 'sap/m/Text'], async (T, C, I, X) => {
+      const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+      const d = document.createElement('div');
+      document.body.append(d);
+      const t = new T({ columns: [new C({ header: new X({ text: 'Course' }) }), new C({ header: new X({ text: 'Room' }), demandPopin: true, minScreenWidth: '9000px' })],
+        items: [new I({ cells: [new X({ text: 'ABC-125' }), new X({ text: 'Example Hall, a long name for a room' })] })] });
+      t.placeAt(d);
+      await wait(900);
+      const row = () => d.querySelector('.sapMListTblSubCntRow');
+      const el = row();
+      const before = el.hasAttribute('data-tssp-wide');
+      const gone = new Promise((r) => { new MutationObserver((l) => l.some((m) => m.oldValue !== null && m.target === el) && r('taken')).observe(el, { attributes: true, attributeFilter: ['data-tssp-wide'], attributeOldValue: true }); });
+      t.invalidate();
+      const taken = await Promise.race([gone, wait(1500)]);
+      await wait(100);
+      ok([before, taken, el === row(), row().hasAttribute('data-tssp-wide')].join());
+    });
+  }));
+  check('what TS+ laid out stays that way when SAP draws it again and takes the mark off', kept === 'true,taken,true,true', kept);
+  await ctx.close();
+}
+
 const only = process.argv.slice(2).find((a) => a === 'enroll' || a === 'rest'); // one half, while working on it
-await Promise.all([...(only === 'rest' ? [] : [enrolling('computer'), enrolling('phone')]), ...(only === 'enroll' ? [] : [run('computer'), run('phone')])]);
+await Promise.all([...(only === 'rest' ? [] : [enrolling('computer'), enrolling('phone'), clashes()]), ...(only === 'enroll' ? [] : [run('computer'), run('phone')])]);
 done();

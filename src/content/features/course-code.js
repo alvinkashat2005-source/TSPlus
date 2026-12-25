@@ -7,7 +7,7 @@ TSSPlus.register({
   start(ctx) {
     const looksLikeSearch = (input) => {
       if (!(input instanceof HTMLInputElement)) return false;
-      if (input.type === 'password' || input.closest('#tssplus-root')) return false;
+      if (input.type === 'password' || input.getRootNode().host?.id.startsWith('tss')) return false; // TS+'s own boxes, in their shadow roots
       if (input.type === 'search' || input.closest('.sapMSF, .sapMSearchField, [role=search]')) return true;
       // The end of the id only: every filter in Schedule of Classes has "MODULE" at the start of its own (Building: "CENTR 115").
       const hint = [input.placeholder, input.getAttribute('aria-label'), input.title, input.id.split(/--|::/).pop(), input.name].join(' ');

@@ -29,8 +29,11 @@ async function syncAlarms(settings) {
   }
 }
 
-async function syncAll() {
-  await syncAlarms(await TSSPlusSettings.load());
+// One at a time, each from the settings as they are by then: an older reading that came in late took a new window's alarms away.
+let syncing = Promise.resolve();
+function syncAll() {
+  syncing = syncing.catch(() => {}).then(async () => syncAlarms(await TSSPlusSettings.load()));
+  return syncing;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -47,7 +50,7 @@ async function clearCollected() {
 chrome.runtime.onStartup.addListener(syncAll);
 TSSPlusSettings.onChange(async (next, prev) => {
   if (JSON.stringify([next.reminders, next.bookingReminders]) !==
-      JSON.stringify([prev.reminders, prev.bookingReminders])) await syncAlarms(next);
+      JSON.stringify([prev.reminders, prev.bookingReminders])) await syncAll();
 });
 
 /** `stay`: on screen until you click it, in browsers that can. Firefox refuses a notification that asks for it. */

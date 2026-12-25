@@ -41,17 +41,31 @@
       this.run = () => this.apply();
       this.unsub = ctx.onMutations(this.run);
       ctx.onReady(this.run);
+      // Left before the list came: the course picked on the home page is not opened on a later visit.
+      this.onLeave = () => {
+        try {
+          if (!PAGE.test(location.hash)) sessionStorage.removeItem(OPEN_KEY);
+        } catch (_) {
+          /* no storage, no note */
+        }
+      };
+      window.addEventListener('hashchange', this.onLeave);
     },
     stop() {
+      window.removeEventListener('hashchange', this.onLeave);
       this.unsub && this.unsub();
       for (const ul of document.querySelectorAll('[data-tssp-sorted]')) {
         ul.removeAttribute('data-tssp-sorted');
-        for (const li of ul.children) this.set(li, '', false);
+        for (const li of ul.children) {
+          this.set(li, '', false);
+          li.removeAttribute('data-tssp-at');
+        }
       }
       document.querySelectorAll('[data-tssp-twice]').forEach((el) => el.removeAttribute('data-tssp-twice'));
     },
 
     set(li, order, first) {
+      if (li.getAttribute('data-tssp-at') !== order) li.setAttribute('data-tssp-at', order); // core.js notices when UI5 takes it, and the order with it
       if (li.style.getPropertyValue('order') !== order) {
         if (order) li.style.setProperty('order', order);
         else li.style.removeProperty('order');

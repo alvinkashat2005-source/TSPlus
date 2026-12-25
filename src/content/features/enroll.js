@@ -64,6 +64,7 @@
     start(ctx) {
       this.ctx = ctx;
       this.loadingSince = new WeakMap();
+      this.pickers = new WeakMap(); // a row you tap to pick -> TSS's button in it
       this.unsub = ctx.onMutations(() => this.apply());
       this.timer = setInterval(() => this.watchLoading(), 1000);
       ctx.onReady(() => this.apply());
@@ -151,14 +152,21 @@
         if (wide !== box.hasAttribute('data-tssp-wide')) box.toggleAttribute('data-tssp-wide', wide);
         const btn = [...box.querySelectorAll('button.sapMBtn')].find((b) => !b.classList.contains('sapMBtnDisabled'));
         const row = btn && btn.parentElement && btn.closest('.sapMHBox, .sapMFlexBox:not([data-tssp-field])');
-        if (row && box.contains(row) && !row.hasAttribute('data-tssp-pick')) {
-          row.setAttribute('data-tssp-pick', '');
-          row.setAttribute('role', 'button');
-          row.setAttribute('tabindex', '0');
+        if (row && box.contains(row)) {
+          if (!row.hasAttribute('data-tssp-pick')) {
+            row.setAttribute('data-tssp-pick', '');
+            row.setAttribute('role', 'button');
+            row.setAttribute('tabindex', '0');
+          }
+          // UI5 can take the marks off a row it draws again and keep the row: it listens already then, and two would press twice.
+          const known = this.pickers.has(row);
+          this.pickers.set(row, btn);
+          if (known) continue;
           const go = (e) => {
-            if (btn.contains(e.target)) return; // TSS's own arrow handles its own taps
+            const now = this.pickers.get(row);
+            if (!row.hasAttribute('data-tssp-pick') || now.contains(e.target)) return; // TSS's own arrow handles its own taps
             e.preventDefault();
-            press(btn);
+            press(now);
           };
           row.addEventListener('click', go);
           row.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && go(e));

@@ -164,6 +164,8 @@
     },
 
     reload() {
+      // A class is being enrolled in, out of sight on this page (pass.js): not before TSS has answered.
+      if (document.querySelector('iframe[name^="tssp-pass-run:"]')) return;
       this.done = true;
       const recent = this.recent(KEY, WINDOW_MS);
       const all = this.recent(ALL_KEY, ALL_WINDOW_MS);
