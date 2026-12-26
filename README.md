@@ -79,7 +79,7 @@ If Firefox ever installs TS+ without access to TSS, the toolbar popup shows an *
 | **RateMyProfessors ratings** | A colored rating chip next to each instructor. Tap it for the rating, difficulty, "would take again", tags and the latest reviews in a TS+ panel, without leaving TSS. Always on. | No instructor info in TSS. |
 | **My Courses in order** (always on) | Courses you are taking are on top, completed ones under them, newest first. A course clicked on the home page opens from here. | Completed and current courses are mixed. |
 
-There are six settings, in TSS's own Settings (your initials > Settings > TS+) or under the TS+ icon in the browser: Theme, Text size, Main campus mode, Enroll from the home page, Keep me signed in, and Enrollment window reminders. Everything else is always on. All data (planner, settings) stays in your browser's extension storage. TS+ sends nothing about you anywhere. The one thing it sends is instructor names: the ones shown on the page go to ratemyprofessors.com to look up their ratings (nothing else, and results are kept for three days so each name is asked once).
+There are six settings, in TSS's own Settings (your initials > Settings > TS+) or under the TS+ icon in the browser: Theme, Text size, Main campus mode, Enroll from the home page, Keep me signed in, and Enrollment window reminders. Everything else is always on. All data (planner, settings) stays in your browser's extension storage. TS+ sends nothing about you anywhere. The one thing it sends is instructor names: the ones shown on the page go to ratemyprofessors.com to look up their ratings (nothing else, and results are kept for three days so each name is asked once). The full [privacy policy](PRIVACY.md).
 
 ## How it works
 
