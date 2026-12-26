@@ -2,22 +2,18 @@
   "manifest_version": 3,
   "name": "TSS Collector (testing tool)",
   "short_name": "TSS Collector",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Saves real TSS pages, or records what you do on them, into one file for debugging TS+. Not for the stores.",
   "minimum_chrome_version": "121",
   "icons": { "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_title": "TSS Collector", "default_popup": "page.html" },
   "options_ui": { "page": "page.html", "open_in_tab": true },
-  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "background": { "service_worker": "background.js" },
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["https://tss.ucsd.edu/*"],
   "optional_host_permissions": ["<all_urls>"],
   "content_scripts": [
     { "matches": ["https://tss.ucsd.edu/*"], "run_at": "document_start", "all_frames": true, "world": "MAIN", "js": ["page-log.js"] },
     { "matches": ["https://tss.ucsd.edu/*"], "run_at": "document_start", "js": ["saved.js", "snapshot.js", "freeze.js", "recorder.js", "collector.js"] }
-  ],
-  "browser_specific_settings": {
-    "gecko": { "id": "tss-collector@tsplus.local", "strict_min_version": "140.0", "data_collection_permissions": { "required": ["none"] } },
-    "gecko_android": { "strict_min_version": "142.0" }
-  }
+  ]
 }
