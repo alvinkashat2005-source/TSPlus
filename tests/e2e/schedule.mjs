@@ -57,8 +57,8 @@ const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewp
 const LATER = 4070908800000;
 const pass = (term, opens = 1) => [{ term, name: 'First Pass', opens, closes: LATER }];
 
-/** `broken`: the lists of years and terms fail for this long at first. */
-async function world({ broken = 0, passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
+/** `broken`: the lists of years and terms fail for this long at first; `silent`: they never answer. */
+async function world({ broken = 0, silent = false, passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
   const { ctx, sw } = await launch({ timezoneId: 'America/Los_Angeles', ...options });
   await sw.evaluate((p) => chrome.storage.local.set({ passTimes: p, passTimesAt: { at: Date.now(), ok: true } }), passes);
   const searches = [];
@@ -80,6 +80,7 @@ async function world({ broken = 0, passes = pass('2026/2027 winter'), years = YE
     const url = r.request().url();
     if (url.includes(DATA)) {
       const headers = { 'OData-Version': '4.0' };
+      if (silent && /YEARS|PERIODS/.test(`${url} ${r.request().postData() || ''}`)) return undefined;
       if (broken && /YEARS|PERIODS/.test(`${url} ${r.request().postData() || ''}`)) {
         firstAsked = firstAsked || Date.now();
         if (Date.now() - firstAsked < broken) return r.fulfill({ status: 503, headers, contentType: 'application/json', body: '{"error":{"code":"503","message":"Not yet"}}' });
@@ -205,6 +206,29 @@ const groups = {
     await x.p.waitForTimeout(3000);
     check('...and again when TSS clears them while it opens', (await x.p.evaluate(() => window.cleared)) === true && (await x.conditions()) === '2026,3', await x.conditions());
     await x.ctx.close();
+  },
+  // Any one step that never answers must not keep the boxes empty.
+  async stuck() {
+    const goes = async (w, name) => {
+      const v = await w.filled(12000);
+      const c = await w.conditions();
+      await w.settled();
+      await w.p.locator(`[id="${BAR}-btnSearch"]`).click();
+      await w.p.waitForFunction(() => /Example Studies/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
+      check(name, v === '2026/2027 | Winter Quarter' && c === '2026,3' && w.searches.some((s) => /AcademicYear eq '2026' and AcademicPeriod eq '3'/.test(s)), `${v} ${c} ${await w.p.evaluate(() => document.documentElement.getAttribute('data-tssp-term'))}`);
+    };
+    const patch = (code) => async (w) => { await w.p.addInitScript(code); return w; };
+    await Promise.all([
+      world({ silent: true }).then(async (w) => { await w.open(); await goes(w, 'TSS never answers which terms it has: filled in all the same, and "Go" searches with them'); await w.ctx.close(); }),
+      world().then(patch(() => {
+        const t = setInterval(() => {
+          const X = window.sap && sap.ui.require && sap.ui.require('sap/fe/templates/ListReport/ExtensionAPI');
+          if (!X) return;
+          clearInterval(t);
+          X.prototype.setFilterValues = () => new Promise(() => {});
+        }, 1);
+      })).then(async (w) => { await w.open(); await goes(w, 'SAP\'s call for it never answers: the same'); await w.ctx.close(); })
+    ]);
   },
   async passes() {
     const w = await world({ passes: pass('2026/2027 spring', LATER - 1000), options: { viewport: { width: 412, height: 780 }, hasTouch: true, args: ['--touch-events=enabled'] } });

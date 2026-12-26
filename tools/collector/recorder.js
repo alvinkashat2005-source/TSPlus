@@ -164,7 +164,7 @@
     listen(document, ['visibilitychange'], () => { push(`tab ${document.hidden ? 'hidden' : 'in front'}`); if (document.hidden) flush(); });
     listen(window, ['pagehide'], () => { push('--- page left'); flush(); });
     const seer = new MutationObserver(changes);
-    seer.observe(document, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'hidden', 'disabled', 'aria-expanded', 'aria-selected', 'aria-busy', 'data-tssp-hide'] });
+    seer.observe(document, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'hidden', 'disabled', 'aria-expanded', 'aria-selected', 'aria-busy', 'data-tssp-hide', 'data-tssp-term'] }); // data-tssp-term: how filling in the quarter went (main-world.js)
     hooks.undo.push(() => seer.disconnect());
     try { // Chrome: things that jumped, and moments the page was frozen
       const jumps = new PerformanceObserver((list) => list.getEntries().forEach((e) => {

@@ -168,7 +168,7 @@ const cases = {
       await wait(350);
       out.broken = imgs.length ? await seen() : 'no pictures';
       if (!opts.lost) imgs.forEach((i) => { i.src = good; });
-      await wait(150);
+      await wait(400); // it fades in
       out.pictures = await seen();
       await wait(900);
       out.built = await seen();

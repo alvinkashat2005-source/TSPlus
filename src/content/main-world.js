@@ -229,31 +229,34 @@
   /*
    * Fills in Academic Year and Term in Schedule of Classes (schedule.js). detail: { year: "2026/2027", session: "Winter" }.
    * The values go in with the call SAP has for apps to do this (ListReport ExtensionAPI, setFilterValues), and come from
-   * the lists TSS offers in the two boxes. Nothing is searched. Each filter bar is filled once, and only while both are empty.
+   * the lists TSS offers in the two boxes. Nothing is searched. Once each time the page opens, and only while both are empty.
+   *
+   * The first time after TSS starts, a step of this can fail, or never answer at all (seen on a phone: the lists came, and
+   * nothing after them; from then on they are kept, and it works). SAP also does such changes one after another, so one that
+   * hangs holds up the rest. So every step has a time limit, the boxes themselves are the second way in, and it is tried again.
+   * What happened is on <html data-tssp-term> for the collector.
    */
   const TERM_BAR = /^customer\.schedule\.soc\..*--fe::FilterBar::YUCSD_CON_MODULE$/;
-  const RESTORE_MS = 2000; // coming back to a search: TSS has this long to put its filters back
-  // While TSS is still putting the page together this can fail (seen on a phone, on the first visit), so it tries again.
-  const TRY_AGAIN_MS = [300, 700, 1500, 3000];
-  const WATCH_MS = 1500; // once filled in, the boxes are watched this long, in case TSS clears them
   const TERM_FIELDS = ['AcademicYear', 'AcademicPeriod'];
+  const TERM_KEYS = { Winter: '3' }; // TSS's own numbers, from its addresses; the others are not known yet
+  const RESTORE_MS = 2000; // coming back to a search: TSS has this long to put its filters back
+  const STEP_MS = 2000;
+  const TRY_AGAIN_MS = [300, 700, 1500, 3000, 5000];
+  const WATCH_MS = 1500; // once filled in, the boxes are watched this long, in case TSS clears them
   const later = (ms) => new Promise((done) => { setTimeout(done, ms); });
-  const termBars = new WeakSet();
+  const within = (ms, what) => Promise.race([what, later(ms).then(() => { throw new Error('no answer'); })]);
+  const termBars = new WeakSet(); // done with: filled, or yours
+  let termVisit = 0;
   let cameBack = /sap-iapp-state=/.test(location.hash);
   window.addEventListener('hashchange', (e) => {
     const to = new URL(e.newURL).hash;
     if (appOf(new URL(e.oldURL).hash) !== SCHEDULE && appOf(to) === SCHEDULE) cameBack = /sap-iapp-state=/.test(to);
   });
 
-  /** One try. True when there is nothing more to do: filled, someone else's values are there, or TSS does not offer the quarter. */
-  async function fillTerm(bar, { year, session }, mayStill, seen) {
-    const set = (n) => (bar.getConditions()[n] || []).length > 0;
-    const shown = (n) => document.getElementById(`${bar.getId()}::FilterField::${n}-inner-inner`)?.value || '';
-    // Once TS+ has filled them, their text says nothing: it can stay in the box when TSS has taken the value away.
-    const taken = () => TERM_FIELDS.some((n) => set(n) || (!seen.filled && shown(n)));
-    if (taken()) return true;
+  /** The keys TSS has for a year and a quarter: { y, term }, '' for one it does not offer. */
+  async function termKeys(bar, { year, session }) {
     const meta = bar.getModel().getMetaModel();
-    /** The key of the one value TSS offers in a box whose text fits; '' for none. */
+    /** The key of the one value TSS offers in a box whose text fits. */
     const keyOf = async (name, fits) => {
       const info = Object.values(await meta.requestValueListInfo(`/YUCSD_CON_MODULE/${name}`, true))[0];
       const { ValueListProperty: prop } = info.Parameters.find((p) => p.LocalDataProperty && p.LocalDataProperty.$PropertyPath === name);
@@ -266,39 +269,93 @@
       keyOf('AcademicYear', (v) => v.replace(/\s/g, '') === year || v === year.slice(0, 4)),
       keyOf('AcademicPeriod', (v) => new RegExp(`^${session}( quarter)?$`, 'i').test(v))
     ]);
-    if (!y || !term || !mayStill() || taken()) return true;
-    let view = bar;
-    while (view && !view.getController) view = view.getParent();
-    const api = view.getController().getExtensionAPI();
-    seen.filled = true;
-    await api.setFilterValues('AcademicYear', 'EQ', y);
-    await api.setFilterValues('AcademicPeriod', 'EQ', term);
-    for (const until = Date.now() + WATCH_MS; Date.now() < until;) {
-      await later(150);
-      if (mayStill() && !TERM_FIELDS.some(set)) return false;
-    }
-    return true;
+    return { y, term };
   }
 
   document.addEventListener('tssplus:fill-term', async (e) => {
-    let hands = false; // you are in one of the two boxes: from then on they are yours
-    const yours = (ev) => { if (ev.target.closest && ev.target.closest('[id*="FilterField::Academic"]')) hands = true; };
+    const visit = ++termVisit;
+    const began = performance.now();
+    const trail = [];
+    const note = (what) => {
+      trail.push(`${Math.round(performance.now() - began)} ${what}`);
+      document.documentElement.setAttribute('data-tssp-term', trail.join('; ').slice(-900));
+    };
+    const Element = () => sap.ui.require('sap/ui/core/Element');
+    const findBar = () => Object.values(Element().registry.filter((el, id) => TERM_BAR.test(id)))[0];
+    let bar = null;
+    let filled = false;
+    const set = (n) => (bar.getConditions()[n] || []).length > 0;
+    const both = () => TERM_FIELDS.every(set);
+    const shown = (n) => document.getElementById(`${bar.getId()}::FilterField::${n}-inner-inner`)?.value || '';
+    const mayStill = () => visit === termVisit && appOf(location.hash) === SCHEDULE && !bar.bIsDestroyed && !termBars.has(bar);
+    // You are in one of the two boxes: from then on they are yours.
+    const yours = (ev) => {
+      if (!bar || !ev.target.closest || !ev.target.closest('[id*="FilterField::Academic"]')) return;
+      if (!termBars.has(bar)) note('yours');
+      termBars.add(bar);
+    };
+    window.addEventListener('pointerdown', yours, true);
+    window.addEventListener('keydown', yours, true);
+
+    /** One try; true when there is nothing more to do. `patient`: a list that failed may do better next time. */
+    const fill = async (want, patient) => {
+      bar = findBar();
+      if (!bar) return note('no filter bar');
+      if (!mayStill()) return true;
+      await within(STEP_MS, bar.initialized()).catch((err) => note(`not ready: ${err.message}`));
+      if (!mayStill()) return true;
+      // Once TS+ has filled them, their text says nothing: it can stay in the box when TSS has taken the value away.
+      if (!filled && TERM_FIELDS.some((n) => set(n) || shown(n))) { note('already there'); return true; }
+      let keys;
+      let known = true;
+      try {
+        keys = await within(STEP_MS, termKeys(bar, want));
+        note(`lists: ${keys.y || '-'} ${keys.term || '-'}`);
+        if (!keys.y || !keys.term) return true; // not offered
+      } catch (err) {
+        note(`lists: ${err.message}`);
+        if (patient && err.message !== 'no answer') return false;
+        known = false;
+        keys = { y: want.year.slice(0, 4), term: TERM_KEYS[want.session] };
+        if (!keys.term) return false;
+      }
+      if (!mayStill() || (!filled && TERM_FIELDS.some((n) => set(n) || shown(n)))) return true;
+      filled = true;
+      const values = { AcademicYear: keys.y, AcademicPeriod: keys.term };
+      if (known) try {
+        let view = bar;
+        while (view && !view.getController) view = view.getParent();
+        const api = view.getController().getExtensionAPI();
+        for (const n of TERM_FIELDS) if (!set(n)) await within(STEP_MS, api.setFilterValues(n, 'EQ', values[n]));
+        note(`set: ${both()}`);
+      } catch (err) {
+        note(`set: ${err.message}`);
+      }
+      if (!mayStill()) return true;
+      if (!both()) {
+        // As if picked in the box itself, with its words, so TSS is not asked for them.
+        const words = { AcademicYear: want.year, AcademicPeriod: `${want.session} Quarter` };
+        for (const n of TERM_FIELDS) if (!set(n)) Element().registry.get(`${bar.getId()}::FilterField::${n}`).setConditions([{ operator: 'EQ', values: [values[n], words[n]], isEmpty: null, validated: 'Validated' }]);
+        await later(100);
+        note(`boxes: ${both()}`);
+      }
+      for (const until = Date.now() + WATCH_MS; Date.now() < until;) {
+        await later(150);
+        if (!mayStill()) return true;
+        if (!both()) return note('cleared');
+      }
+      note('done');
+      return true;
+    };
     try {
       const want = JSON.parse(e.detail);
-      const bar = Object.values(sap.ui.require('sap/ui/core/Element').registry.filter((el, id) => TERM_BAR.test(id)))[0];
-      if (!bar || termBars.has(bar)) return;
-      termBars.add(bar);
-      window.addEventListener('pointerdown', yours, true);
-      window.addEventListener('keydown', yours, true);
-      const mayStill = () => !hands && !bar.bIsDestroyed && appOf(location.hash) === SCHEDULE;
-      const seen = { filled: false };
-      const back = cameBack;
-      await bar.initialized();
-      if (back) await later(RESTORE_MS);
-      for (const wait of [...TRY_AGAIN_MS, 0]) {
-        if (!mayStill() || await fillTerm(bar, want, mayStill, seen).catch(() => false)) return;
+      if (cameBack) await later(RESTORE_MS);
+      for (const [i, wait] of [...TRY_AGAIN_MS, 0].entries()) {
+        if (visit !== termVisit) return;
+        if (await fill(want, i < 3).catch((err) => note(`error: ${err.message}`))) break;
         await later(wait);
       }
+      if (bar && visit === termVisit) termBars.add(bar);
     } catch (_) {
       /* not the page we know: the boxes stay as TSS made them */
     } finally {
