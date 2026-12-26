@@ -66,5 +66,31 @@
     });
   }
 
-  root.TSSPlusSettings = { DEFAULTS, STORAGE_KEY, load, save, onChange, merge };
+  /*
+   * Chrome's store wants you to be told, inside the extension, what it does with your information, and to
+   * agree before it starts: src/popup/welcome.html. Until then TS+ is off. Firefox asks by itself when you
+   * install an add-on, so only the Chrome package (the one with a service worker) has this step.
+   */
+  const AGREED_KEY = 'agreed';
+  const mustAsk = () => Boolean((chrome.runtime.getManifest().background || {}).service_worker);
+
+  async function agreed() {
+    return !mustAsk() || Boolean((await chrome.storage.local.get(AGREED_KEY))[AGREED_KEY]);
+  }
+  const agree = () => chrome.storage.local.set({ [AGREED_KEY]: { at: Date.now() } });
+
+  /** Settles once you have agreed, here or in another tab. */
+  function whenAgreed() {
+    return new Promise((resolve) => {
+      const on = (changes, area) => area === 'local' && changes[AGREED_KEY] && changes[AGREED_KEY].newValue && yes();
+      const yes = () => {
+        chrome.storage.onChanged.removeListener(on);
+        resolve();
+      };
+      chrome.storage.onChanged.addListener(on);
+      agreed().then((is) => is && yes());
+    });
+  }
+
+  root.TSSPlusSettings = { DEFAULTS, STORAGE_KEY, load, save, onChange, merge, agreed, agree, whenAgreed };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

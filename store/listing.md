@@ -54,6 +54,8 @@ FEWER INTERRUPTIONS
 • Get past some common TSS loading problems
 
 PRIVACY
+TS+ tells you what it does with your information when you install it, and stays off until you agree.
+
 TS+ has no server, account, ads or analytics. Your classes, planner and settings are kept in your browser, and the developer never receives them.
 
 One thing is sent out: when a TSS page lists instructors, TS+ sends their names to RateMyProfessors to look up their ratings. Your name, student number, classes and grades are not sent.
@@ -93,6 +95,8 @@ Then tick all three certifications. They are true of TS+.
 
 ## Chrome Web Store: Test instructions tab (notes for reviewers)
 
+After installing, a page opens that says what TS+ does with user data. Press "Agree and turn on": it stays off until then.
+
 TS+ works only on tss.ucsd.edu, which needs a student sign-in, so a test account cannot be provided. A video of it in use is attached or linked instead. The source is public and the packaged code is not minified.
 
 ## Pictures (in store/images)
@@ -116,7 +120,7 @@ They show TSS's pages with a made-up student, classes, grades and professor, and
 
 ## Before submitting
 
-- [ ] TS+ asks for agreement before it handles data (Chrome's Disclosure Requirements)
+- [x] TS+ asks for agreement before it handles data (Chrome's Disclosure Requirements)
 - [ ] A short video for the reviewers, with nothing personal in it
 - [x] Screenshots, without the university's logo or anyone's real information
 - [ ] The public copy (`npm run public`) is on the TSSPlus GitHub account, and the privacy policy link opens in a private window

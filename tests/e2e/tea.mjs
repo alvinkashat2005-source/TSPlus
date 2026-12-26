@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
+import { agree } from './common.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extPath = path.resolve(here, '../..');
@@ -14,6 +15,7 @@ const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.t
   channel: 'chromium', headless: true, viewport: { width: 384, height: 719 }, hasTouch: true,
   args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`]
 });
+await agree(ctx);
 await ctx.route('https://www.ratemyprofessors.com/**', (route) => route.abort());
 await ctx.route('https://tss.ucsd.edu/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: mock }));
 let failures = 0;

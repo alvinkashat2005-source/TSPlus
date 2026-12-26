@@ -27,3 +27,19 @@ body.full footer a#full { display: none; }
 @media (max-width: 520px) {
   body { width: auto; }
 }
+
+/* The welcome page. */
+.welcome { font-size: 15px; }
+.welcome main { padding: 8px 20px 4px; outline: none; }
+.welcome h1 { font-size: 24px; line-height: 1.25; margin: 20px 0 8px; }
+.welcome dl { margin: 18px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); padding: 4px 16px 14px; }
+.welcome dt { font-weight: 700; margin-top: 12px; }
+.welcome dd { margin: 2px 0 0; color: var(--fg-2); }
+.welcome main a:not(.yes) { color: var(--blue); }
+.answer { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
+.answer button, .answer a { font: inherit; font-weight: 600; text-decoration: none; padding: 11px 20px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+.answer .yes { background: var(--navy); border-color: var(--navy); color: #fff; }
+@media (prefers-color-scheme: dark) { .answer .yes { background: var(--blue); border-color: var(--blue); color: #10202e; } }
+.answer :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.welcome .hint { font-size: 13px; color: var(--fg-2); }
+.welcome footer { padding: 8px 20px 12px; }

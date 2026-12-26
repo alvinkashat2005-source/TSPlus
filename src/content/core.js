@@ -404,12 +404,24 @@
     f.running = false;
   }
 
-  async function boot() {
+  async function loadSettings() {
     try {
       settings = await TSSPlusSettings.load();
     } catch (e) {
       console.warn('[TS+] using default settings', e);
     }
+  }
+
+  async function boot() {
+    const html = document.documentElement;
+    const [, agreed] = await Promise.all([loadSettings(), TSSPlusSettings.agreed()]);
+    if (!agreed) {
+      html.setAttribute('data-tssp-off', ''); // for page.css and main-world.js, which are there from the start
+      await TSSPlusSettings.whenAgreed();
+      html.removeAttribute('data-tssp-off');
+      await loadSettings();
+    }
+    document.dispatchEvent(new CustomEvent('tssplus:on'));
     for (const f of features) if (shouldRun(f)) startFeature(f);
     if (isTop) watchUpdates();
     TSSPlusSettings.onChange((next, prev) => {

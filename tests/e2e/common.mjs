@@ -21,8 +21,23 @@ export const serve = (route) => {
 // RateMyProfessors is always on: a stand-in that knows nobody answers, so tests never reach the real site.
 export const noRatings = (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { newSearch: { teachers: { edges: [] } } } }) });
 
-/** A browser with the extension. `ext`: another copy of it; the rest goes to Playwright. */
-export async function launch({ ext = extPath, args = [], ...options } = {}) {
+/** Agrees to TS+ for a test that is not about that (welcome.mjs is), and closes the page that asks if it is open already. */
+export async function agree(ctx) {
+  if (!ctx.serviceWorkers().length) await ctx.waitForEvent('serviceworker');
+  const on = (sw) => sw.evaluate(async () => {
+    if (!globalThis.TSSPlusSettings) return; // the collector
+    await TSSPlusSettings.agree();
+    await new Promise((r) => { setTimeout(r, 250); }); // a page asked for just before that is there by now
+    const tabs = await chrome.tabs.query({});
+    const its = tabs.filter((t) => /\/welcome\.html$/.test(t.pendingUrl || t.url || ''));
+    if (its.length < tabs.length) await chrome.tabs.remove(its.map((t) => t.id)); // the browser closes with its last tab
+  });
+  await Promise.all(ctx.serviceWorkers().map(on));
+  ctx.on('serviceworker', (sw) => on(sw).catch(() => {}));
+}
+
+/** A browser with the extension, agreed to unless `fresh`. `ext`: another copy of it; the rest goes to Playwright. */
+export async function launch({ ext = extPath, args = [], fresh = false, ...options } = {}) {
   const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'tssp-')), {
     channel: 'chromium', headless: true, viewport: { width: 1280, height: 860 }, ...options,
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, ...args]
@@ -33,6 +48,7 @@ export async function launch({ ext = extPath, args = [], ...options } = {}) {
   const { state } = Parse.maintenanceState(new Date());
   await ctx.addInitScript((s) => { try { sessionStorage.setItem('tssp-maint-dismissed', s); } catch (_) { /* a page without storage */ } }, state);
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  if (!fresh) await agree(ctx);
   const setSettings = (patch) => sw.evaluate(async (p) => {
     const cur = (await chrome.storage.sync.get('settings')).settings || {};
     await chrome.storage.sync.set({ settings: Object.assign(cur, p) });

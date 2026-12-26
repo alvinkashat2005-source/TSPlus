@@ -1,6 +1,6 @@
 {
   "name": "tss-plus",
-  "version": "0.22.17",
+  "version": "1.0.0",
   "private": true,
   "description": "Unofficial browser extension for TSS (tss.ucsd.edu). Not affiliated with the university.",
   "scripts": {

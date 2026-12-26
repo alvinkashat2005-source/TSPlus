@@ -59,16 +59,16 @@ html.tssp-focus:not(.tssp-keys) .sapUxAPObjectPageNavigation .sapMSltFocused::af
 /* Computers: some TSS pages sit in an 80rem column with the campus photo down both
    sides and others fill the window. All of them fill it. */
 @media (min-width: 641px) {
-  html .sapUShellApplicationContainer.sapUShellApplicationContainerLimitedWidth.sapUShellApplicationContainer {
+  html:where(:not([data-tssp-off])) .sapUShellApplicationContainer.sapUShellApplicationContainerLimitedWidth.sapUShellApplicationContainer {
     width: 100% !important;
     box-shadow: none !important;
   }
   /* My Appointment Times has no side margins of its own: the ones the other pages have. */
-  [id^="application-YStudent-apptTimes"] .sapMPageHeader .sapMBarPH { padding-inline: 48px !important; }
-  [id^="application-YStudent-apptTimes"] .sapUiCompFilterBar { padding-inline: 48px !important; box-sizing: border-box; }
-  [id^="application-YStudent-apptTimes"] .sapFGridList { padding-inline: 32px !important; box-sizing: border-box; }
-  [id^="application-YStudent-apptTimes"] .sapMPageFooter .sapMTB { padding-inline: 48px !important; }
-  [id^="application-YStudent-apptTimes"] .sapFGridList .sapUiIcon.sapUiSmallMarginEnd { margin-inline-end: 8px !important; }
+  :where(html:not([data-tssp-off])) [id^="application-YStudent-apptTimes"] .sapMPageHeader .sapMBarPH { padding-inline: 48px !important; }
+  :where(html:not([data-tssp-off])) [id^="application-YStudent-apptTimes"] .sapUiCompFilterBar { padding-inline: 48px !important; box-sizing: border-box; }
+  :where(html:not([data-tssp-off])) [id^="application-YStudent-apptTimes"] .sapFGridList { padding-inline: 32px !important; box-sizing: border-box; }
+  :where(html:not([data-tssp-off])) [id^="application-YStudent-apptTimes"] .sapMPageFooter .sapMTB { padding-inline: 48px !important; }
+  :where(html:not([data-tssp-off])) [id^="application-YStudent-apptTimes"] .sapFGridList .sapUiIcon.sapUiSmallMarginEnd { margin-inline-end: 8px !important; }
 }
 
 /* Computers: a table whose columns do not add up to its width ends in a blank grey
@@ -157,10 +157,10 @@ html.tssp-search #headEndItemsOverflow li[id$="-sf"] { display: none !important;
 @media (pointer: coarse) { #tssp-search { width: 44px; height: 44px; margin: 0; } }
 /* The page title: gone on the home page, plain text elsewhere. */
 html.tssp-athome #shellAppTitle { display: none !important; }
-#shellAppTitle, #shellAppTitle * { pointer-events: none !important; cursor: default !important; }
-#shellAppTitle .sapUshellShellHeadAction { display: none !important; }
+:where(html:not([data-tssp-off])) #shellAppTitle, :where(html:not([data-tssp-off])) #shellAppTitle * { pointer-events: none !important; cursor: default !important; }
+:where(html:not([data-tssp-off])) #shellAppTitle .sapUshellShellHeadAction { display: none !important; }
 /* TSS still puts the keyboard there when a page opens: plain text has no box around it. */
-#shellAppTitle :is(.sapUshellAppTitle, .sapUshellAppTitleClickable):focus, #shellAppTitle:focus { outline: none !important; border-color: transparent !important; box-shadow: none !important; }
+:where(html:not([data-tssp-off])) #shellAppTitle :is(.sapUshellAppTitle, .sapUshellAppTitleClickable):focus, :where(html:not([data-tssp-off])) #shellAppTitle:focus { outline: none !important; border-color: transparent !important; box-shadow: none !important; }
 /* The back button and the bell come a moment after the rest of the bar: their places are kept, so nothing moves. */
 html.tssp-headwait #shell-header-hdr-begin:not(:has(#backBtn))::before,
 html.tssp-headwait #shell-header-hdr-end:has(#userActionsMenuHeaderButton):not(:has(#NotificationsCountButton, #endItemsOverflowBtn))::before {
@@ -178,7 +178,7 @@ html.tssp-headwait #shell-header-hdr-end::before {
   html.tssp-headwait #shell-header-hdr-end::before { margin-inline: 0 8px; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='16' cy='22' r='1.8'/%3E%3Ccircle cx='22' cy='22' r='1.8'/%3E%3Ccircle cx='28' cy='22' r='1.8'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='16' cy='22' r='1.8'/%3E%3Ccircle cx='22' cy='22' r='1.8'/%3E%3Ccircle cx='28' cy='22' r='1.8'/%3E%3C/svg%3E"); }
 }
 /* The profile menu: Settings and Sign Out. */
-#sapUshellUserActionsMenuPopover ul:has(> li[id$="-userSettingsBtn"]) > li:not([id$="-userSettingsBtn"], [id$="-logoutBtn"]) {
+:where(html:not([data-tssp-off])) #sapUshellUserActionsMenuPopover ul:has(> li[id$="-userSettingsBtn"]) > li:not([id$="-userSettingsBtn"], [id$="-logoutBtn"]) {
   display: none !important;
 }
 
@@ -1110,7 +1110,7 @@ html.tssp-cal .sapOvpBaseCard .sapUiUnifiedLegendDescription {
 }
 
 /* Academic History on computers: TSS makes every term as tall as the longest one. */
-[id*="myAcHist"] .sapUiLayoutCSSGridBoxLayoutContainer {
+:where(html:not([data-tssp-off])) [id*="myAcHist"] .sapUiLayoutCSSGridBoxLayoutContainer {
   grid-auto-rows: auto !important;
 }
 

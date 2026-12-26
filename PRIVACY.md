@@ -6,6 +6,10 @@ TS+ is an unofficial browser extension for TSS, the student system at tss.ucsd.e
 
 **In short:** TS+ has no server, no account, no ads and no analytics. What it saves stays in your browser. The developer never receives it. One thing leaves your browser: professors' names, sent to RateMyProfessors to look up their ratings.
 
+## Before TS+ starts
+
+In Chrome and browsers like it, a page opens when TS+ is installed that says what it does with your information. TS+ stays off, and reads, saves and sends nothing, until you press "Agree and turn on". Firefox shows its own notice about what an add-on collects when you install it.
+
 ## What TS+ reads
 
 TS+ works on tss.ucsd.edu and sis.ucsd.edu only. It reads the TSS pages you open so it can change how they look and work. Those pages can show personal information, such as your name, student number, classes, grades, units, enrollment times and contact details.
@@ -20,6 +24,7 @@ TS+ uses this on your device to show things like your class planner and GPA. It 
 - **Calendar dots:** which days are marked on the home page's calendar, and in what color.
 - **Last TSS page:** its address, title and the time, so you can go back to it after signing in again. The address can include TSS's own number for a class or request.
 - **Ratings:** the professors looked up and what RateMyProfessors answered. An answer is used for three days, then looked up again. At most 400 are kept.
+- **Your agreement:** that you agreed to TS+ turning on, and when.
 - **Small conveniences:** for example, which filters you left open and the address of TSS's logo.
 
 Your grades are read, and your GPA worked out, while the page is open. TS+ does not save either one. A transcript PDF, calendar file or layout report is saved to your downloads only when you ask for one.
@@ -63,7 +68,7 @@ The use of information received from Google APIs, including Chrome's, will adher
 - Remove a class from your pass or planner, or an enrollment window, at any time.
 - Turn off "Keep me signed in", "Enroll from the home page" or reminders in TS+'s settings.
 - To stop ratings lookups, take away TS+'s access to ratemyprofessors.com in your browser's extension settings.
-- To delete what TS+ saved on a device, remove TS+ from the browser. If you use browser sync, a copy of your settings may stay with that service until it removes it.
+- To withdraw your agreement or delete what TS+ saved on a device, remove TS+ from the browser. If you use browser sync, a copy of your settings may stay with that service until it removes it.
 
 On a shared computer, sign out of TSS when you are done, and remember that TS+ keeps your planner in that browser.
 

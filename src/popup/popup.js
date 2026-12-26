@@ -1,6 +1,16 @@
 /* The toolbar popup and the full settings page. The settings themselves are in shared/settings-ui.js. */
 // Firefox for Android has no notifications.
-globalThis.TSSPlusSettingsUI.mount(document.getElementById('settings'), { canNotify: Boolean(chrome.notifications) });
+const showSettings = () => globalThis.TSSPlusSettingsUI.mount(document.getElementById('settings'), { canNotify: Boolean(chrome.notifications) });
+
+// Until you agree to what TS+ does, there is nothing to set: this leads to the page that asks.
+const off = document.getElementById('off');
+document.getElementById('welcome').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/welcome.html') }));
+TSSPlusSettings.agreed().then(async (on) => {
+  off.hidden = on;
+  await TSSPlusSettings.whenAgreed();
+  off.hidden = true;
+  showSettings();
+});
 
 document.getElementById('full').addEventListener('click', (e) => {
   e.preventDefault();

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to TS+</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="full welcome">
+  <header>
+    <div class="brand"><span class="logo">TS+</span><span>TSS Plus</span></div>
+  </header>
+
+  <main id="ask" hidden>
+    <h1>Welcome to TS+</h1>
+    <p>TS+ makes TSS easier to use. Before it turns on, here is what it does with your information.</p>
+    <dl>
+      <dt>What it reads</dt>
+      <dd>The TSS pages you open. They can show your name, student number, contact details, classes, grades and enrollment times. TS+ uses them to change how TSS looks and works, such as filling in your planner and working out your GPA.</dd>
+      <dt>What it keeps in your browser</dt>
+      <dd>Your planner, the classes you add to your pass, your pass times, the last TSS page you were on and your settings. The developer never receives any of it. If you use browser sync, your settings sync too.</dd>
+      <dt>What it sends</dt>
+      <dd>Instructors' names on TSS pages go to RateMyProfessors to look up their ratings. Your name, classes and grades do not.</dd>
+      <dt>What it does on TSS for you</dt>
+      <dd>It keeps you signed in while TSS is open, which you can turn off. It enrolls you in a class only when you press the button for it.</dd>
+    </dl>
+    <p><a href="https://github.com/TSSPlus/TSPlus/blob/main/PRIVACY.md" target="_blank" rel="noopener">Read the full privacy policy</a></p>
+    <div class="answer">
+      <button id="yes" class="yes" type="button">Agree and turn on</button>
+      <button id="no" type="button">Not now</button>
+    </div>
+    <p class="hint">TS+ stays off until you agree. To stop it later, remove it from your browser, which also deletes what it saved here.</p>
+    <p id="problem" class="hint" role="alert"></p>
+  </main>
+
+  <main id="on" tabindex="-1" hidden>
+    <h1>TS+ is on</h1>
+    <p>It is built into TSS's own pages. Its settings are in TSS under your initials, then Settings, then TS+.</p>
+    <div class="answer"><a class="yes" href="https://sis.ucsd.edu/">Open TSS</a></div>
+  </main>
+
+  <footer>
+    <span>Unofficial. Not made, approved or supported by the university or SAP.</span>
+  </footer>
+  <script src="../shared/settings.js"></script>
+  <script src="welcome.js"></script>
+</body>
+</html>

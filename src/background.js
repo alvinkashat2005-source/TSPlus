@@ -32,10 +32,26 @@ async function syncAlarms(settings) {
 // One at a time, each from the settings as they are by then: an older reading that came in late took a new window's alarms away.
 let syncing = Promise.resolve();
 function syncAll() {
-  syncing = syncing.catch(() => {}).then(async () => syncAlarms(await TSSPlusSettings.load()));
+  syncing = syncing.catch(() => {}).then(async () => (await TSSPlusSettings.agreed()) && syncAlarms(await TSSPlusSettings.load()));
   return syncing;
 }
 
+// TS+ is off until you agree to what it does (shared/settings.js): the page that asks opens by itself once, and the button says so.
+async function showWhetherOn() {
+  const on = await TSSPlusSettings.agreed();
+  await chrome.action.setBadgeText({ text: on ? '' : 'OFF' });
+  return on;
+}
+showWhetherOn();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.agreed) return;
+  showWhetherOn();
+  syncAll();
+});
+
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (/^(install|update)$/.test(reason) && !(await TSSPlusSettings.agreed())) chrome.tabs.create({ url: chrome.runtime.getURL('src/popup/welcome.html') });
+});
 chrome.runtime.onInstalled.addListener(() => {
   syncAll();
   chrome.storage.local.remove(['hiddenItems', 'launcherPos']); // "Hide things" and the floating button, both gone since 0.20.0

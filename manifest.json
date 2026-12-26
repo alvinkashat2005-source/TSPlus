@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TS+ (TSS Plus)",
   "short_name": "TS+",
-  "version": "0.22.17",
+  "version": "1.0.0",
   "minimum_chrome_version": "111",
   "description": "Unofficial add-on for TSS (tss.ucsd.edu): class planner, GPA, themes and quicker enrollment. Not affiliated with the university.",
   "icons": {

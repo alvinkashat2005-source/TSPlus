@@ -83,6 +83,7 @@
   const isShellHome = (hash) => /^#?Shell-home(?![\w-])/.test(String(hash || ''));
   const isStudentHome = (hash) => appOf(hash) === STUDENT && !/&\//.test(String(hash || ''));
   const inLaunchpad = window === window.top && /^\/fiori/.test(location.pathname);
+  const off = () => document.documentElement.hasAttribute('data-tssp-off'); // you have not agreed to TS+ yet (core.js)
   let homeKnown = false;
   try {
     homeKnown = inLaunchpad && localStorage.getItem(HOME_KEY) === STUDENT;
@@ -90,7 +91,7 @@
     /* no storage: learned again each time */
   }
   const learnHome = () => {
-    if (homeKnown || !inLaunchpad || !isStudentHome(location.hash)) return;
+    if (homeKnown || off() || !inLaunchpad || !isStudentHome(location.hash)) return;
     homeKnown = true;
     try {
       localStorage.setItem(HOME_KEY, STUDENT);
@@ -107,7 +108,7 @@
     document.documentElement.setAttribute('data-tssp-arrived', ''); // session.js: this visit began at the front door
     history.replaceState(history.state, '', `#${STUDENT}`);
   }
-  learnHome();
+  document.addEventListener('tssplus:on', learnHome);
   window.addEventListener('hashchange', (e) => {
     learnHome();
     if (!homeKnown) return;
@@ -208,7 +209,7 @@
    * of the app once TSS has closed it is destroyed as well.
    */
   window.addEventListener('hashchange', (e) => {
-    if (appOf(new URL(e.oldURL).hash) !== SCHEDULE || appOf(location.hash) === SCHEDULE) return;
+    if (off() || appOf(new URL(e.oldURL).hash) !== SCHEDULE || appOf(location.hash) === SCHEDULE) return;
     try {
       const Component = sap.ui.require('sap/ui/core/Component');
       const Element = sap.ui.require('sap/ui/core/Element');
@@ -448,7 +449,7 @@
   for (const press of ['pointerup', 'click']) {
     document.addEventListener(press, (e) => {
       const btn = e.target && e.target.closest && e.target.closest('.socRegisterBtn');
-      if (btn) sameTabUntil = e.ctrlKey || e.metaKey || e.shiftKey || e.button ? 0 : Date.now() + SAME_TAB_MS;
+      if (btn && !off()) sameTabUntil = e.ctrlKey || e.metaKey || e.shiftKey || e.button ? 0 : Date.now() + SAME_TAB_MS;
     }, true);
   }
   /** Goes to a TSS enrollment page in this tab; false when it is not one, or no click on the button led to it. */

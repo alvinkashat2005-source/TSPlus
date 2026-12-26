@@ -13,7 +13,8 @@ TSS replaced the older student sites in July 2026. It is built on SAP Student Li
 1. Download or clone this repo.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick this folder (the one with `manifest.json`).
-4. Pin the **TS+** icon, then open TSS.
+4. A page opens that says what TS+ does with your information. Press **Agree and turn on**: TS+ stays off until you do.
+5. Pin the **TS+** icon, then open TSS.
 
 ### Firefox (desktop), for testing
 
@@ -88,6 +89,7 @@ There are six settings, in TSS's own Settings (your initials > Settings > TS+) o
 - `src/content/main-world.js`: runs in the page's own world, where it can talk to SAP UI5: themes, the Firefox time zone fix, going home in one step, reading the timetable and course tables, and pressing one of TSS's own buttons when TS+ asks. It sends nothing and keeps no log.
 - `src/shared/parse.js`: pure parsing (course codes, day and time formats, GPA, `.ics`), unit tested in Node.
 - `src/background.js`: reminders (alarms and notifications) and RateMyProfessors look-ups.
+- `src/popup/welcome.html`: opens once in Chrome, and asks you to agree before TS+ starts (`agreed` in `src/shared/settings.js`). Firefox asks by itself.
 - `src/shared/settings-ui.js`: the settings, drawn the same in the toolbar popup, the options page (`src/popup/`) and TSS's Settings dialog (`src/content/features/header.js`).
 - `scripts/build.mjs`: writes the Chrome and Firefox packages. The root `manifest.json` is the Chrome one; the Firefox build swaps the service worker for an event page and adds Firefox's add-on id and minimum versions.
 
