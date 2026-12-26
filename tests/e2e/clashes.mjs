@@ -196,6 +196,53 @@ const cases = {
     await s.ctx.close();
   },
 
+  // From a recording of the real site: the calendar's days take TSS's server five or six seconds, on every visit.
+  async calendarDays() {
+    const { ctx, sw } = await launch({});
+    let answer = null;
+    await ctx.route('**/EVENT_TIMETABLE_SRV/EventListSet**', (r) => { answer = (status) => r.fulfill({ status, contentType: 'application/json', body: '{}' }); });
+    /** Opens the home page as it is before TSS has the days; `marks` are drawn when it answers. */
+    const visit = async (marks, status = 200) => {
+      const p = await open(ctx, 'shell#YStudent-Overview', 'tssp-cal');
+      const look = () => p.evaluate(() => ({
+        dots: [...document.querySelectorAll('.tssp-dot')].map((d) => `${d.parentElement.dataset.sapDay.slice(6)}:${getComputedStyle(d).backgroundColor}`).join(' '),
+        real: document.querySelectorAll('#cardcal .sapUiCalSpecialDate').length, says: getComputedStyle(document.querySelector('#says .sapMTitle'), '::before').content, none: document.querySelector('#says span').getClientRects().length > 0 }));
+      await p.evaluate(() => {
+        document.querySelectorAll('#cardcal .sapUiCalSpecialDate').forEach((d) => d.remove());
+        for (const c of document.querySelectorAll('#cardcal .sapUiCalItem:not(.sapUiCalItemOtherMonth)')) c.setAttribute('data-sap-day', `202612${c.id.slice(5).padStart(2, '0')}`);
+        const f = document.createElement('figure');
+        f.id = 'says';
+        f.className = 'sapMIllustratedMessage';
+        f.innerHTML = '<div class="sapMTitle"><span>No\u00a0classes</span></div>';
+        document.querySelector('#cardcal .sapOvpBaseCard').append(f);
+        const x = new XMLHttpRequest();
+        x.open('GET', '/sap/opu/odata/ited/EVENT_TIMETABLE_SRV/EventListSet?x=1');
+        x.onload = () => window.draw && window.draw();
+        x.send();
+      });
+      await p.waitForTimeout(500);
+      const before = await look();
+      await p.evaluate((days) => {
+        window.draw = () => days.forEach((d) => { const m = document.createElement('div'); m.className = 'sapUiCalSpecialDate'; m.style.backgroundColor = 'rgb(213, 130, 21)'; document.getElementById(`cal-d${d}`).prepend(m); });
+      }, status === 200 ? marks : []);
+      await answer(status);
+      await p.waitForTimeout(1500);
+      const after = await look();
+      await p.close();
+      return { before, after };
+    };
+    const first = await visit([1, 3, 10]);
+    check('calendar, first visit ever: it says it is loading, not "No classes"', /Loading/.test(first.before.says) && !first.before.none && !first.before.dots && first.after.real === 3 && first.after.none, JSON.stringify(first));
+    const c = 'rgb(213, 130, 21)';
+    const second = await visit([1, 10]);
+    check('...next time the dots are there at once, and TSS\'s own take over', second.before.dots === `01:${c} 03:${c} 10:${c}` && !second.after.dots && second.after.real === 2, JSON.stringify(second));
+    const third = await visit([], 500);
+    check('...a class dropped since is gone the time after', third.before.dots === `01:${c} 10:${c}`, JSON.stringify(third));
+    const kept = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('calendarDots')).calendarDots['202612']).length);
+    check('...and when TSS\'s server fails, nothing is claimed and what is remembered stays', kept === 2 && !third.after.dots && third.after.none, `${kept} ${JSON.stringify(third.after)}`);
+    await ctx.close();
+  },
+
   // A class starred while TSS was still filling its page: "Select" is not its grading option.
   async starredEarly() {
     const { ctx, sw } = await launch({});

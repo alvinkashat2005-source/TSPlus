@@ -1030,6 +1030,11 @@ html.tssp-cal .sapOvpBaseCard .sapUiCalSpecialDate {
   border-radius: 50% !important;
   transform: translateX(-50%) !important;
 }
+/* ...and from last time, while TSS asks for them (calendar.js). */
+.tssp-dot { position: absolute; bottom: 2px; left: 50%; width: 6px; height: 6px; border-radius: 50%; transform: translateX(-50%); }
+html.tssp-calwait .sapOvpBaseCard:has(.sapUiCal) .tssp-plan-btn ~ .sapMFlexItem { visibility: hidden !important; } /* "0 classes" */
+html.tssp-calwait .sapOvpBaseCard:has(.sapUiCal) .sapMIllustratedMessage :is(.sapMTitle, .sapMText) > * { display: none !important; }
+html.tssp-calwait .sapOvpBaseCard:has(.sapUiCal) .sapMIllustratedMessage .sapMTitle::before { content: "Loading your classes\2026"; font-size: 14px; font-weight: 400; color: var(--tssp-label); }
 ul[data-tssp-day] { display: flex !important; flex-direction: column !important; }
 /* Today: gold ring. Selected day: navy circle. */
 html.tssp-cal .sapOvpBaseCard .sapUiCalItemNow .sapUiCalItemText {

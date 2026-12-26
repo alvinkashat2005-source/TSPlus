@@ -10,21 +10,46 @@
  *    Calendar, structure from a snapshot of the real card) fills the card,
  *    loses the grey weekend boxes, and shows class days as dots under the
  *    date. CSS in page.css, under html.tssp-cal.
+ *  - Days at once: TSS asks for the calendar's days again each time you go home, and its server takes
+ *    five or six seconds (from a recording of the real site). Until then the dots are the ones from last
+ *    time, kept in this browser, and it does not say "No classes", which nobody knows yet.
  *  - Classes in order: the day's classes under that calendar go by start time
  *    (TSS can list the 8 PM one above the 7 PM one). CSS order only.
  */
 (function () {
   const SKIP = 'script, style, textarea, input, select, [contenteditable], #tssplus-root';
   const HAS_CLOCK = /\d:[0-5]\d/;
+  const DOTS = 'calendarDots'; // { '202612': { '20261201': 'rgb(...)' } }: the marked days of the months seen last
+  const MONTHS_KEPT = 6;
+  const DRAWN_MS = 800; // TSS has the days: it draws them within this
+  const GIVE_UP_MS = 25000;
 
   TSSPlus.register({
     name: 'calendar',
     start(ctx) {
       this.ctx = ctx;
       this.changed = new Map(); // text node -> { from, to }
+      this.dots = {};
+      this.asked = Date.now();
       this.run = () => this.apply();
       this.unsub = ctx.onMutations(this.run);
       ctx.onReady(this.run);
+      ctx.store.get(DOTS, {}).then((dots) => {
+        this.dots = dots;
+        ctx.onReady(this.run);
+      });
+      this.onEvents = () => {
+        clearTimeout(this.eventsTimer);
+        this.asked = Date.now();
+        this.drawn = false;
+        const loading = this.eventsState() === 'loading';
+        this.eventsTimer = setTimeout(() => {
+          if (!loading) this.drawn = true;
+          this.apply();
+        }, loading ? GIVE_UP_MS : DRAWN_MS);
+        this.apply();
+      };
+      document.addEventListener('tssplus:events', this.onEvents);
     },
     update() {
       this.apply();
@@ -32,7 +57,10 @@
     stop() {
       this.unsub && this.unsub();
       this.restore();
-      document.documentElement.classList.remove('tssp-cal');
+      document.removeEventListener('tssplus:events', this.onEvents);
+      clearTimeout(this.eventsTimer);
+      document.querySelectorAll('.tssp-dot').forEach((el) => el.remove());
+      document.documentElement.classList.remove('tssp-cal', 'tssp-calwait');
     },
 
     apply() {
@@ -40,6 +68,41 @@
       document.documentElement.classList.add('tssp-cal');
       this.convert();
       this.sortDay();
+      this.markDays();
+    },
+
+    /** What TSS is doing about the calendar's days (main-world.js): 'loading', 'here', 'failed' or null. */
+    eventsState() {
+      return document.documentElement.getAttribute('data-tssp-events');
+    },
+
+    /** The home page's calendar: last time's dots while TSS asks for the days, and TSS's own remembered once they are there. */
+    markDays() {
+      const html = document.documentElement;
+      const days = [...document.querySelectorAll('.sapOvpBaseCard .sapUiCal .sapUiCalItem[data-sap-day]:not(.sapUiCalItemOtherMonth)')];
+      const theirs = days.filter((d) => d.querySelector('.sapUiCalSpecialDate'));
+      const state = this.eventsState();
+      const waiting = Boolean(days.length) && !theirs.length && (state === 'loading' || state === 'here') && !this.drawn && Date.now() - this.asked < GIVE_UP_MS;
+      if (html.classList.contains('tssp-calwait') !== waiting) html.classList.toggle('tssp-calwait', waiting);
+      for (const day of days) {
+        const iso = day.getAttribute('data-sap-day');
+        const color = waiting ? (this.dots[iso.slice(0, 6)] || {})[iso] : '';
+        const old = day.querySelector('.tssp-dot');
+        if (!color) old && old.remove();
+        else if (!old) {
+          const dot = this.ctx.h('div', { class: 'tssp-dot', 'aria-hidden': 'true' });
+          dot.style.backgroundColor = color;
+          day.prepend(dot);
+        }
+      }
+      // Theirs, whole: a day without a class any more goes too.
+      if (state !== 'here' || !this.drawn || !days.length) return;
+      const month = days[0].getAttribute('data-sap-day').slice(0, 6);
+      const now = Object.fromEntries(theirs.map((d) => [d.getAttribute('data-sap-day'), getComputedStyle(d.querySelector('.sapUiCalSpecialDate')).backgroundColor]));
+      if (JSON.stringify(now) === JSON.stringify(this.dots[month] || {})) return;
+      const all = { ...this.dots, [month]: now };
+      this.dots = Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b)).slice(-MONTHS_KEPT));
+      this.ctx.store.set(DOTS, this.dots);
     },
 
     /** Orders the classes of the day by when they start. */

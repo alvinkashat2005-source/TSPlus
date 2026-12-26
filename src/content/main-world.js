@@ -259,12 +259,23 @@
     const sendFile = XMLHttpRequest.prototype.send;
     const openFile = XMLHttpRequest.prototype.open;
     const files = new WeakSet();
+    const events = new WeakSet(); // the home page's calendar asks for its days: calendar.js shows the ones it remembers meanwhile
     XMLHttpRequest.prototype.open = function (method, url) {
       if (/\/ui5_ui5\/(sap|ited)\//.test(String(url || ''))) files.add(this);
       else files.delete(this);
+      if (/\/EVENT_TIMETABLE_SRV\/EventListSet/.test(String(url || ''))) events.add(this);
+      else events.delete(this);
       return openFile.apply(this, arguments);
     };
     XMLHttpRequest.prototype.send = function () {
+      if (events.has(this)) {
+        const say = (state) => {
+          document.documentElement.setAttribute('data-tssp-events', state);
+          document.dispatchEvent(new CustomEvent('tssplus:events'));
+        };
+        say('loading');
+        this.addEventListener('loadend', () => say(this.status >= 200 && this.status < 300 ? 'here' : 'failed'), { once: true });
+      }
       if (files.has(this)) {
         const mine = visit;
         appFiles++;
