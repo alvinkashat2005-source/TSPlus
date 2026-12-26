@@ -406,12 +406,16 @@ test('enrollAnswer: only plain success wording counts as enrolled or waitlisted'
   says('enrolled', ['Your booking was successful.', 'Booking successful', 'Your enrollment was successful.', 'You have been successfully enrolled in ABC-125.',
     'Successfully registered', 'You are now enrolled in this class.', 'Your booking was successful. Do you want to print it?']);
   says('waitlisted', ['You have been added to the waitlist.', 'You are now on the wait list.', 'You have been waitlisted.', 'Successfully added to the waitlist',
-    'The class is full. You have been added to the waitlist.', 'Your booking was successful. You are on the waitlist.']);
+    'The class is full. You have been added to the waitlist.', 'Your booking was successful. You are on the waitlist.',
+    // TSS's own words, from a recording of the real site; and the same with SAP's.
+    'You are enrolled on the waitlist.', 'Your booking was successful. You are enrolled on the waitlist.', 'You are booked on the waiting list.']);
   // Refusals that hold the words of a success.
   says('fail', ['Your booking was unsuccessful.', 'You cannot be enrolled in this class.', 'The waitlist is full.', 'Class is full.', 'Booking failed', 'You could not be enrolled.',
     'You can\u2019t be added to the waitlist.', 'You have not been successfully enrolled.', 'You are already enrolled in another section.', 'You have been enrolled in the maximum number of units.',
     'Waitlists are not allowed.', 'Students enrolled in another section must drop it first.', 'No seats available', 'Your booking was dropped successfully.',
-    'You must select a valid grading option before enrolling in this course.']);
+    'You must select a valid grading option before enrolling in this course.', 'You are not enrolled on the waitlist.',
+    'You have previously taken or you are currently enrolled in this course and a grade has not been recorded on to your transcript. You may not enroll in this course until you have been assigned a grade.',
+    'Business event 001-000-LE can only be booked via the waiting list']);
   // Neither, or both: the page's Status field decides, else "Check My Courses".
   says('', ['Your request was received.', 'Processing', '', null, 'Enrolled students get an email.', 'Do you want to be added to the waitlist?', 'A waitlist is available.',
     'You are enrolled in ABC-125 at that time.', 'Your booking was successful. You have not paid your fees.']);

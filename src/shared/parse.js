@@ -418,7 +418,8 @@
     'denied|rejected|refused|declined|blocked|closed|full|expired|exceed(?:s|ed|ing)?|maximum|conflict(?:s|ing)?|holds?|must|requires?|required|missing|' +
     'already|another|before|until|unless|only|dropped|cancell?ed|removed|sorry|problem|wrong)\\b', 'i');
   const SAYS_ENROLLED = /\b(?:booking|enroll?ment|registration)\b.*\bsuccessful\b|\bsuccessfully\b.*\b(?:enrolled|booked|registered)\b|\b(?:enrolled|booked|registered)\b.*\bsuccessfully\b|\byou (?:have been|are now) (?:enrolled|booked|registered)\b/i;
-  const SAYS_WAITLISTED = /\byou(?:['\u2019]re| are| were| have been|['\u2019]ve been)(?: now| successfully)* (?:wait ?-?listed|(?:added to|placed on|put on|on)(?: the| a| its)? wait ?-?list)\b|\bsuccessfully\b.*\bwait ?-?list|\bwait ?-?list.*\bsuccessful(?:ly)?\b/i;
+// Seen on the real site: "You are enrolled on the waitlist." (TSS's own word there may be "booked").
+  const SAYS_WAITLISTED = /\byou(?:['\u2019]re| are| were| have been|['\u2019]ve been)(?: now| successfully)* (?:wait ?-?listed|(?:(?:enrolled|booked|registered|added|placed|put) (?:on|onto|to|in|into|via)|on)(?: the| a| its| this)? wait(?:ing)? ?-?list)\b|\bsuccessfully\b.*\bwait(?:ing)? ?-?list|\bwait(?:ing)? ?-?list.*\bsuccessful(?:ly)?\b/i;
   function enrollAnswer(message) {
     const says = new Set((String(message || '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || []).map((s) => (s.includes('?') ? ''
       : SAYS_NO.test(s) ? 'fail' : SAYS_WAITLISTED.test(s) ? 'waitlisted' : SAYS_ENROLLED.test(s) ? 'enrolled' : '')));

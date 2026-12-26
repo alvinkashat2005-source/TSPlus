@@ -160,7 +160,16 @@ const cases = {
       await wait(80);
       out.scrolled = scroller.scrollTop;
       if (opts.never) { await wait(2300); out.after = await seen(); return out; }
+      // Its pictures: TSS asks for each under a name that does not exist first ("...@2.png"), then for the real one.
+      const good = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>');
+      const imgs = [...full.querySelectorAll('img')];
+      imgs.forEach((i) => { i.src = 'https://tss.ucsd.edu/none@2.png'; });
       apps.replaceWith(full);
+      await wait(350);
+      out.broken = imgs.length ? await seen() : 'no pictures';
+      if (!opts.lost) imgs.forEach((i) => { i.src = good; });
+      await wait(150);
+      out.pictures = await seen();
       await wait(900);
       out.built = await seen();
       out.noClasses = getComputedStyle(courses.querySelector('.sapOvpCardContentContainer')).visibility;
@@ -176,6 +185,9 @@ const cases = {
     check('going home: the bare lists TSS starts with are not shown, the finished page is', r.bare === 0 && r.built === 1, JSON.stringify(r));
     check('...it stays at the top when TSS moves the keyboard down the page, until you scroll', r.scrolled === 0 && r.yours === 40, JSON.stringify(r));
     check('..."No modules booked" waits until TSS had time to look, and shows if it is true', r.noClasses === 'hidden' && r.stillNone === 'visible', JSON.stringify(r));
+    check('...nor broken pictures while TSS looks for its icons', r.broken === 0 && r.pictures === 1, JSON.stringify(r));
+    const lost = await build({ lost: true });
+    check('...and pictures that never come do not hold the page back', lost.broken === 0 && lost.built === 1, JSON.stringify(lost));
     const never = await build({ never: true });
     check('...and a home page that never finishes is shown all the same', never.bare === 0 && never.after === 1, JSON.stringify(never));
     await ctx.close();

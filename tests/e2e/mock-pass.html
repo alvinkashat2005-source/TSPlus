@@ -29,6 +29,7 @@
   // localStorage.mockSay = { [class number]: {
   //   loadMs: the page takes this long; answerMs: TSS takes this long to answer a press;
   //   toast, box, buttons: what it then says; status: the Status field after that ('' for none);
+  //   warn: a warning box that follows the toast, as on a full class;
   //   already: the Status field from the start; grey: Enroll / Save is greyed out; greyAfterPick: ...from the grading pick on; greyMs: ...only for this long;
   //   oldPage: another class's page is still in the document, hidden, before this one } }
   // localStorage.mockKeepOld: going from class to class, the old class stays on screen until the new one is there.
@@ -70,6 +71,7 @@
       // 180 needs department approval: a red note and no Enroll / Save, only the star (as on the real page).
       (n === 180 ? '<div class="sapMMsgStrip sapMMsgStripError"><span class="sapUiPseudoInvisibleText">Message Strip Error</span><span class="sapMText">This section requires department approval to enroll. Please submit a Triton Enrollment Authorization request.</span></div>' : '') +
       '<section class="sapUxAPObjectPageFooter"><div class="sapMTB">' + (n === 180 ? '' : '<button class="sapMBtnBase sapMBtn' + (enrolled ? ' sapMBtnDisabled' : '') + '" id="enroll-btn"><span class="sapMBtnInner"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button>') +
+      (enrolled ? '<button class="sapMBtnBase sapMBtn" id="drop-btn"><span class="sapMBtnInner"><span class="sapMBtnContent"><bdi>Drop</bdi></span></span></button>' : '') +
       (n >= 160 ? '<button class="sapMBtnBase sapMBtn" id="star-btn"><span class="sapMBtnInner sapMBtnIconFirst"><span class="sapUiIcon sapMBtnIcon"></span></span><span id="star-btn-tooltip" class="sapUiInvisibleText">Wishlist</span></button>' : '') + '</div></section></div>';
     // 160 and up have TSS's star (its wishlist), remembered like TSS does (here in localStorage). Pressing it
     // asks the server first, then the star changes (UI5 draws the button again).
@@ -143,6 +145,13 @@
           toast.textContent = words;
           document.body.append(toast);
           setTimeout(() => toast.remove(), 3000);
+          if (how(n).warn) setTimeout(() => {
+            const box = document.createElement('div');
+            box.className = 'sapMDialog sapMMessageBox sapMMessageBoxWarning';
+            box.setAttribute('role', 'alertdialog');
+            box.innerHTML = '<div class="sapMDialogScrollCont">' + how(n).warn + '</div><footer><button>OK</button></footer>';
+            document.body.append(box);
+          }, 400);
         }
         // Seen on the real site: in the same second as its answer, TSS adds its app state to the address.
         shown = n;

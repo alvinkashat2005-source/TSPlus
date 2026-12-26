@@ -123,6 +123,40 @@ const groups = {
     await w.ctx.close();
   },
 
+  // From a recording of the real site: a full class. The toast says success, then a warning box says it is the waitlist.
+  async fullClass() {
+    const warn = 'You are enrolled on the waitlist.';
+    const w = await world({ classes: [241, 242, 243, 244], say: {
+      241: { ...FAST, warn, status: 'Waitlist Active' }, // what the page says after is not known: neither of these may matter
+      242: { ...FAST, warn, status: 'Enrolled' },
+      243: { ...FAST, warn: 'This class meets at the same time as another one.', status: 'Enrolled' },
+      244: { ...FAST, toast: 'Processing', warn: 'You have a time conflict.', status: '' }
+    } });
+    for (const n of [241, 242]) {
+      await w.row(n).locator('.tssp-pass-go').click();
+      const r = await w.outcome(n);
+      check(`a full class: on the waitlist, in TSS's words, and not "Try again" (Status then "${n === 241 ? 'Waitlist Active' : 'Enrolled'}")`,
+        r.state === 'waitlisted' && r.button === 'Waitlisted' && /successful.*You are enrolled on the waitlist\./.test(r.text) && (await w.savedAs(n, 'waitlisted')), JSON.stringify(r));
+    }
+    await w.row(243).locator('.tssp-pass-go').click();
+    const other = await w.outcome(243);
+    check('a warning about something else after a success does not make it a failure', other.state === 'enrolled', JSON.stringify(other));
+    await w.row(244).locator('.tssp-pass-go').click();
+    const no = await w.outcome(244);
+    check('a warning with no success before it still does', no.state === 'fail' && /time conflict/.test(no.text), JSON.stringify(no));
+    // The page of a class you are waitlisted in: Enroll / Save greyed out, and Drop.
+    await w.go(pkg(241), 1500);
+    check('its page offers no "Add to pass", and it stays waitlisted', !(await w.page.locator('.tssp-pass-save').count()) && (await w.saved(241)).state === 'waitlisted', JSON.stringify(await w.saved(241)));
+    await w.go('#Shell-home', 1000);
+    await w.forget();
+    await w.page.waitForSelector('.tssp-pass-card', { timeout: 8000 }).catch(() => {});
+    const before = (await w.pressed()).length;
+    await w.row(241).locator('.tssp-pass-go').click({ timeout: 3000 }).catch(() => {});
+    const again = await w.outcome(241);
+    check('...and Enroll for it a second time presses nothing', /^(waitlisted|done)$/.test(again.state) && (await w.pressed()).length === before, JSON.stringify(again));
+    await w.ctx.close();
+  },
+
   async dropped() {
     const w = await world({ classes: [224, 225], say: { 224: FAST, 225: { ...FAST, answerMs: 4000 } } });
     await w.row(224).locator('.tssp-pass-go').click();

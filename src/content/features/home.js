@@ -55,6 +55,7 @@
   const NO_DATA = '.sapMListNoData'; // TSS's "No data" row, which it can leave in a list that has filled up since
   const HOME = /^#?$|^#(Shell-home|YStudent-Overview)(?![\w-])/;
   const WAIT_MS = 2000; // going home, the half-built page stays out of sight this long at most
+  const PICTURES_MS = 900; // ...and once the apps are in place, this long for their pictures
   const FILL_MS = 3500; // ...and "No modules booked", which TSS shows before it has asked, this long
   const LINKS_LEFT_OUT = [/^canvas$/i, /^class planner$/i, /register to vote/i];
 
@@ -247,6 +248,7 @@
       html.classList.remove('tssp-homewait', 'tssp-homefill');
       if (!this.ctx.isTop || !HOME.test(location.hash)) return;
       html.classList.add('tssp-homewait', 'tssp-homefill');
+      this.griddedAt = 0;
       const mine = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
       const onTop = (e) => { if (e.target.matches?.('.sapFDynamicPageContentWrapper') && e.target.scrollTop && e.target.querySelector(OVP_CARD)) e.target.scrollTop = 0; };
       const letGo = () => {
@@ -254,14 +256,24 @@
         mine.forEach((t) => window.removeEventListener(t, letGo, true));
       };
       document.addEventListener('scroll', onTop, true);
+      const pictures = (e) => { if (e.target.tagName === 'IMG' && html.classList.contains('tssp-homewait')) this.settle([...document.querySelectorAll(OVP_CARD)]); };
+      document.addEventListener('load', pictures, true);
       mine.forEach((t) => window.addEventListener(t, letGo, { capture: true, passive: true }));
-      const timers = [setTimeout(() => html.classList.remove('tssp-homewait'), WAIT_MS), setTimeout(() => { html.classList.remove('tssp-homefill'); letGo(); }, FILL_MS)];
-      this.arrival = [letGo, ...timers.map((t) => () => clearTimeout(t))];
+      const looks = setInterval(() => { if (this.griddedAt && html.classList.contains('tssp-homewait')) this.settle([...document.querySelectorAll(OVP_CARD)]); }, 100);
+      const timers = [setTimeout(() => { html.classList.remove('tssp-homewait'); clearInterval(looks); }, WAIT_MS), setTimeout(() => { html.classList.remove('tssp-homefill'); letGo(); }, FILL_MS)];
+      this.arrival = [letGo, () => document.removeEventListener('load', pictures, true), () => clearInterval(looks), ...timers.map((t) => () => clearTimeout(t))];
     },
-    /** Shows the home page once the apps are in their grid, and the courses once they are there. */
+    /** Shows the home page once the apps are in their grid with their pictures, and the courses once they are there. */
     settle(cards) {
       const html = document.documentElement;
-      if (html.classList.contains('tssp-homewait') && cards.some((c) => (APPS_CARD.test(ovpTitle(c)) || DES_CARD.test(ovpTitle(c))) && gridded(c))) html.classList.remove('tssp-homewait');
+      const apps = html.classList.contains('tssp-homewait') && cards.find((c) => (APPS_CARD.test(ovpTitle(c)) || DES_CARD.test(ovpTitle(c))) && gridded(c));
+      if (apps) {
+        // TSS asks for each picture under a name that does not exist first, and shows a broken one meanwhile.
+        const whole = [...apps.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth) &&
+          (Boolean(apps.querySelector('[data-tssp-copy]')) || !cards.some((c) => LINKS_CARD.test(ovpTitle(c))));
+        this.griddedAt = this.griddedAt || Date.now();
+        if (whole || Date.now() - this.griddedAt > PICTURES_MS) html.classList.remove('tssp-homewait');
+      }
       if (html.classList.contains('tssp-homefill') && cards.some((c) => c.querySelector('.sapMObjLItem'))) html.classList.remove('tssp-homefill');
     },
 

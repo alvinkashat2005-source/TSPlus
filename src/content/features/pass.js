@@ -23,7 +23,8 @@
  * then the toast "Your booking was successful." about two seconds later; the
  * page then showed Status "Enrolled", Enroll / Save greyed out and a Drop
  * button. No question was asked in between (one lecture, grading option
- * already set).
+ * already set). On a full class (Status "Waitlist Active", computer): the same
+ * toast, then a warning box, "You are enrolled on the waitlist.", with OK.
  */
 (function () {
   const CLASSES = 'passClasses'; // [{ key, hash, code, title, grading, term, termLabel, savedAt, state? }]
@@ -46,6 +47,7 @@
   const ANSWER_MS = 45000; // TSS has this long to answer after the press...
   const BUSY_MS = 150000; // ...or this long, while it says "Processing your request"
   const STATUS_MS = 2500; // after a success message, the Status field has this long to say "Waitlisted"
+  const WORD_MS = 1200; // TSS's second message (the waitlist) comes this soon after its first, at most
   const UNCLEAR_MS = 6000; // after an unclear one, this long to say either
   const STAR_MS = 10000; // a star that fills this soon after you pressed something in the footer is yours, not TSS filling the page
   const ASK_MS = 15000; // "Add it to your pass too?" stays this long
@@ -125,13 +127,19 @@
       c.querySelectorAll('.sapUiPseudoInvisibleText, button').forEach((x) => x.remove());
       return text(c);
     }).filter(Boolean);
+    const foot = page.querySelector(FOOTER);
+    const status = field(/^status$/i)?.value || '';
+    const enabled = Boolean(btn) && !btn.classList.contains('sapMBtnDisabled') && !btn.disabled;
+    // Once you are in a class, TSS offers Drop.
+    const drop = Boolean(foot) && [...foot.querySelectorAll('button.sapMBtn')].some((b) => /^drop\b/i.test(words(b)) && !b.classList.contains('sapMBtnDisabled') && onScreen(b));
     return {
-      btn, head, page, foot: page.querySelector(FOOTER),
+      btn, head, page, foot, enabled, status, drop,
+      // 'enrolled' or 'waitlisted' when the page says you are in the class, by its Status field or by offering only Drop.
+      inAs: DONE_RE.test(status) ? doneAs(status) : drop && !enabled ? doneAs(status) : '',
       // Which class it is, as far as the page says; not its seats or status, which change.
       sig: [text(titleEl), ...[/^course$/i, /^event package/i, /^academic year/i].map((re) => field(re)?.value || '')].join('|'),
-      enabled: Boolean(btn) && !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
       blockedBy: notes.join(' '),
-      code: field(/^course$/i)?.value || '', title: text(titleEl), termLabel: field(/^academic year/i)?.value || '', status: field(/^status$/i)?.value || '',
+      code: field(/^course$/i)?.value || '', title: text(titleEl), termLabel: field(/^academic year/i)?.value || '',
       grading: grading ? gradeName(grading.value) : '', hasGrading: Boolean(grading),
       // TSS's arrow beside Grading Option, which opens "Select Grading Option".
       gradingBtn: grading ? [...grading.box.querySelectorAll('button.sapMBtn')].find((b) => !b.classList.contains('sapMBtnDisabled')) : null
@@ -258,7 +266,7 @@
       for (const d of document.querySelectorAll('.sapMDialog, [role="alertdialog"]')) {
         if (seen.has(d) || !onScreen(d) || d.classList.contains('sapMBusyDialog') || d.closest('#tssplus-root')) continue;
         if (d.querySelector('#gradingScaleSelectList')) continue; // the grading picker is TS+'s own step
-        const msg = text(d.querySelector('.sapMDialogScrollCont, .sapMDialogSection, .sapMMsgBoxText') || d) || text(d);
+        const msg = (text(d.querySelector('.sapMDialogScrollCont, .sapMDialogSection, .sapMMsgBoxText') || d) || text(d)).replace(/([.!?])(?=[A-Z][a-z])/g, '$1 '); // two messages in one box
         if (!msg || BUSY_TEXT.test(msg)) continue;
         seen.add(d);
         const cls = d.className + ' ' + [...d.querySelectorAll('.sapUiIcon')].map((i) => i.getAttribute('data-sap-ui-icon-content') || '').join('');
@@ -267,7 +275,13 @@
           said.push(msg);
           continue;
         }
-        if (/Error|Warning/.test(cls)) return finish('fail', msg);
+        if (/Error|Warning/.test(cls)) {
+          // After the press TSS also warns about what did go through: "You are enrolled on the waitlist."
+          const went = phase === 'pressed' && [heard, ...said, msg].some((m) => /^(enrolled|waitlisted)$/.test(verdict(m)));
+          if (!went) return finish('fail', msg);
+          said.push(msg);
+          continue;
+        }
         const choices = [...d.querySelectorAll('button')].filter(words).length;
         if (msg.includes('?') || choices > 1 || (phase !== 'pressed' && enrollAnswer(msg) !== 'fail')) return finish('ask', msg);
         said.push(msg);
@@ -282,10 +296,14 @@
         heardAt = Date.now();
       }
       const p = here() ? myPage() : null;
-      if (p && DONE_RE.test(p.status)) return finish(doneAs(p.status), heard || `Status: ${p.status}`);
-      if (!heard) return null;
       const says = verdict(heard);
       const waited = Date.now() - heardAt;
+      if (p && DONE_RE.test(p.status)) {
+        // "Enrolled", with the word about the waitlist still to come or already said.
+        if (doneAs(p.status) === 'enrolled' && heard && waited < WORD_MS) return null;
+        return finish(says === 'waitlisted' ? says : doneAs(p.status), heard || `Status: ${p.status}`);
+      }
+      if (!heard) return null;
       if (says === 'fail') return finish('fail', heard);
       if (says && waited > STATUS_MS) return finish(says, heard);
       if (!says && waited > UNCLEAR_MS) return finish('unknown', `${heard.replace(/[^.!?]$/, '$&.')} Check My Courses to see if you are enrolled.`);
@@ -305,7 +323,7 @@
         answers();
         if (finished) return;
         if (!here()) return left();
-        if (since > (processing() ? BUSY_MS : ANSWER_MS)) finish('unknown', 'TSS did not answer in time. Check My Courses before trying again.');
+        if (!heard && since > (processing() ? BUSY_MS : ANSWER_MS)) finish('unknown', 'TSS did not answer in time. Check My Courses before trying again.');
         return;
       }
       if (!here()) return left();
@@ -351,7 +369,7 @@
         if (Date.now() - started > LOAD_MS) finish('noload', 'The enrollment page did not load.');
         return;
       }
-      if (DONE_RE.test(p.status)) return finish(doneAs(p.status) === 'waitlisted' ? 'waitlisted' : 'done', `Already ${p.status.toLowerCase()}.`);
+      if (p.inAs) return finish(p.inAs === 'waitlisted' ? 'waitlisted' : 'done', `Already ${DONE_RE.test(p.status) ? p.status.toLowerCase() : p.inAs === 'waitlisted' ? 'on the waitlist' : 'enrolled'}.`);
       if (!p.enabled) {
         greySince = greySince || Date.now();
         const waited = Date.now() - greySince;
@@ -594,15 +612,15 @@
       if (this.isLast(p)) return old && old.remove();
       if (!p.code) return old && old.remove(); // TSS is still filling the page
       const saved = this.classes.find((c) => c.key === key);
-      if (DONE_RE.test(p.status)) {
+      if (p.inAs) {
         this.closeAsk();
         // Enrolled (or waitlisted) since it was saved: remember it, so the home card says so.
-        const as = doneAs(p.status);
+        const as = p.inAs;
         if (saved && saved.state !== as) this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, state: as } : c)));
         return old && old.remove();
       }
       // Dropped since: TSS offers Enroll / Save again, so the home card does too.
-      if (saved && saved.state && p.enabled && course(p.code) === course(saved.code)) {
+      if (saved && saved.state && p.enabled && !p.drop && course(p.code) === course(saved.code)) {
         this.runs.delete(key);
         return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, state: '' } : c)));
       }

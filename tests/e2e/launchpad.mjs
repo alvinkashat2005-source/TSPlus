@@ -85,6 +85,7 @@ const enrollPage = `sap.ui.define(['sap/ui/core/UIComponent', 'sap/uxap/ObjectPa
         setTimeout(() => {
           busy.close();
           if (n === 130) return Box.error('Class is full.');
+          if (n === 131) setTimeout(() => Box.warning('You are enrolled on the waitlist.'), 400);
           keep('enrolled', [...read('enrolled'), n]);
           keep('gradedAs', picked);
           Toast.show('Your booking was successful.');
@@ -130,7 +131,7 @@ async function enrolling(kind) {
   check(`${kind}, real controls: the enrollment page has "Add to pass"`, /^Add to pass/.test(hint), hint);
   const star = p.locator('.sapUxAPObjectPageFooter button:not(.sapMTBHiddenElement):has(.sapUiIcon)');
   const asks = [];
-  for (const n of [125, 130]) {
+  for (const n of [125, 130, 131]) {
     await p.evaluate((h) => { location.hash = h; }, pkg(n));
     await p.waitForFunction((x) => [...document.querySelectorAll('.sapMObjStatusText')].some((e) => e.textContent === `ABC-${x}`), n, { timeout: 15000 }).catch(() => {});
     await p.waitForTimeout(600);
@@ -142,8 +143,8 @@ async function enrolling(kind) {
     await p.waitForFunction(() => /Added to pass/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 6000 }).catch(() => {});
   }
   const list = await saved();
-  check(`${kind}, real controls: TSS's star asks about your pass, and saves nothing until you say so`, asks.join() === 'asked 0,asked 1', asks.join());
-  check(`${kind}, real controls: saying yes for two classes saves both`, list.map((c) => c.code).sort().join() === 'ABC-125,ABC-130' && list.every((c) => c.grading === 'Letter Grade' && c.term === '2026/2027 winter'), JSON.stringify(list));
+  check(`${kind}, real controls: TSS's star asks about your pass, and saves nothing until you say so`, asks.join() === 'asked 0,asked 1,asked 2', asks.join());
+  check(`${kind}, real controls: saying yes for each class saves it`, list.map((c) => c.code).sort().join() === 'ABC-125,ABC-130,ABC-131' && list.every((c) => c.grading === 'Letter Grade' && c.term === '2026/2027 winter'), JSON.stringify(list));
   await p.evaluate(() => { location.hash = '#YStudent-Overview'; });
   await p.waitForSelector('.tssp-pass-row', { timeout: 15000 }).catch(() => {});
   const row = (code) => p.locator('.tssp-pass-row', { hasText: code });
@@ -171,6 +172,8 @@ async function enrolling(kind) {
   if (shots) await p.screenshot({ path: path.join(shots, `launchpad-enrolled-${kind}.png`) });
   const full = await outcome('ABC-130');
   check(`${kind}, real controls: a full class is not enrolled, with TSS's words`, full.state === 'fail' && /Class is full\./.test(full.text) && !(await saved()).find((c) => c.code === 'ABC-130').state, JSON.stringify(full));
+  const wait = await outcome('ABC-131');
+  check(`${kind}, real controls: a full class with a waitlist says "Waitlisted", though SAP's box is a warning`, wait.state === 'waitlisted' && /You are enrolled on the waitlist\./.test(wait.text) && (await saved()).find((c) => c.code === 'ABC-131').state === 'waitlisted', JSON.stringify(wait));
   await ctx.close();
 }
 

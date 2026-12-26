@@ -65,8 +65,11 @@ async function world({ passes = pass('2026/2027 winter'), years = YEARS, options
     const u = decodeURIComponent(url);
     const rows = /YEARS/.test(u) ? years : /PERIODS/.test(u) ? PERIODS : null;
     if (rows) {
-      const eq = /Pery?r?(?:id)? eq '(\w+)'/.exec(u);
-      return { '@odata.context': '$metadata', '@odata.count': rows.length, value: eq ? rows.filter((r) => Object.values(r)[0] === eq[1]) : rows };
+      // One by its key ("Perid eq '3'"), or what someone typed in the box.
+      const key = /\w+ eq '(\w+)'/.exec(u);
+      const typed = (/'([^']*)'/.exec(u) || /\$search="?([^"&]+)/.exec(u) || ['', ''])[1].toLowerCase();
+      const value = rows.filter((r) => (key ? Object.values(r)[0] === key[1] : Object.values(r).some((v) => v.toLowerCase().includes(typed))));
+      return { '@odata.context': '$metadata', '@odata.count': value.length, value };
     }
     if (/YUCSD_CON_MODULE/.test(u)) searches.push(u);
     return { '@odata.context': '$metadata', '@odata.count': 1, value: [{ AcademicYear: '2026', AcademicPeriod: '3', ModuleID: '1', YearText: '2026/2027', PeriodText: 'Winter Quarter', CourseTitle: 'Example Studies' }] };
@@ -103,6 +106,16 @@ async function world({ passes = pass('2026/2027 winter'), years = YEARS, options
       await p.waitForFunction((b) => ['AcademicYear', 'AcademicPeriod'].every((n) => document.getElementById(`${b}::FilterField::${n}-inner-inner`)?.value), BAR, { timeout: ms }).catch(() => {});
       return this.values();
     },
+    /** SAP saves the filters in the address a moment after they change, and then puts the keyboard back in its first box: what is typed before that ends up there. */
+    async settled() {
+      let was = '';
+      for (let i = 0, same = 0; i < 40 && same < 5; i++) {
+        const now = await p.evaluate(() => location.hash);
+        same = now === was && /sap-iapp-state=/.test(now) ? same + 1 : 0;
+        was = now;
+        await p.waitForTimeout(300);
+      }
+    },
     async values() { return `${await box('AcademicYear').inputValue()} | ${await box('AcademicPeriod').inputValue()}`; },
     conditions: () => p.evaluate((b) => { const c = sap.ui.require('sap/ui/core/Element').registry.get(b).getConditions(); return ['AcademicYear', 'AcademicPeriod'].map((n) => (c[n] || []).map((x) => x.values[0]).join()).join(); }, BAR)
   };
@@ -123,6 +136,7 @@ const groups = {
     check('...then "Go" searches in that quarter', w.searches.some((s) => /AcademicYear eq '2026' and AcademicPeriod eq '3'/.test(s)), w.searches.join());
 
     // Yours stays yours.
+    await w.settled();
     await w.box('AcademicPeriod').fill('Fall Quarter');
     await w.box('AcademicPeriod').press('Tab');
     await w.p.waitForTimeout(1500);
@@ -144,19 +158,21 @@ const groups = {
     const w = await world();
     await w.open();
     await w.filled();
+    await w.settled();
     await w.box('AcademicPeriod').fill('Fall Quarter');
     await w.box('AcademicPeriod').press('Tab');
     await w.p.locator(`[id="${BAR}-btnSearch"]`).click();
     await w.p.waitForFunction(() => /sap-iapp-state=/.test(location.hash), null, { timeout: 10000 }).catch(() => {});
     await w.p.waitForTimeout(1500);
     const at = await w.p.evaluate(() => location.hash);
+    const mine = await w.conditions();
     await w.p.evaluate(() => { location.hash = '#YStudent-myHolds'; });
     await w.box('AcademicYear').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
     await w.p.waitForTimeout(1000);
     await w.p.goBack();
     await w.box('AcademicPeriod').waitFor({ timeout: 45000 });
     await w.p.waitForTimeout(4500);
-    check('going back to a search you made keeps your quarter', /sap-iapp-state=/.test(at) && (await w.conditions()) === '2026,2', `${at} ${await w.values()} ${await w.conditions()}`);
+    check('going back to a search you made keeps your quarter', mine === '2026,2' && /sap-iapp-state=/.test(at) && (await w.conditions()) === mine, `${at} ${mine} -> ${await w.values()} ${await w.conditions()}`);
     await w.ctx.close();
   },
   async passes() {
