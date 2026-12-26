@@ -11,6 +11,7 @@
     "e2e:schedule": "node tests/e2e/schedule.mjs",
     "e2e:firefox": "node tests/e2e/firefox.mjs",
     "build": "node scripts/build.mjs",
+    "public": "node scripts/public.mjs",
     "lint:firefox": "npx web-ext lint --source-dir dist/firefox"
   },
   "license": "MIT"

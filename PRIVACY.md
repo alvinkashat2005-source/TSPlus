@@ -71,4 +71,4 @@ On a shared computer, sign out of TSS when you are done, and remember that TS+ k
 
 If this policy changes, the new version will be posted here with a new date.
 
-Questions: open an issue at https://github.com/alvinkashat2005-source/TSPlus/issues. Issues are public, so please do not include personal information.
+Questions: open an issue at https://github.com/TSSPlus/TSPlus/issues. Issues are public, so please do not include personal information.

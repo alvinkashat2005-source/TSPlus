@@ -55,6 +55,7 @@ build('firefox', firefoxManifest(manifest));
 
 // The collector (tools/collector, for debugging). Its folder is the Chrome one, to load unpacked; this is the Firefox one.
 const tool = path.join(root, 'tools/collector');
+if (!fs.existsSync(tool)) process.exit(0); // the public copy goes without it
 const collector = JSON.parse(fs.readFileSync(path.join(tool, 'manifest.json'), 'utf8'));
 delete collector.minimum_chrome_version;
 collector.background = { scripts: ['background.js'] };

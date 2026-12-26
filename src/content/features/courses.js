@@ -11,7 +11,7 @@
  *    list is up. If it is not in the list, My Courses just stays open.
  *
  * Structure from a snapshot of the real page: one li.sapMObjLItem per course
- * with "POLI-104U (P-001-001)", "Fall Quarter 2026/2027" and a status such as
+ * with "ABC-104U (P-001-001)", "Fall Quarter 2026/2027" and a status such as
  * "Enrolled" or "Completed with Success".
  */
 (function () {

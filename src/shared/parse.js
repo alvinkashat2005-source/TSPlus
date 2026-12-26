@@ -528,7 +528,7 @@
     return ca.subject.localeCompare(cb.subject) || ca.number.localeCompare(cb.number, undefined, { numeric: true });
   }
 
-  /** "CAT-001" -> { subject: "CAT", number: "1" }; "POLI-011D" -> "11D". */
+  /** "ABC-001" -> { subject: "ABC", number: "1" }; "XYZ-011D" -> "11D". */
   function splitCourse(code) {
     const m = String(code || '').trim().match(/^([A-Za-z]{2,5})[\s-]*0*(\d+[A-Za-z]{0,3})$/);
     return m ? { subject: m[1].toUpperCase(), number: m[2].toUpperCase() } : { subject: String(code || '').trim(), number: '' };
@@ -652,7 +652,7 @@
   const TYPE_WORDS = { LECTURE: 'LE', DISCUSSION: 'DI', LAB: 'LA', LABORATORY: 'LA', SEMINAR: 'SE', STUDIO: 'ST', TUTORIAL: 'TU' };
   const APPT_EXAM_RE = /\b(final|midterm|exam|FI|MI)\b/i;
   const APPT_TYPE_RE = /\b(LE|DI|LA|SE|ST|LECTURE|DISCUSSION|LAB|LABORATORY|SEMINAR|STUDIO|TUTORIAL)\b/i;
-  // My Timetable names an entry "COMM-080-PR (001-001)": course, meeting type, section.
+  // My Timetable names an entry "ABC-080-PR (001-001)": course, meeting type, section.
   const SECTION_TITLE_RE = /^[A-Z]{2,5}[ -]?\d{1,3}[A-Z]{0,2}-([A-Z]{2})\b/;
   const ROOM_RE = /\b([A-Z]{2,6})\s+(\d{1,4}[A-Z]?)\b/g;
 
@@ -986,7 +986,7 @@
 
   /**
    * Everything on My Timetable for one week, by day, for a list a phone can read.
-   * TSS's entries are named like "POLI-145C-LE (001-000)" (course, meeting type,
+   * TSS's entries are named like "ABC-145C-LE (001-000)" (course, meeting type,
    * section), holidays are whole days named "Christmas Eve", and a final is a
    * class's name on a 2:59 block (or one that says final, midterm or exam).
    * `monday` is the week's Monday as YYYY-MM-DD.

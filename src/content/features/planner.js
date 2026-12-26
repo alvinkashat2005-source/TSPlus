@@ -96,7 +96,7 @@
 
   /**
    * My Courses (ZUSModule-display): one list item per course with its title,
-   * units, "POLI-104U (P-001-001)", "Winter Quarter 2026/2027" and a status
+   * units, "ABC-104U (P-001-001)", "Winter Quarter 2026/2027" and a status
    * such as "Enrolled" or "Completed with Success". Structure from a snapshot
    * of the real page.
    */

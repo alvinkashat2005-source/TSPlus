@@ -62,8 +62,8 @@ TS+ is free and open source. It is not affiliated with RateMyProfessors.
 
 ## Links
 
-- Privacy policy: https://github.com/alvinkashat2005-source/TSPlus/blob/claude/eager-bohr-0f2p3g/PRIVACY.md
-- Support: https://github.com/alvinkashat2005-source/TSPlus/issues
+- Privacy policy: https://github.com/TSSPlus/TSPlus/blob/main/PRIVACY.md
+- Support: https://github.com/TSSPlus/TSPlus/issues
 - License: MIT
 
 ## Chrome Web Store: Privacy tab
@@ -93,7 +93,7 @@ Then tick all three certifications. They are true of TS+.
 
 ## Chrome Web Store: Test instructions tab (notes for reviewers)
 
-TS+ works only on tss.ucsd.edu, which needs a student sign-in, so a test account cannot be provided. A video of it in use is attached or linked instead. The source is public and the packaged code is not minified. Its tests (npm test, npm run e2e) run it against made-up copies of TSS's pages, without a sign-in.
+TS+ works only on tss.ucsd.edu, which needs a student sign-in, so a test account cannot be provided. A video of it in use is attached or linked instead. The source is public and the packaged code is not minified.
 
 ## Pictures (in store/images)
 
@@ -119,4 +119,4 @@ They show TSS's pages with a made-up student, classes, grades and professor, and
 - [ ] TS+ asks for agreement before it handles data (Chrome's Disclosure Requirements)
 - [ ] A short video for the reviewers, with nothing personal in it
 - [x] Screenshots, without the university's logo or anyone's real information
-- [x] The privacy policy link opens without signing in to GitHub
+- [ ] The public copy (`npm run public`) is on the TSSPlus GitHub account, and the privacy policy link opens in a private window
