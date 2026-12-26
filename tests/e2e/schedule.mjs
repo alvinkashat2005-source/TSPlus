@@ -103,7 +103,7 @@ async function world({ broken = 0, silent = false, passes = pass('2026/2027 wint
   if (process.env.DEBUG) p.on('console', (m) => /error|warn/.test(m.type()) && console.log('   ', m.text().slice(0, 300)));
   const box = (n) => p.locator(`[id="${BAR}::FilterField::${n}-inner-inner"]`);
   return {
-    ctx, p, searches, errors, box,
+    ctx, sw, p, searches, errors, box,
     async open(hash = '#YSchedule-view') {
       if (p.url() === 'about:blank') await p.goto(`https://tss.ucsd.edu/fiori${hash}`);
       else await p.evaluate((h) => { location.hash = h; }, hash);
@@ -229,6 +229,29 @@ const groups = {
         }, 1);
       })).then(async (w) => { await w.open(); await goes(w, 'SAP\'s call for it never answers: the same'); await w.ctx.close(); })
     ]);
+  },
+  async updated() {
+    // TS+ is updated while a TSS tab is open. Chrome cuts the copy in that tab off from what TS+ saved.
+    const w = await world({ passes: pass('2026/2027 spring') });
+    await w.p.goto('https://tss.ucsd.edu/fiori#YStudent-myHolds');
+    await w.p.waitForFunction(() => /My Holds/.test(document.body.innerText), null, { timeout: 45000 });
+    await w.p.waitForTimeout(800);
+    const ext = await w.ctx.newPage();
+    await ext.goto('chrome://extensions/');
+    await ext.evaluate(async (id) => {
+      await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+      await chrome.developerPrivate.reload(id, { failQuietly: false });
+    }, new URL(w.sw.url()).host);
+    await w.p.bringToFront();
+    await w.p.waitForTimeout(1500);
+    await w.open();
+    const v = await w.filled(8000);
+    check('a tab left open while TS+ was updated: still filled in, with your pass\'s quarter', v === '2026/2027 | Spring Quarter', v);
+    await w.p.reload();
+    await w.box('AcademicPeriod').waitFor({ timeout: 45000 });
+    const again = await w.filled(9000);
+    check('...and after reloading it', again === '2026/2027 | Spring Quarter', again);
+    await w.ctx.close();
   },
   async passes() {
     const w = await world({ passes: pass('2026/2027 spring', LATER - 1000), options: { viewport: { width: 412, height: 780 }, hasTouch: true, args: ['--touch-events=enabled'] } });

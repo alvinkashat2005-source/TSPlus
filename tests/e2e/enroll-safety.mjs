@@ -252,7 +252,8 @@ const groups = {
     // TSS still shows 230, star and all, until the next class is there.
     const w = await world({ classes: [231], say: { 230: { loadMs: 100 }, 231: { loadMs: 1200 }, 232: { loadMs: 1200 } } });
     await w.page.evaluate(() => { localStorage.setItem('mockKeepOld', '1'); localStorage.setItem('mockWish', '[230]'); });
-    const list = () => w.sw.evaluate(async () => (await chrome.storage.local.get('passClasses')).passClasses.map((c) => `${c.key.split('/')[4]}:${c.code}`).sort().join());
+    // The page shows a change first and stores it a moment later.
+    const list = async () => { await w.page.waitForTimeout(250); return w.sw.evaluate(async () => (await chrome.storage.local.get('passClasses')).passClasses.map((c) => `${c.key.split('/')[4]}:${c.code}`).sort().join()); };
     await w.go(pkg(230));
     await w.page.waitForFunction(() => document.querySelector('.tssp-pass-savebtn'), null, { timeout: 6000 }).catch(() => {});
     await w.page.locator('.tssp-pass-savebtn').click();
