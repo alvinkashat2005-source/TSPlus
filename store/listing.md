@@ -82,15 +82,41 @@ TS+ is free and open source. It is not affiliated with RateMyProfessors.
 
 **Remote code:** No. All code is in the package. RateMyProfessors returns data only.
 
-**Data use:** Tick "Website content" (instructors' names from TSS pages are sent to RateMyProfessors). Then read Chrome's descriptions of the other types when filling in the form: TS+ handles personal details and grades on the device but does not send them anywhere. All three certifications are true of TS+.
+**Data use:** Chrome wants everything declared that the extension handles, even when it never leaves the device. Tick:
 
-## Notes for reviewers
+- Personally identifiable information (TSS pages show a name and student number, and TS+ works on those pages)
+- Website content (classes, grades and instructors' names on TSS pages)
+
+Then tick all three certifications. They are true of TS+.
+
+**Privacy policy URL:** the link above.
+
+## Chrome Web Store: Test instructions tab (notes for reviewers)
 
 TS+ works only on tss.ucsd.edu, which needs a student sign-in, so a test account cannot be provided. A video of it in use is attached or linked instead. The source is public and the packaged code is not minified. Its tests (npm test, npm run e2e) run it against made-up copies of TSS's pages, without a sign-in.
 
+## Pictures (in store/images)
+
+- `store-icon.png`: the store icon, 128x128
+- `1-home.png` to `5-dark.png`: the screenshots, 1280x800, in this order
+
+They show TSS's pages with a made-up student, classes, grades and professor, and without the university's logo.
+
+## Uploading to Chrome
+
+1. Turn on 2-Step Verification for the Google account. Chrome requires it before publishing.
+2. Open https://chrome.google.com/webstore/devconsole, agree to the terms and pay the one-time fee. The account's email cannot be changed later, so a separate one for TS+ is worth considering.
+3. On the Account page, fill in the publisher name (everyone sees it) and verify the contact email.
+4. Press Add new item and upload `tss-plus-chrome-<version>.zip`.
+5. Store listing tab: the description, the pictures, a category and English as the language.
+6. Privacy tab: the texts above.
+7. Distribution tab: free, and Unlisted at first. Only people with the link can install it, and it can be made Public later.
+8. Test instructions tab: the notes for reviewers. Never put your own TSS sign-in there.
+9. Save as a draft, then Submit for review.
+
 ## Before submitting
 
-- [ ] Screenshots, without the university's logo or anyone's real information
-- [ ] A short video for the reviewers, also with nothing personal in it
-- [ ] The privacy policy link opens without signing in to GitHub
-- [ ] The version is 1.0.0
+- [ ] TS+ asks for agreement before it handles data (Chrome's Disclosure Requirements)
+- [ ] A short video for the reviewers, with nothing personal in it
+- [x] Screenshots, without the university's logo or anyone's real information
+- [x] The privacy policy link opens without signing in to GitHub
