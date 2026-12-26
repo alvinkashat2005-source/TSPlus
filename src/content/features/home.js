@@ -345,49 +345,49 @@
 
     /**
      * TSS lets you drag its cards around, which breaks a page laid out as one panel. Its
-     * code (sap.ovp UIActions) remembers the card under the button press and starts a
-     * drag on the next move, even when the button was let go somewhere it did not see.
-     * So while a press that began on a card lasts, TSS gets no moves, and it is always
-     * told about the release. On touch screens a drag starts by holding a card: a hold
-     * that long is ended for TSS just before that.
+     * code (sap.ovp UIActions, listening on the layout or a box around it) remembers the
+     * card under a press, and any later move drags that card until it hears of a release.
+     * It can miss the release: when you let go outside the cards, and in Firefox when the
+     * browser drags selected text or a picture. So it is told of one right after every
+     * press, and gets no moves while the button is down. On touch screens a drag starts by
+     * holding a card: a hold that long is ended for TSS just before that.
+     * It goes by the layout, not by what was pressed: a calendar that is still loading
+     * draws its days again, and the day under the mouse is gone by then.
      */
     watchDrag() {
       const LAYOUT = '.sapUshellEasyScanLayout';
       const HOLD_MS = 250;
-      const inCards = (e) => document.documentElement.classList.contains('tssp-ovpflow') && e.target.closest && e.target.closest(LAYOUT);
-      let from = null;
+      const layoutOf = (e) => {
+        const el = e.target && (e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target); // Firefox: the text itself, when it drags a selection
+        return el && el.closest ? el.closest(LAYOUT) : null;
+      };
+      let from = null; // the layout, while a press that began on a card lasts
+      let told = 0;
       let hold = 0;
-      const release = (type) => {
-        const el = from;
-        from = null;
-        if (!el || !el.isConnected) return;
-        // Straight to TSS's drag code (on the layout or a box around it), without bubbling:
-        // the card's own buttons and UI5 must not see a second release.
-        for (let at = el.closest(LAYOUT); at && !at.classList.contains('sapUiComponentContainer'); at = at.parentElement) {
+      const release = (layout, type) => {
+        // Straight to TSS's drag code, without bubbling: the card's own buttons and UI5 must not see a second release.
+        for (let at = layout; at && !at.classList.contains('sapUiComponentContainer'); at = at.parentElement) {
           at.dispatchEvent(type === 'mouseup' ? new MouseEvent('mouseup') : new TouchEvent('touchend', { changedTouches: [] }));
         }
       };
       this.dragEvents = [
-        ['mousedown', (e) => { from = e.button === 0 && inCards(e) ? e.target : null; }],
+        ['mousedown', (e) => {
+          clearTimeout(told);
+          const layout = layoutOf(e);
+          from = e.button === 0 ? layout : null;
+          if (from) told = setTimeout(release, 0, layout, 'mouseup'); // once TSS has seen the press
+        }],
         ['mousemove', (e) => {
           if (!from) return;
-          e.stopImmediatePropagation();
-          if (!(e.buttons & 1)) release('mouseup');
+          if (e.buttons & 1) e.stopImmediatePropagation();
+          else from = null; // let go where the page could not see it
         }],
-        ['mouseup', (e) => {
-          if (from && !inCards(e)) release('mouseup');
-          from = null;
-        }],
-        ['blur', (e) => { if (e.target === window && from) release('mouseup'); }],
-        ['dragstart', (e) => { if (inCards(e)) e.preventDefault(); }],
+        ['mouseup', () => { from = null; }],
+        ['dragstart', (e) => { if (layoutOf(e)) e.preventDefault(); }],
         ['touchstart', (e) => {
           clearTimeout(hold);
-          if (!inCards(e)) return;
-          const el = e.target;
-          hold = setTimeout(() => {
-            from = el;
-            release('touchend');
-          }, HOLD_MS);
+          const layout = layoutOf(e);
+          if (layout) hold = setTimeout(release, HOLD_MS, layout, 'touchend');
         }],
         ['touchend', () => clearTimeout(hold)],
         ['touchcancel', () => clearTimeout(hold)]

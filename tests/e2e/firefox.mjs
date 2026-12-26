@@ -332,6 +332,33 @@ try {
   await sleep(1200);
   check('dark theme applied through UI5 (main world script)', (await exec(`return window.__theme`)) === 'sap_horizon_dark');
   check('dark theme keeps the UC San Diego logo', (await exec(`return document.getElementById('shell-header-icon').src`)) === 'https://tss.ucsd.edu/ucsd-logo.png');
+
+  // Selected text in the calendar, dragged: Firefox names the text itself as what is dragged. TSS's drag code (a copy of how it
+  // listens) must not be left holding the card, also when the calendar draws its days again meanwhile.
+  await setSettings({ theme: 'default' });
+  await go('https://tss.ucsd.edu/fiori#YStudent-Overview');
+  await sleep(1500);
+  const spot = await exec(`
+    const root = document.querySelector('.sapUshellEasyScanLayout');
+    const st = (window.__drag = { held: false, dragged: 0, native: 0 });
+    root.addEventListener('mousedown', () => { st.held = true; });
+    root.addEventListener('mousemove', () => { if (st.held) st.dragged++; }, true);
+    root.addEventListener('mouseup', () => { st.held = false; });
+    window.addEventListener('dragstart', (e) => { if (!e.defaultPrevented) st.native++; });
+    const cal = document.querySelector('.sapUiCal');
+    cal.innerHTML = '<div style="font-size:30px">14 15 16 17</div>';
+    cal.scrollIntoView({ block: 'center' });
+    getSelection().selectAllChildren(cal);
+    const range = getSelection().getRangeAt(0).getBoundingClientRect();
+    const r = cal.firstChild.getBoundingClientRect();
+    return { x: Math.round(r.left + 40), y: Math.round(r.top + 18), ok: range.width > 0 };`);
+  const move = (x, y) => ({ type: 'pointerMove', x, y, duration: 30, origin: 'viewport' });
+  const mouse = (actions) => wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }] });
+  await mouse([move(spot.x, spot.y), { type: 'pointerDown', button: 0 }, move(spot.x + 5, spot.y + 4), move(spot.x + 20, spot.y + 12), move(spot.x + 40, spot.y + 30)]);
+  await exec(`const cal = document.querySelector('.sapUiCal'); cal.innerHTML = cal.innerHTML.replace('14', '13');`);
+  await mouse([move(spot.x + 50, spot.y + 30), { type: 'pointerUp', button: 0 }, move(spot.x + 10, spot.y + 10), move(spot.x + 40, spot.y + 30), move(spot.x + 60, spot.y + 40)]);
+  const held = await exec(`return window.__drag`);
+  check('home: dragging selected text in the calendar moves nothing', spot.ok && !held.held && held.dragged === 0 && held.native === 0, JSON.stringify(held));
 } catch (e) {
   console.log('ERROR', e.message);
   failures++;

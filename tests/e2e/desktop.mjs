@@ -164,6 +164,25 @@ await page.mouse.up();
 await page.mouse.move(icon.x + 60, icon.y + 40, { steps: 6 });
 const dragged = await page.evaluate(() => ({ ...window.__drag, el: !!window.__drag.el }));
 check('home: holding and dragging an icon moves nothing, wherever you let go', dragged.dragged === 0 && !dragged.el && dragged.ends >= 1, JSON.stringify(dragged));
+// The calendar draws its days again while it loads: the day you pressed is gone when you let go, off the cards.
+const calSpot = await page.evaluate(() => {
+  Object.assign(window.__drag, { el: null, dragged: 0, ends: 0 });
+  const cal = document.querySelector('.sapUiCal');
+  window.__calWas = cal.innerHTML;
+  cal.innerHTML = '<div class="sapUiCalItem" style="width:60px;height:60px">14</div>';
+  cal.scrollIntoView({ block: 'center' });
+  const r = cal.firstChild.getBoundingClientRect();
+  return { x: r.left + 20, y: r.top + 20 };
+});
+await page.mouse.move(calSpot.x, calSpot.y);
+await page.mouse.down();
+await page.evaluate(() => { const cal = document.querySelector('.sapUiCal'); cal.innerHTML = cal.innerHTML.replace('14', '15'); });
+await page.mouse.move(calSpot.x + 30, calSpot.y + 30, { steps: 4 });
+await page.mouse.move(calSpot.x, 12, { steps: 4 });
+await page.mouse.up();
+await page.mouse.move(calSpot.x + 20, calSpot.y + 40, { steps: 6 });
+const calDrag = await page.evaluate(() => { document.querySelector('.sapUiCal').innerHTML = window.__calWas; return { ...window.__drag, el: !!window.__drag.el }; });
+check('home: nor does dragging the calendar while it is still loading', calDrag.dragged === 0 && !calDrag.el && calDrag.ends >= 1, JSON.stringify(calDrag));
 
 // The bar with your name: opened, it is one line with the photo, email and address.
 await page.evaluate(() => document.querySelector('.tssp-me').click());
@@ -202,7 +221,7 @@ await page.keyboard.press('Escape');
 
 // The same report on My Timetable: what the planner works from, in counts only, and its own outline, masked.
 await page.evaluate(() => { location.hash = '#ZTimetable-display'; });
-await page.waitForFunction(() => /Add a course/.test(document.getElementById('tssp-planner')?.shadowRoot?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+await page.waitForFunction(() => /Courses \(3\)/.test(document.getElementById('tssp-planner')?.shadowRoot?.textContent || ''), null, { timeout: 10000 }).catch(() => {}); // it reads the timetable a moment after the page settles
 await openTool('Report a layout problem');
 await page.waitForTimeout(200);
 const planDl = page.waitForEvent('download');
