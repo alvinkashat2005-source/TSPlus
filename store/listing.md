@@ -103,6 +103,7 @@ TS+ works only on tss.ucsd.edu, which needs a student sign-in, so a test account
 
 - `store-icon.png`: the store icon, 128x128
 - `1-home.png` to `5-dark.png`: the screenshots, 1280x800, in this order
+- `phone-1.png` and `phone-2.png`: for Firefox, which also runs on Android. They go first there; Chrome does not need them
 
 They show TSS's pages with a made-up student, classes, grades and professor, and without the university's logo.
 
