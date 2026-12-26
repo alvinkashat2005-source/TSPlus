@@ -137,7 +137,7 @@
       const now = Date.now();
       const failed = this.failedApp() || this.crashed();
       const page = failed ? 'error' : this.wrongPage();
-      document.documentElement.classList.toggle(COVER, Boolean(page) && !failed);
+      document.documentElement.classList.toggle(COVER, Boolean(page) && !failed && navigator.onLine);
       if (!page || page !== this.page) {
         if (!page && this.page !== '') this.fineSince = now;
         this.page = page;
@@ -166,6 +166,7 @@
     reload() {
       // A class is being enrolled in, out of sight on this page (pass.js): not before TSS has answered.
       if (document.querySelector('iframe[name^="tssp-pass-run:"]')) return;
+      if (!navigator.onLine) return; // that would trade the page for the browser's "no internet" one: once you are back online
       this.done = true;
       const recent = this.recent(KEY, WINDOW_MS);
       const all = this.recent(ALL_KEY, ALL_WINDOW_MS);

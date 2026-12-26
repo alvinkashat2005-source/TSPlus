@@ -5,7 +5,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const Parse = require('../../src/shared/parse.js');
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const extPath = path.resolve(here, '../..');
 export const shots = process.argv[2]; // folder for screenshots, if wanted
@@ -27,6 +29,9 @@ export async function launch({ ext = extPath, args = [], ...options } = {}) {
   });
   await ctx.route('https://tss.ucsd.edu/**', serve);
   await ctx.route('https://www.ratemyprofessors.com/**', noRatings);
+  // The notice about TSS's nightly downtime, as if dismissed: the tests are the same by day and by night.
+  const { state } = Parse.maintenanceState(new Date());
+  await ctx.addInitScript((s) => { try { sessionStorage.setItem('tssp-maint-dismissed', s); } catch (_) { /* a page without storage */ } }, state);
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const setSettings = (patch) => sw.evaluate(async (p) => {
     const cur = (await chrome.storage.sync.get('settings')).settings || {};

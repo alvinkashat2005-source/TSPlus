@@ -427,6 +427,15 @@
     return says.has('fail') ? 'fail' : '';
   }
 
+  /*
+   * A message about the connection or the server, not about the class ("Communication error",
+   * "HTTP request failed", "Internal Server Error"). After Enroll / Save it leaves open whether TSS took it.
+   */
+  const LOST_RE = new RegExp('\\b(?:communicat\\w+|connection|network|gateway|https?|internal server|server) ?(?:\\w+ ){0,3}(?:error|fail\\w*|problem|lost|unavailable|unreachable|time[ds]?[ -]?out)\\b|' +
+    '\\b(?:error|fail\\w*|problem|unable|could not|cannot)\\b[^.!?]*\\b(?:communicat\\w+|connect(?:ion|ing)?|network|gateway|(?:the|our|your) server|reach)\\b|' +
+    '\\bservice (?:is )?(?:temporarily )?unavailable\\b|\\btime[ds]?[ -]?out\\b|\\b(?:http|status|error)\\D{0,12}5\\d\\d\\b', 'i');
+  const answerLost = (message) => LOST_RE.test(String(message || '').replace(/\s+/g, ' '));
+
   /**
    * A page's name for "Report a layout problem", from its URL: the Fiori app ("#YSchedule-view")
    * plus any inner route ("&/Detail/0000"). Query strings are dropped, and long
@@ -1029,7 +1038,7 @@
     routeKey, timetableWeek, nextClassWeek, weekOf, isoDay, TYPE_NAMES,
     normalizeCourseCode, findCourseCode, parseDays, parseTime, findTimeRanges, extractMeetings,
     formatMinutes, findConflicts, GRADE_POINTS, NON_GPA_GRADES, isGrade, computeGpa, buildIcs,
-    pacificClock, maintenanceState, DAY_ORDER, pacificTime, termKey, passFor, enrollAnswer
+    pacificClock, maintenanceState, DAY_ORDER, pacificTime, termKey, passFor, enrollAnswer, answerLost
   };
   root.TSSPlusParse = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -193,7 +193,9 @@
    * the page shows) the way a tap would.
    */
   function runHere(tell, { key, code = '', grading = '', isLast = () => false }) {
-    const { enrollAnswer } = globalThis.TSSPlusParse;
+    const { enrollAnswer, answerLost } = globalThis.TSSPlusParse;
+    /** What TSS's words after the press come to; '' when they leave it open, as a broken connection does. */
+    const verdict = (words) => (answerLost(words) && enrollAnswer(words) === 'fail' ? '' : enrollAnswer(words));
     const started = Date.now();
     let greySince = 0;
     let phase = 'load'; // load -> grading -> picked -> pressed
@@ -220,7 +222,7 @@
     /** The address left the class: the run is over. */
     const left = () => {
       if (phase !== 'pressed') return finish('stopped', 'The page changed, so TS+ stopped. Nothing was pressed.');
-      const says = enrollAnswer(heard);
+      const says = verdict(heard);
       return says ? finish(says, heard) : finish('unknown', 'The page changed before TSS answered. Check My Courses before trying again.');
     };
     /** Every press goes through here. */
@@ -257,6 +259,10 @@
         seen.add(d);
         const cls = d.className + ' ' + [...d.querySelectorAll('.sapUiIcon')].map((i) => i.getAttribute('data-sap-ui-icon-content') || '').join('');
         if (/grading option/i.test(msg) && /select|valid/i.test(msg)) return finish('choose', msg);
+        if (phase === 'pressed' && answerLost(msg)) { // it may have gone through: the Status field gets a moment to say
+          said.push(msg);
+          continue;
+        }
         if (/Error|Warning/.test(cls)) return finish('fail', msg);
         const choices = [...d.querySelectorAll('button')].filter(words).length;
         if (msg.includes('?') || choices > 1 || (phase !== 'pressed' && enrollAnswer(msg) !== 'fail')) return finish('ask', msg);
@@ -274,11 +280,11 @@
       const p = here() ? myPage() : null;
       if (p && DONE_RE.test(p.status)) return finish(doneAs(p.status), heard || `Status: ${p.status}`);
       if (!heard) return null;
-      const says = enrollAnswer(heard);
+      const says = verdict(heard);
       const waited = Date.now() - heardAt;
       if (says === 'fail') return finish('fail', heard);
       if (says && waited > STATUS_MS) return finish(says, heard);
-      if (!says && waited > UNCLEAR_MS) return finish('unknown', `${heard} Check My Courses to see if you are enrolled.`);
+      if (!says && waited > UNCLEAR_MS) return finish('unknown', `${heard.replace(/[^.!?]$/, '$&.')} Check My Courses to see if you are enrolled.`);
       return null;
     };
     const pressEnroll = (p) => {
@@ -765,6 +771,8 @@
 
     enroll(c) {
       if (this.runs.has(c.key) && ['queued', ...BUSY_STATES].includes(this.runs.get(c.key).state)) return;
+      if (this.ctx.cutOff()) return this.setRun(c.key, 'stopped', 'TS+ was updated. Nothing was pressed. Reload this page, then try again.');
+      if (!navigator.onLine) return this.setRun(c.key, 'noload', 'You are offline. Nothing was pressed. Try again once you are back online.');
       this.queue.push(c);
       this.setRun(c.key, 'queued');
       this.next();
@@ -814,7 +822,7 @@
           }
         };
         window.addEventListener('message', onMsg);
-        let limit = setTimeout(giveUp, HELLO_MS, 'noframe', 'TS+ could not open the page in the background.');
+        let limit = setTimeout(giveUp, HELLO_MS, 'noframe', 'TS+ could not open the page in the background. Your connection may be down, or TSS wants you to sign in again. Nothing was pressed.');
         this.setRun(c.key, 'loading', '');
         document.body.append(frame);
       }), { ms: PRESS_BY_MS, run: () => this.current === run && over('fail', OTHER_TAB) });

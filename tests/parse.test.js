@@ -447,3 +447,10 @@ test('summarizeHistory does not wait for a grade in a class you withdrew from', 
   const row = (code, grade) => ({ code, grade, session: 'Fall Quarter', year: '2025/2026', units: '4' });
   assert.equal(P.summarizeHistory([row('ABC-125', 'W'), row('ABC-126', ''), row('ABC-127', 'A')]).inProgress, 1);
 });
+
+test('answerLost: words about the connection or the server, not about the class', () => {
+  for (const m of ['Communication error', 'HTTP request failed', 'Internal Server Error', 'An error occurred while communicating with the server. Please try again.', 'Your request timed out.', 'Connection error. Try again later.',
+    'Service Unavailable', 'HTTP status 502', 'Could not connect. Check your network.', 'The connection to the server was lost', 'Gateway Timeout']) assert.equal(P.answerLost(m), true, m);
+  for (const m of ['Your booking was unsuccessful.', 'Class is full.', 'You cannot be enrolled in this class.', 'You have a hold on your account.', 'The waitlist is full.', 'Your booking was successful.',
+    'Time conflict with ABC-125.', 'You have exceeded the maximum units.', 'Prerequisites not met: Computer Networks (CSE-123).', 'This section requires department approval to enroll.', 'Enrollment failed: seats unavailable.', '', null]) assert.equal(P.answerLost(m), false, String(m));
+});

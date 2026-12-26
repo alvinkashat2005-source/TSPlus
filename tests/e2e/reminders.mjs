@@ -26,7 +26,7 @@ await new Promise((r) => { setTimeout(r, 500); });
 await sw.evaluate(() => { for (const lead of [15, 1]) chrome.alarms.create(`rem|late|${lead}`, { when: Date.now() + 300 }); });
 got = await notes(2);
 check('after the window opened: it says so, not "opens in 15 minutes"', got.length >= 1 && got.every((n) => /^Second pass is open$/.test(n.title) && /It opened /.test(n.message)), JSON.stringify(got));
-const shown = await sw.evaluate(async () => Object.keys(await chrome.notifications.getAll()).filter((k) => k.includes('late')));
+const shown = await sw.evaluate(async () => Object.keys(await new Promise((r) => { chrome.notifications.getAll(r); })).filter((k) => k.includes('late')));
 check('...once, not twice', shown.length === 1, JSON.stringify(shown));
 await sw.evaluate(() => chrome.alarms.create('rem|near|15', { when: Date.now() + 200 }));
 got = await notes(1);

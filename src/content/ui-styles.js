@@ -81,13 +81,15 @@ input[type=text], input[type=number], input[type=date], input:not([type]), selec
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---------- Banner ---------- */
+/* Under TSS's top bar, never over its buttons; taps go through to the page, except on the x. */
 .banner {
-  position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2;
+  pointer-events: none;
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 2;
   display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-radius: 999px;
   background: #fff4cc; color: #4a3b00; border: 1px solid #f0d878; box-shadow: var(--shadow); font-size: 13px;
 }
 .banner.down { background: #fde7e7; color: #6b1010; border-color: #f2b8b8; }
-.banner button { background: none; border: 0; cursor: pointer; font-size: 16px; color: inherit; }
+.banner button { pointer-events: auto; background: none; border: 0; cursor: pointer; font-size: 16px; color: inherit; }
 
 /* ---------- Panels ---------- */
 .panel-body.panel-flush { padding: 4px 4px 16px; }

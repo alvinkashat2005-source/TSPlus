@@ -268,6 +268,20 @@
     return close;
   }
 
+  /*
+   * The browser can update TS+ while a TSS tab is open. In Chrome the copy already in the tab goes on, cut off
+   * from what TS+ saves: a class you star is not kept and Enroll cannot finish. So it says so, once.
+   */
+  const CUT_OFF_MS = 3000;
+  const cutOff = () => !(globalThis.chrome && chrome.runtime && chrome.runtime.id);
+  function watchUpdates() {
+    const timer = setInterval(() => {
+      if (!cutOff()) return;
+      clearInterval(timer);
+      toast('TS+ was updated. Reload this page to keep using it.', { id: 'updated', timeout: 0, actions: [{ label: 'Reload', primary: true, run: () => location.reload() }] });
+    }, CUT_OFF_MS);
+  }
+
   let openPanelState = null;
   /** The open panel ({ id, title, el, head, body }), or null. */
   function currentPanel() {
@@ -367,6 +381,7 @@
       console.warn('[TS+] using default settings', e);
     }
     for (const f of features) if (shouldRun(f)) startFeature(f);
+    if (isTop) watchUpdates();
     TSSPlusSettings.onChange((next, prev) => {
       settings = next;
       applyThemeClass();
@@ -403,6 +418,7 @@
     uid,
     store,
     oneTab,
+    cutOff,
     ui,
     toast,
     openPanel,

@@ -100,7 +100,7 @@ const card = await page.evaluate(() => {
 });
 check('home: "Your pass is open" card above the other cards, one row per class', card && /Your pass is open/.test(card.text) && /Second Pass, closes/.test(card.text) && card.rows === 3 && card.above, JSON.stringify(card));
 check('home: the Enroll buttons are big enough to tap', card && card.btn >= 40, String(card && card.btn));
-check('home: pass times are given in Pacific time, as TSS does', card && /closes \w{3}, \w{3} \d+, \d+:\d\d [AP]M PT/.test(card.text), card && card.text.slice(0, 80));
+check('home: pass times are given in Pacific time, as TSS does', card && /closes \w{3}, \w{3} \d+, \d+:\d\d\s[AP]M PT/.test(card.text), card && card.text.slice(0, 80));
 const look = await page.evaluate(() => {
   const c = document.querySelector('.tssp-pass-card');
   c.parentElement.style.textAlign = 'center'; // TSS centers and keeps on one line what is around the card
