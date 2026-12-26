@@ -111,5 +111,5 @@
     return lines.join('\n') + '\n';
   }
 
-  globalThis.TSSSnapshot = { build, routeKey };
+  globalThis.TSSSnapshot = { build, routeKey, ask };
 })();

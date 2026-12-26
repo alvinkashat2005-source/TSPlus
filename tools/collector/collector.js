@@ -1,5 +1,7 @@
-// While collecting is on: saves each TSS page once it has loaded and stopped changing. A pill at the top of the page
-// shows it is on; tapping it saves the view as it is, stops, or gives the file. It only looks: it presses nothing.
+// While collecting is on: saves each TSS page once it has loaded and stopped changing, in one of two ways:
+//   'pages'   the real page (freeze.js), for which TS+ has to be off: it changes the page
+//   'record'  an outline, beside the recording of what you do (recorder.js)
+// A pill shows it is on; tapping it saves the view as it is, stops, or gives the file. It only looks: it presses nothing.
 (function () {
   const S = globalThis.TSSCollected;
   const { h } = S;
@@ -8,7 +10,13 @@
   const BUSY_MAX_MS = 6000; // some pages keep a loading indicator up for good
   const MIN_GAP_MS = 10000; // one automatic save of a page this often
   const AUTO_OFF_MS = 3 * 3600e3; // never left on by accident
+  // The pages worth having, for the list in the menu.
+  const WANTED = [['Home', /#YStudent-Overview/], ['Schedule of Classes, after a search', /#YSchedule-view&\/$|#YSchedule-view$/], ['A course there', /CON_MODULE\(/], ['Its enrollment page', /EventPackage/], ['My Courses', /MyModules/], ['My Timetable', /ZTimetable/],
+    ['My Academic History', /myAcademicHistory/], ['My Holds', /myHolds/], ['My Appointment Times', /apptTimes/], ['TEA requests', /YTEA/]];
   const css = `
+    .pill.rec { top: auto; bottom: 14px; left: 12px; transform: none; padding: 5px 11px; font-size: 12px; opacity: .85; }
+    .pill.warn { background: #8a1f11; }
+    .list { margin: 0 0 10px; padding: 0; list-style: none; font-size: 13px; columns: 2; } .list .no { color: #5a6478; }
     * { box-sizing: border-box; }
     .pill, .menu { position: fixed; left: 50%; transform: translateX(-50%); pointer-events: auto; font: 14px/1.45 system-ui, sans-serif; }
     .pill { top: 60px; padding: 7px 14px; border-radius: 999px; border: 1px solid #ffcd00; background: #182b49; color: #fff; cursor: pointer; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
@@ -34,6 +42,10 @@
   const touch = () => { changed = Date.now(); dirty = true; };
   /** The panel TS+ has open over the page, if any: a view of its own. */
   const tsPanel = () => document.getElementById('tssplus-root')?.shadowRoot?.querySelector('.panel') || null;
+  const tsOn = () => Boolean(document.getElementById('tssplus-root')) || /\btssp-/.test(document.documentElement.className);
+  const recording = () => st.mode === 'record';
+  /** Real pages are only worth having as TSS made them. */
+  const inTheWay = () => !recording() && tsOn();
   const route = () => globalThis.TSSSnapshot.routeKey(location.href) + (tsPanel() ? ` [TS+ ${tsPanel().getAttribute('data-panel')}]` : '');
 
   function draw() {
@@ -45,8 +57,12 @@
     }
     if (st.on && !pill) host.shadowRoot.append(pill = h('button', { class: 'pill', onclick: () => (menu ? close() : open()) }));
     if (!st.on && pill) { pill.remove(); pill = null; }
-    const label = note || (st.full ? 'Collector is full: tap to share' : `Collecting \u00b7 ${st.entries.length} saved`);
-    if (pill && pill.textContent !== label) pill.textContent = label;
+    if (!pill) return;
+    const warn = inTheWay();
+    const label = warn ? 'Turn TS+ off, then reload this page' : (!recording() && note) || (st.full ? 'Collector is full: tap to share'
+      : recording() ? `\u25cf Recording \u00b7 ${st.pics.length} pictures` : `Saving real pages \u00b7 ${st.entries.length} saved`);
+    if (pill.textContent !== label) pill.textContent = label;
+    pill.className = `pill${recording() ? ' rec' : ''}${warn ? ' warn' : ''}`;
   }
   function flash(text) {
     note = text;
@@ -62,10 +78,12 @@
     await askShots();
     close();
     menu = h('div', { class: 'menu', role: 'dialog', 'aria-label': 'TSS Collector' },
-      h('p', {}, 'Keep opening TSS pages, tabs, search results and pop-ups. Each is saved once it has loaded.'),
+      h('p', {}, inTheWay() ? 'TS+ is on, and it changes the page. Turn it off in your browser\'s extensions, then reload this page.'
+        : recording() ? 'Use TSS as you normally would. What you type is not written down, but pictures can show it.' : 'Open each page once. It is saved when it has loaded. Do not press Enroll, Drop or Save.'),
+      recording() ? null : h('ul', { class: 'list' }, WANTED.map(([what, re]) => { const have = st.entries.some((e) => e.real && re.test(e.route)); return h('li', { class: have ? '' : 'no' }, `${have ? '\u2713' : '\u25cb'} ${what}`); })),
       h('div', { class: 'row' },
         h('button', { onclick: () => { close(); setTimeout(() => save(true), 250); } }, 'Save this view now'),
-        h('button', { class: 'main', onclick: async () => { await S.change({ on: false }); S.offer(menu).then(() => menu && menu.append(h('button', { onclick: close }, 'Close'))); } }, 'Finish and get the file'),
+        h('button', { class: 'main', onclick: async () => { await globalThis.TSSRecorder.stop(); await S.change({ on: false }); S.offer(menu).then(() => menu && menu.append(h('button', { onclick: close }, 'Close'))); } }, 'Finish and get the file'),
         h('button', { onclick: () => { close(); S.change({ on: false }); } }, 'Stop'),
         h('button', { onclick: close }, 'Close')),
       shots === 'needs-permission' ? h('p', { class: 'quiet', style: 'margin-top:10px' }, 'Pictures are off. ', h('button', { onclick: () => { close(); chrome.runtime.sendMessage({ type: 'open-page' }); } }, 'Allow pictures'))
@@ -104,16 +122,26 @@
     return { data: c.toDataURL('image/jpeg', 0.6), w: c.width, h: c.height };
   }
 
+  const pack = (text) => chrome.runtime.sendMessage({ type: 'pack', text });
+  /** The page itself, its data for TS+ and the files it needs, packed. */
+  async function realPage() {
+    const { html, data } = globalThis.TSSFreeze.take();
+    const files = await globalThis.TSSFreeze.files(new Set(Object.keys(st.files)));
+    for (const f of files) f.pack = await pack(f.text);
+    return { html: await pack(html), data: await pack(JSON.stringify(data)), files: files.filter((f) => f.pack).map(({ url, type, pack: p }) => ({ url, type, pack: p })) };
+  }
+
   async function save(own) {
-    if (saving) return;
+    if (saving || inTheWay()) return;
     saving = true;
     dirty = false;
     const at = route();
     savedAt[at] = Date.now();
     try {
       const text = globalThis.TSSSnapshot.build(tsPanel());
-      const shot = shots === 'on' ? await picture().catch((e) => { shotError = String(e && e.message); return null; }) : null;
-      const done = await S.add({ route: at, title: document.title.trim(), text, shot, own });
+      const shot = shots === 'on' && !recording() ? /* a recording has its own */ await picture().catch((e) => { shotError = String(e && e.message); return null; }) : null;
+      const real = recording() ? {} : await realPage();
+      const done = await S.add({ route: at, title: document.title.trim(), text, shot, own, ...real });
       if (done === 'saved' || done === 'updated') flash(`${done === 'saved' ? 'Saved' : 'Updated'}: ${document.title.trim() || at.replace(/^.*#/, '#')}`);
     } catch (e) {
       console.warn('[TSS Collector] could not save this page', e);
@@ -125,6 +153,7 @@
 
   function tick() {
     if (!st.on || saving || document.hidden || !document.body || menu) return;
+    if (inTheWay()) return void draw();
     if (Date.now() - st.startedAt > AUTO_OFF_MS) return void S.change({ on: false });
     if (!dirty || Date.now() - changed < QUIET_MS) return;
     if ([...document.querySelectorAll(BUSY)].some(visible)) {
@@ -136,9 +165,10 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[S.KEY]) return;
-    const was = st.on;
-    st = changes[S.KEY].newValue || S.EMPTY;
-    if (st.on && !was) {
+    const was = st.on && st.mode;
+    st = { ...S.EMPTY, ...changes[S.KEY].newValue };
+    follow();
+    if (st.on && was !== st.mode) {
       for (const k of Object.keys(savedAt)) delete savedAt[k]; // this page counts too
       touch();
     }
@@ -150,5 +180,6 @@
   document.addEventListener('DOMContentLoaded', draw);
   askShots();
   setInterval(tick, 1000);
-  S.state().then((s) => { st = s; draw(); });
+  const follow = () => (st.on && recording() ? globalThis.TSSRecorder.start() : globalThis.TSSRecorder.stop());
+  S.state().then((s) => { st = s; follow(); draw(); });
 })();

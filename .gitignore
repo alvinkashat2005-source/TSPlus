@@ -3,3 +3,6 @@ node_modules/
 .DS_Store
 dist/
 downloads/
+
+# Files from the collector have real information in them.
+*collected*.txt

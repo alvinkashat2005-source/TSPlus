@@ -5,7 +5,7 @@
   const inside = window !== window.top;
   let log = null;
   try {
-    log = inside ? window.top.__tssCollector : { errors: [], nav: [], said: [] };
+    log = inside ? window.top.__tssCollector : { errors: [], nav: [], said: [], net: [] };
   } catch (_) {
     log = null; // another site's page
   }
@@ -104,6 +104,25 @@
     }
     return out;
   }
+  /** Every request, how long it took and what came back, for "Record what I do". Addresses only, without what was asked. */
+  function noteRequest(method, url, ended) {
+    const at = Date.now();
+    const path = String(url || '').split('?')[0].replace(/^https?:\/\/tss\.ucsd\.edu/, '').slice(0, 160);
+    ended((status) => {
+      log.net.push({ at, kind: `request${where_}`, msg: `${method} ${path} -> ${status || 'failed'} in ${Date.now() - at} ms`, where: '' });
+      if (log.net.length > 400) log.net.shift();
+    });
+  }
+  try {
+    const realFetch = window.fetch;
+    window.fetch = function (what, how) {
+      const answer = realFetch.apply(this, arguments);
+      noteRequest(String((how && how.method) || (what && what.method) || 'GET').toUpperCase(), (what && what.url) || what, (done) => answer.then((r) => done(r.status), () => done(0)));
+      return answer;
+    };
+  } catch (_) {
+    /* leave requests alone */
+  }
   try {
     const XHR = XMLHttpRequest.prototype;
     const open = XHR.open;
@@ -114,6 +133,7 @@
     };
     XHR.send = function (body) {
       const info = this.__tsscol;
+      if (info) noteRequest(info.method, info.url, (done) => this.addEventListener('loadend', () => done(this.status)));
       // Left out: HEAD (security token checks) and the launchpad's own bookkeeping.
       if (info && info.method !== 'HEAD' && /\/sap\/(opu|bc)\//.test(info.url) && !/\/UI2\/INTEROP\/|ysd_fiori_utils/i.test(info.url)) {
         const parts = typeof body === 'string' ? [...body.matchAll(/^(POST|PUT|PATCH|MERGE|DELETE) (\S+)/gm)].map((m) => `${m[1]} ${m[2].split('?')[0]}`) : [];
@@ -154,6 +174,45 @@
   const ready = () => window.sap && sap.ui && typeof sap.ui.require === 'function';
   document.addEventListener('tsscol:read', () => {
     const errors = [...log.errors, ...(ready() ? ui5Log() : []), ...failedRequests()].sort((a, b) => a.at - b.at);
-    document.dispatchEvent(new CustomEvent('tsscol:log', { detail: JSON.stringify({ errors, nav: log.nav, said: log.said, messages: ready() ? messageList() : [] }) }));
+    document.dispatchEvent(new CustomEvent('tsscol:log', { detail: JSON.stringify({ errors, nav: log.nav, said: log.said, net: log.net, messages: ready() ? messageList() : [] }) }));
+  });
+
+  /*
+   * What TS+ asks UI5 for on a page (main-world.js), in the same shapes, so a saved page can answer it later:
+   * the calendar's entries, what the buttons are, and tables with columns.
+   */
+  function forTsPlus() {
+    const Element = sap.ui.require('sap/ui/core/Element');
+    const all = Element && Element.registry ? Element.registry.filter(() => true) : [];
+    const isA = (c, type) => { try { return c.isA(type); } catch (_) { return false; } };
+    const call = (o, fn) => { try { return typeof o[fn] === 'function' ? o[fn]() : undefined; } catch (_) { return undefined; } };
+    const words = (c, depth) => {
+      if (!c || depth > 4) return '';
+      for (const get of ['getText', 'getTitle', 'getNumber']) {
+        const v = call(c, get);
+        if (typeof v === 'string' && v.trim()) return v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+      const kids = call(c, 'getItems') || call(c, 'getContent') || [];
+      return (Array.isArray(kids) ? kids : []).map((k) => words(k, depth + 1)).filter(Boolean).join(' ');
+    };
+    const entries = all.filter((c) => isA(c, 'sap.ui.unified.CalendarAppointment') && call(c, 'getStartDate') && call(c, 'getEndDate')).slice(0, 1500).map((a) => {
+      const data = {};
+      const bound = call(a, 'getBindingContext');
+      for (const [k, v] of Object.entries((bound && call(bound, 'getObject')) || {}).slice(0, 60)) if (!k.startsWith('__') && /^(string|number|boolean)$/.test(typeof v)) data[k] = typeof v === 'string' ? v.slice(0, 200) : v;
+      return { start: +a.getStartDate(), end: +a.getEndDate(), title: String(call(a, 'getTitle') || ''), text: String(call(a, 'getText') || ''), description: String(call(a, 'getDescription') || ''),
+        type: String(call(a, 'getType') || ''), tooltip: String(call(a, 'getTooltip_AsString') || ''), key: String(call(a, 'getKey') || ''), data };
+    });
+    const buttons = {};
+    for (const b of all.filter((c) => isA(c, 'sap.m.Button') && call(c, 'getDomRef')).slice(0, 1500)) {
+      buttons[b.getId()] = { icon: String(call(b, 'getIcon') || ''), tooltip: String(call(b, 'getTooltip_AsString') || ''), toggle: isA(b, 'sap.m.ToggleButton'), pressed: Boolean(call(b, 'getPressed')), type: String(call(b, 'getType') || '') };
+    }
+    const tables = all.filter((c) => isA(c, 'sap.m.Table')).slice(0, 60).map((t) => ({ heads: (call(t, 'getColumns') || []).map((c) => words(call(c, 'getHeader'), 0).replace(/:$/, '')),
+      rows: (call(t, 'getItems') || []).filter((i) => typeof i.getCells === 'function').slice(0, 400).map((i) => i.getCells().map((c) => words(c, 0))) }));
+    return { entries, buttons, tables, version: String(sap.ui.version || '') };
+  }
+  document.addEventListener('tsscol:ui5', () => {
+    let got = null;
+    try { got = ready() ? forTsPlus() : null; } catch (_) { got = null; }
+    document.dispatchEvent(new CustomEvent('tsscol:ui5-data', { detail: JSON.stringify(got) }));
   });
 })();

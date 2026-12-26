@@ -105,7 +105,7 @@ FIREFOX_BIN=... GECKODRIVER=... npm run e2e:firefox   # real Firefox via geckodr
 
 The end-to-end tests use a mock page with UI5 class names because the real TSS needs a UCSD login. They cover course search, the palette, the planner filling itself from a timetable, conflicts and `.ics` export, GPA, themes, wording swap, the loading watchdog, the wrong-page fix, session recovery, reminders, the phone layouts, updating from an older version, and enrolling when TSS refuses, answers unclearly, is slow, or the page changes midway. The Firefox test serves the mock page over HTTPS on port 443 and points `tss.ucsd.edu` at it, so it needs `openssl` and permission to use that port.
 
-`tools/collector` is a separate extension for debugging, not part of TS+ or its packages. While it is on, it saves each TSS page you open, with its real text, into one file. `node tests/e2e/collector.mjs` tests it.
+`tools/collector` is a separate extension for debugging, not part of TS+ or its packages. It saves real TSS pages (with TS+ off), or records what you do on them (with TS+ on), into one file. `node tools/replay.mjs` opens the saved pages again, with and without TS+; that file has someone's real information, so it stays out of this repository. `node tests/e2e/collector.mjs` tests both.
 
 ## Known limits
 

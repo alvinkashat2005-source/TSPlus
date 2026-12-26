@@ -11,15 +11,21 @@ p { margin: 8px 0; }
 button { font: inherit; padding: 8px 12px; border: 1px solid #c3cad6; border-radius: 8px; background: #fff; color: inherit; cursor: pointer; }
 button.main { background: #182b49; border-color: #182b49; color: #fff; }
 .quiet { color: #5a6478; font-size: 13px; }
+button.wide { display: block; width: 100%; margin: 8px 0; padding: 10px 14px; text-align: left; font-weight: 600; }
+button.wide small { display: block; font-weight: 400; opacity: .85; }
 [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <h1>TSS Collector</h1>
 <p id="state" role="status"></p>
-<div class="row"><button id="toggle" class="main" type="button"></button><button id="share" type="button">Get the file</button></div>
+<div id="start">
+<button id="pages" class="main wide" type="button">Save real pages<small>Turn TS+ <b>off</b> first, then open each TSS page once.</small></button>
+<button id="record" class="main wide" type="button">Record what I do<small>Leave TS+ <b>on</b> and use TSS normally.</small></button>
+</div>
+<div class="row"><button id="stop" type="button">Stop</button><button id="share" type="button">Finish and get the file</button></div>
 <div id="offer"></div>
-<div id="shots"><p class="quiet">Pictures are off. To save one with each page, the browser asks for access to all websites; only TSS is ever captured.</p>
+<div id="shots"><p class="quiet">Pictures are off. To take them, the browser asks for access to all websites; only TSS is ever captured.</p>
 <button id="allow" type="button">Allow pictures</button></div>
 <p id="shots-on" class="quiet">Pictures are on.</p>
 <p class="quiet">Everything stays in this browser until you share the file.</p>
