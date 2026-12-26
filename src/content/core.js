@@ -179,24 +179,43 @@
   // ---------- Local data (planner, GPA, last page) ----------
 
   const TURN_MS = 3000;
+  /*
+   * In Chrome the copy of TS+ in an open tab is cut off from what TS+ saved once TS+ is updated
+   * (watchUpdates below says so). From then on it goes by what it read last, and saves nothing.
+   */
+  const lastRead = new Map();
+  /** What `run` gives, or undefined when this copy is cut off. */
+  async function reach(run) {
+    if (cutOff()) return undefined;
+    try {
+      return await run();
+    } catch (e) {
+      if (cutOff() || /context invalidated/i.test(String(e && e.message))) return undefined; // cut off on the way
+      throw e;
+    }
+  }
   const store = {
     async get(key, fallback) {
-      const data = await chrome.storage.local.get(key);
-      return data[key] === undefined ? fallback : data[key];
+      const data = await reach(() => chrome.storage.local.get(key));
+      if (data) lastRead.set(key, data[key]);
+      const value = lastRead.get(key);
+      return value === undefined ? fallback : value;
     },
-    set(key, value) {
-      return chrome.storage.local.set({ [key]: value });
+    /** True once it is saved. */
+    async set(key, value) {
+      return (await reach(() => chrome.storage.local.set({ [key]: value }).then(() => true))) === true;
     },
     /**
      * Changes a value with fn(what is stored now), one change at a time in all open TSS
      * tabs, so none undoes another. Nothing is written when fn returns undefined.
      * A phone can put another tab to sleep in the middle of its turn, so this waits only so long for it.
+     * Gives the new value, or undefined when nothing was saved.
      */
     change(key, fallback, fn) {
       const run = async () => {
+        if (cutOff()) return undefined;
         const next = fn(await store.get(key, fallback));
-        if (next !== undefined) await store.set(key, next);
-        return next;
+        return next !== undefined && await store.set(key, next) ? next : undefined;
       };
       return oneTab(`tssp-${key}`, run, { ms: TURN_MS, run });
     }

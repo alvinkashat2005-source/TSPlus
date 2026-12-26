@@ -9,7 +9,7 @@
  * SAP's own call for it, and picks from the years and terms TSS offers.
  *
  * In a tab that was open while TS+ was updated, Chrome cuts this copy off from what TS+ saved. It
- * can still fill the boxes, so it goes by the pass times it read before that.
+ * can still fill the boxes, going by the pass times it read before that (core.js, store).
  */
 TSSPlus.register({
   name: 'schedule',
@@ -18,8 +18,7 @@ TSSPlus.register({
     if (!ctx.isTop) return;
     this.ctx = ctx;
     this.run = () => this.apply();
-    this.passes = [];
-    this.readPasses();
+    ctx.store.get('passTimes', []); // read once now, for later
     ctx.onReady(this.run);
     this.unsub = ctx.onMutations(this.run);
   },
@@ -27,17 +26,12 @@ TSSPlus.register({
     this.unsub && this.unsub();
     this.asked = null;
   },
-  /** The saved pass times, or the ones from last time when they cannot be read any more. */
-  async readPasses() {
-    this.passes = await this.ctx.store.get('passTimes', []).catch(() => this.passes);
-    return this.passes;
-  },
   async apply() {
     const box = /^#YSchedule-view/i.test(location.hash) ? document.querySelector(this.YEAR) : null;
     if (!box || box === this.asked) return;
     this.asked = box;
-    const { parse } = this.ctx;
-    const want = parse.termFields(parse.browseQuarter(new Date(), await this.readPasses()));
+    const { parse, store } = this.ctx;
+    const want = parse.termFields(parse.browseQuarter(new Date(), await store.get('passTimes', [])));
     if (this.running && want) document.dispatchEvent(new CustomEvent('tssplus:fill-term', { detail: JSON.stringify(want) }));
   }
 });

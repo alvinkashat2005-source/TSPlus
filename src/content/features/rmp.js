@@ -19,7 +19,8 @@
 
   const text = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
 
-  function send(msg) {
+  async function send(msg) {
+    if (!chrome.runtime.id) return { status: 'error', error: 'TS+ was updated. Reload this page.' };
     return chrome.runtime.sendMessage(msg).catch((e) => ({ status: 'error', error: String((e && e.message) || e) }));
   }
 

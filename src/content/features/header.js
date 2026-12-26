@@ -144,7 +144,8 @@
       this.page = await globalThis.TSSPlusSettingsUI.mount(box, { canNotify: await this.canNotify(), draft: true });
     },
 
-    canNotify() {
+    async canNotify() {
+      if (this.ctx.cutOff()) return false;
       return chrome.runtime.sendMessage({ type: 'canNotify' }).then(Boolean, () => false);
     },
 

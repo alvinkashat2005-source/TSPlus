@@ -551,7 +551,7 @@
      */
     async refreshPasses() {
       if (this.timesFrame || this.timesChecking || this.current || !this.classes.length || /^#YStudent-apptTimes/i.test(location.hash)) return;
-      if (performance.now() < 4000) return; // let TSS finish loading first
+      if (performance.now() < 4000 || this.ctx.cutOff()) return; // let TSS finish loading first
       this.timesChecking = true;
       try {
         const now = Date.now();
@@ -706,7 +706,7 @@
 
     /** After "Open and enroll": press Enroll / Save on this page once, as soon as it is ready. */
     async autoEnroll(key) {
-      if (this.autoBusy || this.autoChecked === key) return;
+      if (this.autoBusy || this.autoChecked === key || this.ctx.cutOff()) return; // cut off, it could not note that it pressed
       this.autoBusy = true;
       this.autoChecked = key;
       const auto = await this.ctx.store.get(AUTO, null);

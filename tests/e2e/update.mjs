@@ -55,4 +55,49 @@ if (version === now.version) {
   check('what was chosen stays, switches that are gone are ignored', s.textScale === 112 && s.mainCampusMode === false && s.reminders.length === 1 && s.quarterStart === '2027-01-04' && !('planner' in s) && !('density' in s), JSON.stringify(s));
 }
 await ctx.close();
+
+// Tabs that stay open while TS+ is updated. Chrome cuts the copy in them off from what TS+ saved: it goes on
+// with what it knows, says to reload, claims nothing it cannot save, and fills Chrome's list of errors with nothing.
+{
+  const w = await launch({});
+  const mockPass = fs.readFileSync(path.join(extPath, 'tests/e2e/mock-pass.html'), 'utf8');
+  await w.ctx.route('https://tss.ucsd.edu/passtest**', (r) => r.fulfill({ contentType: 'text/html', body: mockPass }));
+  const pkg = (n) => `#ZUSModule-display?TileType=MYMOD&/Detail/EventPackage/SM/${n}/00000000/0/0/2026/3/?`;
+  const key = '/Detail/EventPackage/SM/225/00000000/0/0/2026/3';
+  await w.sw.evaluate((k) => chrome.storage.local.set({ passClasses: [{ key: k, hash: `ZUSModule-display?TileType=MYMOD&${k}/?`, code: 'ABC-225', title: 'E', grading: 'Letter Grade', term: '2026/2027 winter' }] }), key);
+  const plus = new URL(w.sw.url()).host;
+  const tabs = await Promise.all(['passtest#Shell-home', 'pages#YStudent-myAcademicHistory', 'shell#YStudent-Overview', 'fiori#Shell-home', 'pages#ZTimetable-display'].map(async (u) => {
+    const p = await w.ctx.newPage();
+    await p.goto(`https://tss.ucsd.edu/${u}`);
+    return p;
+  }));
+  await tabs[0].waitForTimeout(1500);
+  const list = await w.ctx.newPage();
+  await list.goto('chrome://extensions/');
+  await list.evaluate(async (i) => {
+    await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+    await chrome.developerPrivate.updateExtensionConfiguration({ extensionId: i, errorCollection: true });
+    await chrome.developerPrivate.reload(i, { failQuietly: false });
+  }, plus);
+  await list.waitForTimeout(1000);
+  const go = async (p, hash, ms) => { await p.evaluate((h) => { location.hash = h; }, hash); await p.waitForTimeout(ms); };
+  const [first, ...rest] = tabs;
+  await first.bringToFront();
+  await go(first, pkg(160), 1300);
+  await first.locator('.tssp-pass-savebtn').click({ timeout: 3000 }).catch(() => {});
+  await first.waitForTimeout(600);
+  check('a tab open during an update: "Add to pass" does not say it was added', (await first.locator('.tssp-pass-savebtn').count()) === 1 && (await first.locator('.tssp-pass-saved').count()) === 0);
+  await go(first, '#YStudent-apptTimes', 800);
+  await go(first, '#Shell-home', 1200);
+  await first.locator('.tssp-pass-go').first().click({ timeout: 2000 }).catch(() => {});
+  await first.waitForTimeout(400);
+  const enroll = await first.locator('.tssp-pass-row').first().textContent().catch(() => '');
+  check('...Enroll presses nothing and says why', /TS\+ was updated\. Nothing was pressed\./.test(enroll) && !(await first.locator('iframe.tssp-pass-frame').count()), enroll);
+  check('...and it says to reload', /TS\+ was updated\. Reload this page/.test((await first.locator('.toast').allTextContents()).join()));
+  await Promise.all(rest.map(async (p) => { for (const h of ['#ZTimetable-display', '#YSchedule-view', '#YStudent-Overview']) await go(p, h, 900); }));
+  await list.bringToFront();
+  const errors = await list.evaluate(async (i) => (await chrome.developerPrivate.getExtensionInfo(i)).runtimeErrors.map((e) => `${e.message} ${(e.stackTrace || []).slice(0, 2).map((x) => x.functionName).join(' < ')}`), plus);
+  check('...with nothing in Chrome\'s list of errors', errors.length === 0, `${errors.length} ${errors.slice(0, 3).join(' | ')}`);
+  await w.ctx.close();
+}
 done();
