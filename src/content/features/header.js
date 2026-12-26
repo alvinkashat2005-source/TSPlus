@@ -99,6 +99,7 @@
       const observer = new MutationObserver(this.run);
       observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] }); // src: the logo, which SAP's themes swap
       this.bar = { el, observer };
+      this.expect(); // on a slow connection the bar itself can take longer than WAIT_MS
       return true;
     },
 

@@ -44,6 +44,6 @@ await inside(a, `[...s.querySelectorAll('button')].find((x) => /Export/.test(x.t
 const file = await dl;
 const ics = fs.readFileSync(await file.path(), 'utf8');
 const events = ics.split('BEGIN:VEVENT').slice(1);
-check('the calendar file has every class shown, each repeating until the last day', file.suggestedFilename() === 'ucsd-schedule.ics' && events.length >= 2 && events.every((e) => /RRULE:FREQ=WEEKLY;BYDAY=[A-Z,]+;UNTIL=20270313T075959Z\r\n/.test(e)) && /SUMMARY:XYZ 202 LE/.test(ics), `${quarter} ${events.length}`);
+check('the calendar file has every class shown, each repeating until the last day', file.suggestedFilename() === 'tss-schedule.ics' && events.length >= 2 && events.every((e) => /RRULE:FREQ=WEEKLY;BYDAY=[A-Z,]+;UNTIL=20270313T075959Z\r\n/.test(e)) && /SUMMARY:XYZ 202 LE/.test(ics), `${quarter} ${events.length}`);
 await ctx.close();
 done();

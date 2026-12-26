@@ -474,3 +474,25 @@ test('the quarter Schedule of Classes opens with', () => {
   assert.deepEqual(P.termFields('2026-4'), { year: '2026/2027', session: 'Fall' });
   assert.equal(P.termFields(''), null);
 });
+
+test('TS+ does not put the university\'s name on itself, and says it is unofficial', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const NAME = /(?<![A-Z_])UCSD|UC San Diego|University of California|\bTritons?\b/;
+  const manifest = JSON.parse(read('manifest.json'));
+  for (const text of [manifest.name, manifest.short_name, manifest.description, JSON.parse(read('package.json')).description]) assert.doesNotMatch(text, NAME);
+  assert.match(manifest.description, /^Unofficial\b.*Not affiliated with the university\./);
+  assert.ok(manifest.description.length <= 132, 'Chrome\'s store takes 132 characters');
+  assert.match(read('README.md'), /TS\+ is unofficial/);
+  for (const f of ['src/popup/popup.html', 'src/popup/options.html']) assert.match(read(f), /Unofficial\. Not made, approved or supported by the university/);
+  // Words TS+ shows. Left out: comments, the names TSS itself gives its pages and cards, and patterns that look for them.
+  const files = fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter((f) => /\.(js|html)$/.test(f));
+  for (const f of files) {
+    const code = read(path.join('src', f)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$|\s\/\/ .*$/gm, '')
+      .replace(/Triton Enrollment Authorization|Triton Cash Account|Triton Student System|\/\^UCSD Alumni\$\/i|'UC', 'UCSD'/g, '').replace(/\/\^\(?uc san diego\)?\??\$\/i/g, '');
+    const at = code.split('\n').find((l) => NAME.test(l));
+    assert.equal(at, undefined, `${f}: ${at}`);
+  }
+});

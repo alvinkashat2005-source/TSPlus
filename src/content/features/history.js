@@ -441,7 +441,7 @@
             (this.left || []).includes(t.label) ? h('span', { class: 'tssp-ah-left' },
               `${t.courses.map((c) => `${c.code} ${c.grade || 'in progress'}`).join(', ')}. TSS leaves this quarter out of the list below.`) : null);
         })),
-        s.repeated.length ? h('div', { class: 'tssp-ah-note tssp-ah-repeat' }, `You took ${s.repeated.join(', ')} again. UCSD leaves the first D or F out of the GPA (for up to 16 repeated units); TS+ counts both, so your official GPA may be higher.`) : null,
+        s.repeated.length ? h('div', { class: 'tssp-ah-note tssp-ah-repeat' }, `You took ${s.repeated.join(', ')} again. The university leaves the first D or F out of the GPA (for up to 16 repeated units); TS+ counts both, so your official GPA may be higher.`) : null,
         this.unsure ? h('div', { class: 'tssp-ah-note tssp-ah-unsure' }, 'TSS\'s By Quarter list can leave a quarter out. If one is missing, press By Course below and TS+ will count everything.') : null,
         h('div', { class: 'tssp-ah-note' }, 'Calculated by TS+ from the courses below, using TSS\'s grade points. Not an official GPA.'));
     },
@@ -497,7 +497,7 @@
         const name = `academic-history-${day}.pdf`;
         this.ctx.download(name, bytes, 'application/pdf');
         this.lastPdf = bytes;
-        this.ctx.toast(this.unsure ? `Saved ${name}. TSS can leave a quarter out of its By Quarter list: check that yours are all there.` : `Saved ${name} to your downloads. It is unofficial, like TritonLink's was.`, { id: 'transcript', timeout: 5000 });
+        this.ctx.toast(this.unsure ? `Saved ${name}. TSS can leave a quarter out of its By Quarter list: check that yours are all there.` : `Saved ${name} to your downloads. It is unofficial.`, { id: 'transcript', timeout: 5000 });
       } catch (e) {
         console.warn('[TS+] transcript PDF failed', e);
         this.ctx.toast('Could not make the transcript PDF on this page.', { id: 'transcript' });

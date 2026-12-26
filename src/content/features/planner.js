@@ -925,7 +925,7 @@
       const { start, end } = this.termDates();
       try {
         const ics = this.ctx.parse.buildIcs(this.courses, { quarterStart: start, quarterEnd: end });
-        this.ctx.download('ucsd-schedule.ics', ics, 'text/calendar');
+        this.ctx.download('tss-schedule.ics', ics, 'text/calendar');
       } catch (e) {
         this.ctx.toast(e.message, { id: 'ics' });
       }

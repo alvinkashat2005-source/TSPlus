@@ -124,7 +124,7 @@
     const sumRow = (name, b) => [name, f2(b.attempted), f2(b.passed), f2(b.gpaUnits), f2(b.points), f3(b.gpa)];
     table(sumCols, [sumRow('Letter', s.letter), sumRow('P/NP', s.pnp), sumRow('TOTAL', s.total)], { boxed: false, size: 10, headerSize: 10 });
     y += 14;
-    pdf.text(`Total UCSD Upper Division Units Passed: ${f2(s.upperPassed)}`, M, y, { size: 9, bold: true });
+    pdf.text(`Total Upper Division Units Passed: ${f2(s.upperPassed)}`, M, y, { size: 9, bold: true });
     y += 18;
     for (const line of pdf.wrap('All units are quarter units. TS+ calculated these totals from the courses TSS lists under Academic History' +
       (data.career ? ` (${data.career})` : '') + (data.external && data.external.length ? ' and the credits under External Work. Units passed include transfer credit; units attempted and the GPA are UC only' : '') + '. They may differ from your official record, for example after repeated courses or other adjustments.', PAGE_W - 2 * M, 9, false)) {
@@ -133,7 +133,7 @@
     }
 
     // Courses by term
-    heading(`UCSD ${career} Courses by Term`);
+    heading(`${career} Courses by Term`);
     const courseCols = [
       { title: 'Subject', w: 62 }, { title: 'Course', w: 62 }, { title: 'Course Title', w: 236 },
       { title: 'Units', w: 52, align: 'right' }, { title: 'Grade', w: 50 }, { title: 'Points', w: 70, align: 'right' }
@@ -187,7 +187,7 @@
     for (let i = 1; i <= n; i++) {
       pdf.onPage(i);
       pdf.text(`page ${i} of ${n}`, PAGE_W / 2, PAGE_H - 28, { size: 9, color: MUTED, align: 'center' });
-      pdf.text('Made by TS+ from TSS. Not an official UC San Diego document.', M, PAGE_H - 28, { size: 7, color: MUTED });
+      pdf.text('Made by TS+ from TSS. Not an official university document.', M, PAGE_H - 28, { size: 7, color: MUTED });
     }
     return pdf.bytes();
   }

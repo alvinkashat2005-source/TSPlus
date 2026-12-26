@@ -8,11 +8,11 @@
   // Everything else in TS+ is always on.
   const ITEMS = [
     { key: 'theme', label: 'Theme', options: [
-      ['default', 'Morning Horizon (UCSD)'], ['auto', 'Match my system'], ['sap_horizon', 'Light (SAP)'],
+      ['default', 'Morning Horizon (TSS)'], ['auto', 'Match my system'], ['sap_horizon', 'Light (SAP)'],
       ['sap_horizon_dark', 'Dark'], ['sap_horizon_hcb', 'High contrast (dark)'], ['sap_horizon_hcw', 'High contrast (light)']
     ] },
     { key: 'textScale', label: 'Text size', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
-    { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and UCSD Alumni cards. Turn off if you take DES courses.' },
+    { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and Alumni cards. Turn off if you take DES courses.' },
     { key: 'passEnroll', label: 'Enroll from the home page', help: 'Press Add to pass on a class\'s enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
     { key: 'keepAlive', label: 'Keep me signed in', help: 'Keeps TSS from signing you out for being idle while it is open.' },
     { key: 'bookingReminders', label: 'Enrollment window reminders', help: 'A notification 15 minutes and 1 minute before each window you add below.', notify: true }
@@ -26,6 +26,7 @@
 .set .opt .txt { flex: 1; }
 .set .opt .txt small { display: block; color: var(--fg-2); font-size: 11.5px; }
 .set .hint { color: var(--fg-2); font-size: 11.5px; margin: 0 0 8px; }
+.set .unofficial { padding: 0 14px; }
 .set .next { margin: 10px 14px 0; padding: 10px 12px; border-radius: 10px; background: var(--bg-2); border-left: 4px solid var(--gold); }
 .set .next b { font-size: 15px; }
 .set select, .set input[type=text], .set input[type=datetime-local] {
@@ -183,7 +184,9 @@
     };
     chrome.storage.onChanged.addListener(onStorage);
     draw();
-    host.replaceChildren(el('style', {}, css), problem, next, choices, windows);
+    // TS+'s own pages say this in their footer.
+    const unofficial = draft ? el('p', { class: 'hint unofficial' }, 'TS+ is unofficial. It is not made, approved or supported by the university or SAP.') : null;
+    host.replaceChildren(...[el('style', {}, css), problem, next, choices, windows, unofficial].filter(Boolean));
     return {
       stop: () => chrome.storage.onChanged.removeListener(onStorage),
       commit,

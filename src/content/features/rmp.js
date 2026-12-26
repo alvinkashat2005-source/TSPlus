@@ -227,7 +227,7 @@
       const t = d || r.teacher;
       if (!t || !t.numRatings) {
         return [h('div', { class: 'section' },
-          h('p', {}, `No ratings found for ${name} at UC San Diego.`),
+          h('p', {}, `No ratings found for ${name} at this school.`),
           h('a', { class: 'btn', href: search, target: '_blank', rel: 'noopener' }, 'Search RateMyProfessors ↗'))];
       }
       const pct = t.wouldTakeAgainPercent >= 0 ? `${Math.round(t.wouldTakeAgainPercent)}%` : '–';
