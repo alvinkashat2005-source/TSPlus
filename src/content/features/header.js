@@ -97,7 +97,7 @@
       this.bar = null;
       if (!el) return false;
       const observer = new MutationObserver(this.run);
-      observer.observe(el, { childList: true, subtree: true });
+      observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] }); // src: the logo, which SAP's themes swap
       this.bar = { el, observer };
       return true;
     },
@@ -106,6 +106,7 @@
       const html = document.documentElement;
       html.classList.toggle('tssp-athome', HOME.test(location.hash));
       this.searchButton();
+      this.ctx.features.logo && this.ctx.features.logo();
       const title = document.getElementById('shellAppTitle-button');
       if (title && title.getAttribute('tabindex') !== '-1') title.setAttribute('tabindex', '-1'); // no longer a button
     },

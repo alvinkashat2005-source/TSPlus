@@ -160,7 +160,7 @@ async function enrolling(kind) {
   await typist;
   const own = await p.evaluate(() => [document.getElementById('mine').value.length, history.length - window.steps]);
   check(`${kind}: enrolling out of sight takes no key you type and adds no step to Back`, typed > 10 && own[0] === typed && own[1] === 0, `${typed} typed, ${own.join(' arrived, ')} steps`);
-  check(`${kind}, real controls: Enroll on the home page picks the grading option, presses once and gives TSS's answer`, good.state === 'enrolled' && /Your booking was successful\./.test(good.text) &&
+  check(`${kind}, real controls: Enroll on the home page picks the grading option, presses once and gives TSS's answer`, good.state === 'enrolled' && /Your (booking|enrollment) was successful\./.test(good.text) &&
     (await p.evaluate(() => localStorage.pressed)) === '[125]' && (await p.evaluate(() => JSON.parse(localStorage.gradedAs))) === 'Letter Grade' && (await p.evaluate(() => location.hash)) === '#YStudent-Overview', JSON.stringify([good, await p.evaluate(() => localStorage.pressed)]));
   if (shots) await p.screenshot({ path: path.join(shots, `launchpad-enrolled-${kind}.png`) });
   const full = await outcome('ABC-130');

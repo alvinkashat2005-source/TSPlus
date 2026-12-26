@@ -93,7 +93,8 @@ export async function serve(ctx, saved, view) {
 async function look(saved, dir) {
   const { launch } = await import('../tests/e2e/common.mjs');
   const views = saved.views.filter((v) => v && v.html && v.data);
-  const size = (v) => ({ viewport: { width: v.data.width, height: v.data.height }, hasTouch: v.data.touch, deviceScaleFactor: 1, userAgent: v.data.agent });
+  const size = (v) => ({ viewport: { width: v.data.width, height: v.data.height }, hasTouch: v.data.touch, deviceScaleFactor: 1, userAgent: v.data.agent,
+    timezoneId: /^(420|480)$/.test(String(v.data.zone)) ? 'America/Los_Angeles' : `Etc/GMT${v.data.zone < 0 ? '-' : '+'}${Math.abs(Math.round(v.data.zone / 60))}` });
   const one = async (v, name, how) => {
     const { ctx, setSettings } = await launch({ ...size(v), ...(how.plain ? { ext: how.plain } : {}) });
     await serve(ctx, saved, v);

@@ -27,6 +27,7 @@ TSSPlus.register({
       });
       this.onBrand = (e) => this.rememberLogo(String(e.detail || ''));
       document.addEventListener('tssplus:brand-logo', this.onBrand);
+      ctx.features.logo = () => this.keepLogo(); // header.js sees the bar drawn again first
     }
   },
   rememberLogo(url) {

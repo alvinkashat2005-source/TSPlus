@@ -118,6 +118,109 @@ const cases = {
     await ctx.close();
   },
 
+  // From a recording of the real site: what TSS shows on the way home, step by step.
+  async goingHome() {
+    const { ctx, setSettings } = await launch({});
+    await setSettings({ theme: 'sap_horizon_dark' });
+    const p = await open(ctx, 'fiori#YStudent-Overview', 'tssp-ovpflow');
+    await p.waitForSelector('[data-tssp-copy]');
+    const build = (how) => p.evaluate(async (opts) => {
+      const wait = (ms) => new Promise((z) => { setTimeout(z, ms); });
+      const layout = document.querySelector('.sapUshellEasyScanLayout');
+      const scroller = document.querySelector('.sapFDynamicPageContentWrapper');
+      const whole = window.whole || (window.whole = layout.cloneNode(true));
+      const place = layout.parentElement;
+      layout.remove();
+      location.hash = '#YStudent-myHolds';
+      await wait(300);
+      location.hash = '#YStudent-Overview';
+      await wait(60);
+      // Bare cards: other titles, "No data", and no classes yet.
+      const raw = whole.cloneNode(true);
+      raw.querySelectorAll('[class*=tssp-], [data-tssp-copy]').forEach((e) => e.remove());
+      for (const e of raw.querySelectorAll('*')) { for (const a of [...e.attributes]) if (/^data-tssp/.test(a.name)) e.removeAttribute(a.name); e.style.removeProperty('display'); e.style.removeProperty('order'); }
+      const apps = [...raw.querySelectorAll('.easyScanLayoutItemWrapper')].find((c) => /TSS Apps/.test(c.querySelector('.sapOvpCardTitle')?.textContent || ''));
+      const full = apps.cloneNode(true);
+      apps.querySelector('.sapOvpCardTitle').textContent = 'Academic Links';
+      apps.querySelectorAll('li').forEach((l) => l.remove());
+      raw.querySelectorAll('.sapMObjLItem').forEach((l) => l.remove());
+      const courses = document.createElement('div');
+      courses.className = 'easyScanLayoutItemWrapper';
+      courses.id = 'building-courses';
+      courses.innerHTML = '<div class="sapOvpBaseCard"><div class="sapOvpCardContentContainer"><figure id="x--idBookModuleView">No modules booked</figure></div></div>';
+      raw.querySelector('.sapUshellEasyScanLayoutInner').append(courses);
+      document.getElementById('more-room')?.remove();
+      const room = document.createElement('div'); // more than fits, so there is something to scroll
+      room.id = 'more-room';
+      room.style.height = '900px';
+      place.append(raw, room);
+      const seen = () => new Promise((z) => { requestAnimationFrame(() => requestAnimationFrame(() => z(Number(getComputedStyle(raw).opacity)))); });
+      const out = { bare: await seen() };
+      scroller.scrollTop = 200; // TSS moves the keyboard to your picture
+      await wait(80);
+      out.scrolled = scroller.scrollTop;
+      if (opts.never) { await wait(2300); out.after = await seen(); return out; }
+      apps.replaceWith(full);
+      await wait(900);
+      out.built = await seen();
+      out.noClasses = getComputedStyle(courses.querySelector('.sapOvpCardContentContainer')).visibility;
+      window.dispatchEvent(new Event('wheel'));
+      scroller.scrollTop = 40;
+      await wait(80);
+      out.yours = scroller.scrollTop;
+      await wait(2700);
+      out.stillNone = getComputedStyle(courses.querySelector('.sapOvpCardContentContainer')).visibility;
+      return out;
+    }, how);
+    const r = await build({});
+    check('going home: the bare lists TSS starts with are not shown, the finished page is', r.bare === 0 && r.built === 1, JSON.stringify(r));
+    check('...it stays at the top when TSS moves the keyboard down the page, until you scroll', r.scrolled === 0 && r.yours === 40, JSON.stringify(r));
+    check('..."No modules booked" waits until TSS had time to look, and shows if it is true', r.noClasses === 'hidden' && r.stillNone === 'visible', JSON.stringify(r));
+    const never = await build({ never: true });
+    check('...and a home page that never finishes is shown all the same', never.bare === 0 && never.after === 1, JSON.stringify(never));
+    await ctx.close();
+
+    // The logo, which SAP's themes swap when TSS draws the bar again.
+    const s = await launch({});
+    await s.setSettings({ theme: 'sap_horizon_dark' });
+    await s.sw.evaluate(() => chrome.storage.local.set({ brandLogo: 'https://tss.ucsd.edu/ucsd-logo.png' }));
+    const q = await open(s.ctx, 'shell#YStudent-myHolds');
+    const src = await q.evaluate(async () => {
+      const img = document.getElementById('shell-header-icon');
+      img.src = 'https://tss.ucsd.edu/sap-logo.png';
+      await Promise.resolve();
+      await new Promise((z) => { requestAnimationFrame(z); });
+      return img.src;
+    });
+    check('SAP\'s logo is replaced by UCSD\'s before it is seen', /ucsd-logo/.test(src), src);
+    await s.ctx.close();
+  },
+
+  // A class starred while TSS was still filling its page: "Select" is not its grading option.
+  async starredEarly() {
+    const { ctx, sw } = await launch({});
+    const mock = fs.readFileSync(path.join(here, 'mock-pass.html'), 'utf8');
+    await ctx.route('https://tss.ucsd.edu/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: mock }));
+    const key = '/Detail/EventPackage/SM/125/0/2026/3';
+    const item = { key, hash: `ZUSModule-display?TileType=MYMOD&${key}/?`, code: 'ABC-125', title: 'Example', term: '2026/2027 winter' };
+    const fill = (grading) => sw.evaluate((c) => chrome.storage.local.set({ passTimesAt: { at: Date.now(), ok: true }, passTimes: [{ term: '2026/2027 winter', name: 'Second Pass', opens: 1, closes: 4070908799000 }], passClasses: [c] }), { ...item, grading });
+    await fill('Select');
+    const p = await open(ctx, `fiori#${item.hash}`);
+    await p.waitForTimeout(1500);
+    const saved = await sw.evaluate(async () => (await chrome.storage.local.get('passClasses')).passClasses[0].grading);
+    check('a class starred before its page was filled in gets its grading option on the next visit', saved === 'Letter Grade', saved);
+    await fill('Select');
+    await p.goto('about:blank');
+    await p.goto('https://tss.ucsd.edu/fiori#Shell-home');
+    await p.waitForSelector('.tssp-pass-go');
+    const row = await p.locator('.tssp-pass-row').innerText();
+    await p.locator('.tssp-pass-go').click();
+    await p.waitForFunction(() => !/^(ready|queued|loading|grading|pressed)$/.test(document.querySelector('.tssp-pass-row').dataset.state), null, { timeout: 25000 }).catch(() => {});
+    const state = await p.evaluate(() => document.querySelector('.tssp-pass-row').dataset.state);
+    check('...and without one, Enroll takes the one its page shows', !/Select/.test(row) && state === 'enrolled', `${row.replace(/\n/g, ' ')} -> ${state}`);
+    await ctx.close();
+  },
+
   async homeTiles() {
     const { ctx } = await launch({ viewport: { width: 412, height: 915 }, hasTouch: true });
     const p = await open(ctx, 'fiori#YStudent-Overview', 'tssp-ovpflow');

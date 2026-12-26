@@ -159,6 +159,8 @@ html.tssp-search #headEndItemsOverflow li[id$="-sf"] { display: none !important;
 html.tssp-athome #shellAppTitle { display: none !important; }
 #shellAppTitle, #shellAppTitle * { pointer-events: none !important; cursor: default !important; }
 #shellAppTitle .sapUshellShellHeadAction { display: none !important; }
+/* TSS still puts the keyboard there when a page opens: plain text has no box around it. */
+#shellAppTitle :is(.sapUshellAppTitle, .sapUshellAppTitleClickable):focus, #shellAppTitle:focus { outline: none !important; border-color: transparent !important; box-shadow: none !important; }
 /* The back button and the bell come a moment after the rest of the bar: their places are kept, so nothing moves. */
 html.tssp-headwait #shell-header-hdr-begin:not(:has(#backBtn))::before,
 html.tssp-headwait #shell-header-hdr-end:has(#userActionsMenuHeaderButton):not(:has(#NotificationsCountButton, #endItemsOverflowBtn))::before {
@@ -1797,6 +1799,11 @@ html.tssp-contrast [data-tssp-pick] .sapMBtnInner {
 }
 
 /* My Home showing in place of the page the address names (stuck.js): out of sight while TS+ gets the right one. */
+/* The home page while TSS builds it (home.js): bare lists for half a second, then "No modules booked" until your classes are there. */
+html.tssp-homewait .sapUshellEasyScanLayout { opacity: 0 !important; }
+html.tssp-appgrid .sapUshellEasyScanLayout { transition: opacity 0.12s; }
+html.tssp-homefill .sapOvpBaseCard:has([id*="idBookModuleView"]) .sapOvpCardContentContainer { visibility: hidden !important; }
+
 html.tssp-wrongpage [id$="homeApp-component---myhome"] {
   opacity: 0 !important;
   pointer-events: none !important;

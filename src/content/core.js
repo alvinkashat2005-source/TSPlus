@@ -121,16 +121,22 @@
    */
   const MARKS = ['hide', 'soc', 'wide', 'span', 'none', 'nolabel', 'fit', 'drop', 'folded', 'field', 'fields', 'pick', 'enroll', 'enroll-bar', 'enroll-foot',
     'enroll-page', 'grid', 'tile', 'tile-icon', 'tile-text', 'tile-extra', 'flat', 'me', 'spot', 'sorted', 'twice', 'day', 'at', 'title', 'dup'].map((m) => `data-tssp-${m}`);
-  const AT_ONCE_MS = 300;
 
-  /** One shared, throttled MutationObserver for everything that watches the page. */
+  /**
+   * One MutationObserver for everything that watches the page. The first change after a quiet moment is
+   * answered at once, before the browser shows it, so what TSS builds is never seen untouched; while the
+   * page keeps changing, four times a second. A mark that went missing does not wait for that.
+   */
+  const EVERY_MS = 250;
   const mutationSubscribers = new Set();
   let mutationTimer = null;
   let observer = null;
-  let ranAtOnce = 0;
+  let ranAt = 0;
+  let putBackAt = 0;
   function runSubscribers() {
     clearTimeout(mutationTimer);
     mutationTimer = null;
+    ranAt = performance.now();
     for (const sub of mutationSubscribers) {
       try {
         sub();
@@ -143,12 +149,14 @@
     mutationSubscribers.add(fn);
     if (!observer) {
       observer = new MutationObserver((records) => {
-        const wiped = records.some((r) => r.type === 'attributes' && r.oldValue !== null && !r.target.hasAttribute(r.attributeName));
-        if (!wiped && records.every((r) => r.type === 'attributes')) return; // TS+'s own marks going on
-        if (wiped && Date.now() - ranAtOnce > AT_ONCE_MS) {
-          ranAtOnce = Date.now();
-          runSubscribers(); // before the browser paints
-        } else if (!mutationTimer) mutationTimer = setTimeout(runSubscribers, 250);
+        const gone = records.some((r) => r.type === 'attributes' && r.oldValue !== null && !r.target.hasAttribute(r.attributeName));
+        if (!gone && records.every((r) => r.type === 'attributes')) return; // TS+'s own marks going on
+        const now = performance.now();
+        const wait = EVERY_MS - (now - ranAt);
+        const putBack = gone && now - putBackAt > EVERY_MS;
+        if (putBack) putBackAt = now;
+        if (wait <= 0 || putBack) runSubscribers();
+        else if (!mutationTimer) mutationTimer = setTimeout(runSubscribers, wait);
       });
       onReady(() => observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true, attributeFilter: MARKS }));
     }

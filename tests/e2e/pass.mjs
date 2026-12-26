@@ -129,7 +129,7 @@ const after = await page.evaluate(() => {
   const r = [...document.querySelectorAll('.tssp-pass-row')].find((x) => x.textContent.includes('ABC-125'));
   return { state: r.getAttribute('data-state'), text: r.textContent, hash: location.hash, pressedHere: window.__pressed };
 });
-check('ABC-125: grading option picked in TSS\'s picker, then enrolled, with TSS\'s own answer, and the home page never left', after.state === 'enrolled' && /Your booking was successful\./.test(after.text) && /Enrolled/.test(after.text) && after.hash === '#Shell-home' && after.pressedHere === 0, JSON.stringify(after));
+check('ABC-125: grading option picked in TSS\'s picker, then enrolled, with TSS\'s own answer, and the home page never left', after.state === 'enrolled' && /Your (booking|enrollment) was successful\./.test(after.text) && /Enrolled/.test(after.text) && after.hash === '#Shell-home' && after.pressedHere === 0, JSON.stringify(after));
 await page.waitForTimeout(1800);
 check('the hidden frame is gone once TSS has answered', (await page.locator('iframe.tssp-pass-frame').count()) === 0);
 check('enrolled is remembered', ((await stored('passClasses')) || []).find((c) => c.code === 'ABC-125')?.state === 'enrolled');

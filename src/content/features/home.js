@@ -53,6 +53,9 @@
   // TSS calls it "View All Courses (Click here)" when the page first opens and "Enrolled Courses" later.
   const COURSES_CARD = /^(view all|enrolled|booked|my)\b.*\b(courses|modules)\b/i;
   const NO_DATA = '.sapMListNoData'; // TSS's "No data" row, which it can leave in a list that has filled up since
+  const HOME = /^#?$|^#(Shell-home|YStudent-Overview)(?![\w-])/;
+  const WAIT_MS = 2000; // going home, the half-built page stays out of sight this long at most
+  const FILL_MS = 3500; // ...and "No modules booked", which TSS shows before it has asked, this long
   const LINKS_LEFT_OUT = [/^canvas$/i, /^class planner$/i, /register to vote/i];
 
   const text = (el) => (el.getAttribute('title-text') || el.getAttribute('header-text') || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -209,7 +212,11 @@
       // TSS keeps building the page after it loads, and web components render
       // without changes this observer can see, so check again a few times early on.
       this.timers = [600, 1500, 3000, 6000, 10000].map((ms) => setTimeout(this.run, ms));
-      this.onHash = () => [300, 1200, 3000].forEach((ms) => this.timers.push(setTimeout(this.run, ms)));
+      this.onHash = () => {
+        this.arrive();
+        [300, 1200, 3000].forEach((ms) => this.timers.push(setTimeout(this.run, ms)));
+      };
+      this.arrive();
       window.addEventListener('hashchange', this.onHash);
       this.onWidth = () => {
         // Off phones, only the home page's cards have icon grids.
@@ -227,8 +234,41 @@
     update() {
       this.apply();
     },
+
+    /**
+     * Going home, TSS shows its cards as bare lists with other titles, moves the keyboard to your picture,
+     * which scrolls the page down, and fills everything in over the next second or two. It stays out of
+     * sight until the apps are there, and at the top until you scroll it yourself.
+     */
+    arrive() {
+      const html = document.documentElement;
+      (this.arrival || []).forEach((undo) => undo());
+      this.arrival = null;
+      html.classList.remove('tssp-homewait', 'tssp-homefill');
+      if (!this.ctx.isTop || !HOME.test(location.hash)) return;
+      html.classList.add('tssp-homewait', 'tssp-homefill');
+      const mine = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+      const onTop = (e) => { if (e.target.matches?.('.sapFDynamicPageContentWrapper') && e.target.scrollTop && e.target.querySelector(OVP_CARD)) e.target.scrollTop = 0; };
+      const letGo = () => {
+        document.removeEventListener('scroll', onTop, true);
+        mine.forEach((t) => window.removeEventListener(t, letGo, true));
+      };
+      document.addEventListener('scroll', onTop, true);
+      mine.forEach((t) => window.addEventListener(t, letGo, { capture: true, passive: true }));
+      const timers = [setTimeout(() => html.classList.remove('tssp-homewait'), WAIT_MS), setTimeout(() => { html.classList.remove('tssp-homefill'); letGo(); }, FILL_MS)];
+      this.arrival = [letGo, ...timers.map((t) => () => clearTimeout(t))];
+    },
+    /** Shows the home page once the apps are in their grid, and the courses once they are there. */
+    settle(cards) {
+      const html = document.documentElement;
+      if (html.classList.contains('tssp-homewait') && cards.some((c) => (APPS_CARD.test(ovpTitle(c)) || DES_CARD.test(ovpTitle(c))) && gridded(c))) html.classList.remove('tssp-homewait');
+      if (html.classList.contains('tssp-homefill') && cards.some((c) => c.querySelector('.sapMObjLItem'))) html.classList.remove('tssp-homefill');
+    },
+
     clear() {
       const html = document.documentElement;
+      (this.arrival || []).forEach((undo) => undo());
+      html.classList.remove('tssp-homewait', 'tssp-homefill');
       html.classList.remove('tssp-appgrid', 'tssp-tidy', 'tssp-ovpflow', 'tssp-ovpdesk');
       html.style.removeProperty('--tssp-ovp-pull');
       html.style.removeProperty('--tssp-ovp-shift');
@@ -364,7 +404,7 @@
       let row = 5; // rows 1 to 4: classes saved for your pass, you, apps, courses
       for (const c of sorted) {
         const title = ovpTitle(c);
-        let spot = c === me ? 'me' : appsRe.test(title) ? 'apps' : COURSES_CARD.test(title) || c.querySelector('.sapMObjLItem') ? 'courses' : c.querySelector('.sapUiCal') ? 'classes' : 'more';
+        let spot = c === me ? 'me' : appsRe.test(title) ? 'apps' : COURSES_CARD.test(title) || c.querySelector('.sapMObjLItem, [id*="idBookModuleView"]') ? 'courses' : c.querySelector('.sapUiCal') ? 'classes' : 'more';
         // While TSS redraws a card it has no title or content for a moment: it keeps its place.
         if (spot === 'more') spot = c.getAttribute('data-tssp-spot') || spot;
         if (spot !== 'more' && seen.has(spot)) spot = 'more';
@@ -421,6 +461,7 @@
         if (!gridded(card)) gridify(card);
         tidyEmpty(card, this.ctx);
       }
+      this.settle(cards);
     },
 
     /** More Links joins TSS Apps: copies of the kept links, More Links hidden. */

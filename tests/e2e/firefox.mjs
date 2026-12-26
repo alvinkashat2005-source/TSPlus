@@ -244,6 +244,7 @@ try {
   const sh1 = await exec(`return { back: getComputedStyle(document.querySelector('#backBtn .sapUshellShellHeadItmCntnt'), '::before').color,
     gap: Math.round(document.querySelector('#card0 .sapOvpBaseCard').getBoundingClientRect().top - document.getElementById('ovp-scroll').getBoundingClientRect().top) }`);
   check('back button shows on the navy bar, no empty band above the cards', sh1.back === 'rgb(255, 255, 255)' && sh1.gap === 8, JSON.stringify(sh1));
+  await exec(`window.dispatchEvent(new Event('touchstart'))`); // a finger: until then the home page keeps to the top while it opens
   for (const y of [40, 120, 200, 300]) { await exec(`document.getElementById('ovp-scroll').scrollTop = ${y}`); await sleep(150); }
   await sleep(500);
   const hidden = await exec(`return Math.round(document.getElementById('header-shellArea').getBoundingClientRect().bottom)`);

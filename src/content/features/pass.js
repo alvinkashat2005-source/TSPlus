@@ -87,8 +87,10 @@
   /** The first sentence of a TSS note ("This section requires department approval to enroll."). */
   const firstSentence = (t) => (String(t || '').match(/^.*?[.!](?=\s|$)/) || [String(t || '')])[0].slice(0, 160).trim();
 
-  /** A grading option as TSS writes it, for comparing: "Letter Grade", "Pass/No Pass". */
-  const gradeKey = (t) => String(t || '').replace(/arrow-?down$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  /** A grading option as TSS writes it ("Letter Grade", "Pass/No Pass"); '' for what stands there until TSS has filled the page ("Select"). */
+  const gradeName = (t) => { const g = String(t || '').replace(/arrow-?down$/i, '').trim(); return /^(select|choose|none|n\/a|-+|\u2013)\b/i.test(g) || !/[a-z]/i.test(g) ? '' : g; };
+  /** ...and for comparing. */
+  const gradeKey = (t) => gradeName(t).toLowerCase().replace(/[^a-z0-9]+/g, '');
 
   /** The enrollment page as TS+ reads it: TSS's Enroll / Save button and the header fields. */
   function readPage() {
@@ -128,7 +130,7 @@
       enabled: Boolean(btn) && !btn.classList.contains('sapMBtnDisabled') && !btn.disabled,
       blockedBy: notes.join(' '),
       code: field(/^course$/i)?.value || '', title: text(titleEl), termLabel: field(/^academic year/i)?.value || '', status: field(/^status$/i)?.value || '',
-      grading: grading ? grading.value : '', hasGrading: Boolean(grading),
+      grading: grading ? gradeName(grading.value) : '', hasGrading: Boolean(grading),
       // TSS's arrow beside Grading Option, which opens "Select Grading Option".
       gradingBtn: grading ? [...grading.box.querySelectorAll('button.sapMBtn')].find((b) => !b.classList.contains('sapMBtnDisabled')) : null
     };
@@ -601,6 +603,10 @@
       if (saved && (saved.blocked || '') !== blocked && p.code) {
         return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, blocked } : c)));
       }
+      // Saved while TSS was still filling the page, without its grading option: now it is there.
+      if (saved && !gradeName(saved.grading) && p.grading) {
+        return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, grading: p.grading } : c)));
+      }
       // TSS's star is the list: starring a class puts it on the home card, unstarring takes it off.
       const star = starOf(p);
       const prev = this.starSeen && this.starSeen.key === key ? this.starSeen.on : null;
@@ -741,7 +747,7 @@
       const label = { queued: 'Waiting...', loading: 'Opening...', grading: 'Enrolling...', pressed: 'Enrolling...', waitlisted: 'Waitlisted' }[state] ||
         (ok ? 'Enrolled' : openPress || openOnly ? 'Open' : retry ? 'Try again' : 'Enroll');
       const said = run && run.text;
-      const grade = String(c.grading || '').replace(/arrow-?down$/i, '').trim();
+      const grade = gradeName(c.grading);
       return h('div', { class: 'tssp-pass-row', 'data-state': state || 'ready' },
         h('div', { class: 'tssp-pass-info' },
           h('div', { class: 'tssp-pass-code' }, c.code || 'Class', grade ? h('span', { class: 'tssp-pass-meta' }, ` \u00b7 ${grade}`) : null),

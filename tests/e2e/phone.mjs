@@ -491,6 +491,7 @@ import { launch, check, fail, done, shots } from './common.mjs';
     vh: innerHeight
   }));
   const scrollTo = async (y) => { await sp.evaluate((v) => { document.getElementById('ovp-scroll').scrollTop = v; }, y); await sp.waitForTimeout(120); };
+  await sp.evaluate(() => window.dispatchEvent(new Event('touchstart'))); // a finger: until then the home page keeps to the top while it opens
   const h0 = await head();
   for (const y of [40, 120, 200, 300]) await scrollTo(y);
   await sp.waitForTimeout(500);
