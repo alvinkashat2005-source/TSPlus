@@ -178,6 +178,7 @@
 
   // ---------- Local data (planner, GPA, last page) ----------
 
+  const TURN_MS = 3000;
   const store = {
     async get(key, fallback) {
       const data = await chrome.storage.local.get(key);
@@ -189,13 +190,15 @@
     /**
      * Changes a value with fn(what is stored now), one change at a time in all open TSS
      * tabs, so none undoes another. Nothing is written when fn returns undefined.
+     * A phone can put another tab to sleep in the middle of its turn, so this waits only so long for it.
      */
     change(key, fallback, fn) {
-      return oneTab(`tssp-${key}`, async () => {
+      const run = async () => {
         const next = fn(await store.get(key, fallback));
         if (next !== undefined) await store.set(key, next);
         return next;
-      });
+      };
+      return oneTab(`tssp-${key}`, run, { ms: TURN_MS, run });
     }
   };
 

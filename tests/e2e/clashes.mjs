@@ -218,14 +218,15 @@ const cases = {
       const p = await open(ctx, 'shell#YStudent-Overview', 'tssp-cal');
       const look = () => p.evaluate(() => ({
         dots: [...document.querySelectorAll('.tssp-dot')].map((d) => `${d.parentElement.dataset.sapDay.slice(6)}:${getComputedStyle(d).backgroundColor}`).join(' '),
-        real: document.querySelectorAll('#cardcal .sapUiCalSpecialDate').length, says: getComputedStyle(document.querySelector('#says .sapMTitle'), '::before').content, none: document.querySelector('#says span').getClientRects().length > 0 }));
+        real: document.querySelectorAll('#cardcal .sapUiCalSpecialDate').length, says: getComputedStyle(document.querySelector('#says .sapMTitle'), '::before').content, none: document.querySelector('#says span').getClientRects().length > 0,
+        more: [...document.querySelectorAll('#says .sapMText, #says .sapMListNoData')].filter((e) => e.getClientRects().length).length }));
       await p.evaluate(() => {
         document.querySelectorAll('#cardcal .sapUiCalSpecialDate').forEach((d) => d.remove());
         for (const c of document.querySelectorAll('#cardcal .sapUiCalItem:not(.sapUiCalItemOtherMonth)')) c.setAttribute('data-sap-day', `202612${c.id.slice(5).padStart(2, '0')}`);
         const f = document.createElement('figure');
         f.id = 'says';
         f.className = 'sapMIllustratedMessage';
-        f.innerHTML = '<div class="sapMTitle"><span>No\u00a0classes</span></div>';
+        f.innerHTML = '<div class="sapMTitle"><span>No\u00a0classes</span></div><span class="sapMText sapMIllustratedMessageDescription">Would you like to add one now?</span><li class="sapMLIB sapMListNoData">No classes available today</li>'; // the last two on phones
         document.querySelector('#cardcal .sapOvpBaseCard').append(f);
         const x = new XMLHttpRequest();
         x.open('GET', '/sap/opu/odata/ited/EVENT_TIMETABLE_SRV/EventListSet?x=1');
@@ -244,7 +245,7 @@ const cases = {
       return { before, after };
     };
     const first = await visit([1, 3, 10]);
-    check('calendar, first visit ever: it says it is loading, not "No classes"', /Loading/.test(first.before.says) && !first.before.none && !first.before.dots && first.after.real === 3 && first.after.none, JSON.stringify(first));
+    check('calendar, first visit ever: it says it is loading, not "No classes"', /Loading/.test(first.before.says) && !first.before.none && !first.before.more && !first.before.dots && first.after.real === 3 && first.after.none && first.after.more >= 1, JSON.stringify(first));
     const c = 'rgb(213, 130, 21)';
     const second = await visit([1, 10]);
     check('...next time the dots are there at once, and TSS\'s own take over', second.before.dots === `01:${c} 03:${c} 10:${c}` && !second.after.dots && second.after.real === 2, JSON.stringify(second));

@@ -274,7 +274,7 @@
         this.griddedAt = this.griddedAt || Date.now();
         if (whole || Date.now() - this.griddedAt > PICTURES_MS) html.classList.remove('tssp-homewait');
       }
-      if (html.classList.contains('tssp-homefill') && cards.some((c) => c.querySelector('.sapMObjLItem'))) html.classList.remove('tssp-homefill');
+      if (html.classList.contains('tssp-homefill') && cards.some((c) => c.querySelector('.sapMObjLItem') && !/^(View All|Booked)\b/i.test(ovpTitle(c)))) html.classList.remove('tssp-homefill'); // terms.js names the card
     },
 
     clear() {

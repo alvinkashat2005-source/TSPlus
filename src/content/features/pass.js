@@ -426,6 +426,8 @@
         return;
       }
       this.classes = [];
+      this.stored = [];
+      this.pending = [];
       this.passes = [];
       this.runs = new Map(); // key -> { state, text }
       this.queue = [];
@@ -489,17 +491,28 @@
     },
 
     async load() {
-      this.classes = await this.ctx.store.get(CLASSES, []);
+      this.stored = await this.ctx.store.get(CLASSES, []);
+      this.withPending();
       this.passes = await this.ctx.store.get(PASSES, []);
       this.loaded = true;
-      this.sig = null;
       this.apply();
     },
-    /** Changes the saved classes with `change` (a list in, a list out); the page says so once it is stored. */
+    /** The classes as stored, with the changes still on their way there: reading them again must not undo what you just did. */
+    withPending() {
+      this.classes = this.pending.reduce((list, change) => change(list), this.stored);
+    },
+    /** Changes the saved classes with `change` (a list in, a list out; the same when done twice). It shows at once, and goes back if it cannot be stored. */
     saveClasses(change) {
+      this.pending.push(change);
       this.classes = change(this.classes);
-      this.sig = null;
-      this.ctx.store.change(CLASSES, [], change).then(this.run);
+      const over = (list) => {
+        this.pending.splice(this.pending.indexOf(change), 1);
+        if (list) this.stored = list;
+        this.withPending();
+        this.run();
+      };
+      this.ctx.store.change(CLASSES, [], change).then(over, () => over());
+      Promise.resolve().then(this.run);
     },
 
     apply() {
@@ -560,7 +573,6 @@
         window.removeEventListener('message', onMsg);
         setTimeout(() => frame.remove(), 500);
         this.timesFrame = null;
-        this.sig = null;
         this.apply();
       };
       const onMsg = (e) => {
@@ -737,8 +749,14 @@
       const parent = flow && inner ? inner : layout.parentElement;
       const before = flow && inner ? inner.firstElementChild : layout;
       const pass = list.map((c) => this.ctx.parse.passFor(this.passes, c.term).open).find(Boolean);
-      const sig = JSON.stringify([list, [...this.runs], pass, flow, Boolean(this.timesFrame)]);
-      if (old && old.parentElement === parent && this.sig === sig) return;
+      const sig = JSON.stringify([list, [...this.runs], pass, !pass && Boolean(this.timesFrame)]);
+      const place = (card) => {
+        if (before && before !== card && before.parentElement === parent) parent.insertBefore(card, before);
+        else parent.prepend(card);
+        if (!flow) setTimeout(this.run, 300); // home.js is about to lay the page out
+      };
+      // Nothing new on it: the card stays as it is, also under your finger.
+      if (old && this.sig === sig) return old.parentElement === parent ? undefined : place(old);
       this.sig = sig;
       const { h } = this.ctx;
       const card = h('section', { class: 'tssp-pass-card', 'aria-label': 'Enroll for your pass' },
@@ -749,8 +767,7 @@
               : ['TS+ could not read your pass times. ', h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => { location.hash = '#YStudent-apptTimes'; } }, 'Open My Appointment Times')])),
         list.map((c) => this.row(c)));
       if (old) old.remove();
-      if (before && before.parentElement === parent) parent.insertBefore(card, before);
-      else parent.prepend(card);
+      place(card);
     },
 
     row(c) {

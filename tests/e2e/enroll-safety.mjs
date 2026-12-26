@@ -304,6 +304,30 @@ const groups = {
   },
 
   // ---------- Two tabs ----------
+  // From a recording on a phone: "Remove" did nothing, twice. Another tab had its turn at storing and did not
+  // finish it (phones put tabs to sleep), and the pass times read meanwhile brought the class back.
+  async sleepingTab() {
+    const w = await world({ classes: [245, 246] });
+    const other = await w.tab();
+    await other.evaluate(() => { navigator.locks.request('tssp-passClasses', () => new Promise(() => {})); });
+    const rows = () => w.page.locator('.tssp-pass-row').count();
+    const list = () => w.sw.evaluate(async () => (await chrome.storage.local.get('passClasses')).passClasses.length);
+    // Pass times read again, with nothing new for the card: its buttons stay the ones under your finger.
+    const same = await w.page.evaluate(() => { window.was = document.querySelector('.tssp-pass-link'); return Boolean(window.was); });
+    await w.sw.evaluate(async () => { const { passTimes } = await chrome.storage.local.get('passTimes'); await chrome.storage.local.set({ passTimes: [...passTimes, { term: '2027/2028 fall', name: 'First Pass', opens: 1, closes: 2 }] }); });
+    await w.page.waitForTimeout(600);
+    check('the card is not drawn again when nothing on it changed', same && await w.page.evaluate(() => document.querySelector('.tssp-pass-link') === window.was));
+    await w.page.locator('.tssp-pass-link', { hasText: 'Remove' }).first().click();
+    await w.page.waitForTimeout(100);
+    const at100 = await rows();
+    await w.sw.evaluate(async () => { const { passTimes } = await chrome.storage.local.get('passTimes'); await chrome.storage.local.set({ passTimes: passTimes.map((p) => ({ ...p, closes: p.closes - 1000 })) }); });
+    await w.page.waitForTimeout(700);
+    check('"Remove" takes the class away at once, and it stays away while that is being stored', at100 === 1 && (await rows()) === 1 && (await list()) === 2, `${at100} ${await rows()} stored ${await list()}`);
+    await w.page.waitForTimeout(3500);
+    check('...which does not wait forever for a tab that is asleep', (await list()) === 1 && (await rows()) === 1, `${await rows()} stored ${await list()}`);
+    await w.ctx.close();
+  },
+
   async twoTabs() {
     const w = await world({ classes: [221], say: { 221: { loadMs: 400, answerMs: 1500 }, 151: { loadMs: 100 }, 152: { loadMs: 100 } } });
     const other = await w.tab();

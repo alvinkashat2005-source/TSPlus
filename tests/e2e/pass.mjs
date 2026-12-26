@@ -30,7 +30,8 @@ const check = (name, ok, extra = '') => {
 };
 let [sw] = ctx.serviceWorkers();
 if (!sw) sw = await ctx.waitForEvent('serviceworker');
-const stored = (key) => sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
+/** What is in storage; the page shows a change first and stores it a moment later. */
+const stored = async (key) => { await page.waitForTimeout(250); return sw.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key); };
 const setSettings = (patch) => sw.evaluate(async (p) => {
   const cur = (await chrome.storage.sync.get('settings')).settings || {};
   await chrome.storage.sync.set({ settings: Object.assign(cur, p) });

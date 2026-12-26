@@ -57,10 +57,12 @@ const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewp
 const LATER = 4070908800000;
 const pass = (term, opens = 1) => [{ term, name: 'First Pass', opens, closes: LATER }];
 
-async function world({ passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
+/** `broken`: the lists of years and terms fail for this long at first. */
+async function world({ broken = 0, passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
   const { ctx, sw } = await launch({ timezoneId: 'America/Los_Angeles', ...options });
   await sw.evaluate((p) => chrome.storage.local.set({ passTimes: p, passTimesAt: { at: Date.now(), ok: true } }), passes);
   const searches = [];
+  let firstAsked = 0;
   const answer = (url) => {
     const u = decodeURIComponent(url);
     const rows = /YEARS/.test(u) ? years : /PERIODS/.test(u) ? PERIODS : null;
@@ -78,6 +80,10 @@ async function world({ passes = pass('2026/2027 winter'), years = YEARS, options
     const url = r.request().url();
     if (url.includes(DATA)) {
       const headers = { 'OData-Version': '4.0' };
+      if (broken && /YEARS|PERIODS/.test(`${url} ${r.request().postData() || ''}`)) {
+        firstAsked = firstAsked || Date.now();
+        if (Date.now() - firstAsked < broken) return r.fulfill({ status: 503, headers, contentType: 'application/json', body: '{"error":{"code":"503","message":"Not yet"}}' });
+      }
       if (/\$metadata/.test(url)) return r.fulfill({ headers, contentType: 'application/xml', body: metadata });
       if (/\$batch/.test(url)) {
         const parts = [...(r.request().postData() || '').matchAll(/^GET (\S+) HTTP/gm)].map((m) => `--b\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/json\r\nOData-Version: 4.0\r\n\r\n${JSON.stringify(answer(m[1]))}\r\n`);
@@ -174,6 +180,31 @@ const groups = {
     await w.p.waitForTimeout(4500);
     check('going back to a search you made keeps your quarter', mine === '2026,2' && /sap-iapp-state=/.test(at) && (await w.conditions()) === mine, `${at} ${mine} -> ${await w.values()} ${await w.conditions()}`);
     await w.ctx.close();
+  },
+  async slowStart() {
+    // From a recording on a phone: the first time the page opened, both boxes stayed empty.
+    const w = await world({ broken: 900 });
+    await w.open();
+    const v = await w.filled(9000);
+    check('when TSS cannot say its terms yet, they are filled in as soon as it can', v === '2026/2027 | Winter Quarter' && (await w.conditions()) === '2026,3', `${v} ${await w.conditions()}`);
+    await w.ctx.close();
+    const x = await world();
+    await x.p.addInitScript((b) => { // TSS clears the boxes once, right after they are filled
+      const t = setInterval(() => {
+        const bar = window.sap && sap.ui.require && sap.ui.require('sap/ui/core/Element') && sap.ui.require('sap/ui/core/Element').registry.get(b);
+        if (!bar || ['AcademicYear', 'AcademicPeriod'].some((n) => !(bar.getConditions()[n] || []).length)) return;
+        clearInterval(t);
+        window.cleared = true;
+        const api = (() => { let v = bar; while (!v.getController) v = v.getParent(); return v.getController().getExtensionAPI(); })();
+        api.setFilterValues('AcademicYear', 'EQ', []);
+        api.setFilterValues('AcademicPeriod', 'EQ', []);
+      }, 5);
+    }, BAR);
+    await x.open();
+    await x.p.waitForFunction(() => window.cleared, null, { timeout: 15000 }).catch(() => {});
+    await x.p.waitForTimeout(3000);
+    check('...and again when TSS clears them while it opens', (await x.p.evaluate(() => window.cleared)) === true && (await x.conditions()) === '2026,3', await x.conditions());
+    await x.ctx.close();
   },
   async passes() {
     const w = await world({ passes: pass('2026/2027 spring', LATER - 1000), options: { viewport: { width: 412, height: 780 }, hasTouch: true, args: ['--touch-events=enabled'] } });

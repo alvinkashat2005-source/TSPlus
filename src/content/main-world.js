@@ -233,49 +233,77 @@
    */
   const TERM_BAR = /^customer\.schedule\.soc\..*--fe::FilterBar::YUCSD_CON_MODULE$/;
   const RESTORE_MS = 2000; // coming back to a search: TSS has this long to put its filters back
+  // While TSS is still putting the page together this can fail (seen on a phone, on the first visit), so it tries again.
+  const TRY_AGAIN_MS = [300, 700, 1500, 3000];
+  const WATCH_MS = 1500; // once filled in, the boxes are watched this long, in case TSS clears them
+  const TERM_FIELDS = ['AcademicYear', 'AcademicPeriod'];
+  const later = (ms) => new Promise((done) => { setTimeout(done, ms); });
   const termBars = new WeakSet();
   let cameBack = /sap-iapp-state=/.test(location.hash);
   window.addEventListener('hashchange', (e) => {
     const to = new URL(e.newURL).hash;
     if (appOf(new URL(e.oldURL).hash) !== SCHEDULE && appOf(to) === SCHEDULE) cameBack = /sap-iapp-state=/.test(to);
   });
+
+  /** One try. True when there is nothing more to do: filled, someone else's values are there, or TSS does not offer the quarter. */
+  async function fillTerm(bar, { year, session }, mayStill, seen) {
+    const set = (n) => (bar.getConditions()[n] || []).length > 0;
+    const shown = (n) => document.getElementById(`${bar.getId()}::FilterField::${n}-inner-inner`)?.value || '';
+    // Once TS+ has filled them, their text says nothing: it can stay in the box when TSS has taken the value away.
+    const taken = () => TERM_FIELDS.some((n) => set(n) || (!seen.filled && shown(n)));
+    if (taken()) return true;
+    const meta = bar.getModel().getMetaModel();
+    /** The key of the one value TSS offers in a box whose text fits; '' for none. */
+    const keyOf = async (name, fits) => {
+      const info = Object.values(await meta.requestValueListInfo(`/YUCSD_CON_MODULE/${name}`, true))[0];
+      const { ValueListProperty: prop } = info.Parameters.find((p) => p.LocalDataProperty && p.LocalDataProperty.$PropertyPath === name);
+      const rows = (await info.$model.bindList(`/${info.CollectionPath}`).requestContexts(0, 200)).map((r) => r.getObject());
+      if (!rows.length) throw new Error('no values yet');
+      const keys = new Set(rows.filter((r) => Object.values(r).some((v) => typeof v === 'string' && fits(v.trim()))).map((r) => r[prop]));
+      return keys.size === 1 ? [...keys][0] : '';
+    };
+    const [y, term] = await Promise.all([
+      keyOf('AcademicYear', (v) => v.replace(/\s/g, '') === year || v === year.slice(0, 4)),
+      keyOf('AcademicPeriod', (v) => new RegExp(`^${session}( quarter)?$`, 'i').test(v))
+    ]);
+    if (!y || !term || !mayStill() || taken()) return true;
+    let view = bar;
+    while (view && !view.getController) view = view.getParent();
+    const api = view.getController().getExtensionAPI();
+    seen.filled = true;
+    await api.setFilterValues('AcademicYear', 'EQ', y);
+    await api.setFilterValues('AcademicPeriod', 'EQ', term);
+    for (const until = Date.now() + WATCH_MS; Date.now() < until;) {
+      await later(150);
+      if (mayStill() && !TERM_FIELDS.some(set)) return false;
+    }
+    return true;
+  }
+
   document.addEventListener('tssplus:fill-term', async (e) => {
+    let hands = false; // you are in one of the two boxes: from then on they are yours
+    const yours = (ev) => { if (ev.target.closest && ev.target.closest('[id*="FilterField::Academic"]')) hands = true; };
     try {
-      const { year, session } = JSON.parse(e.detail);
+      const want = JSON.parse(e.detail);
       const bar = Object.values(sap.ui.require('sap/ui/core/Element').registry.filter((el, id) => TERM_BAR.test(id)))[0];
       if (!bar || termBars.has(bar)) return;
       termBars.add(bar);
-      const boxes = () => ['AcademicYear', 'AcademicPeriod'].map((n) => document.getElementById(`${bar.getId()}::FilterField::${n}-inner-inner`));
-      const empty = () => {
-        const set = bar.getConditions();
-        return !bar.bIsDestroyed && boxes().every((b) => b && !b.value) && !['AcademicYear', 'AcademicPeriod'].some((n) => (set[n] || []).length);
-      };
+      window.addEventListener('pointerdown', yours, true);
+      window.addEventListener('keydown', yours, true);
+      const mayStill = () => !hands && !bar.bIsDestroyed && appOf(location.hash) === SCHEDULE;
+      const seen = { filled: false };
       const back = cameBack;
       await bar.initialized();
-      if (back) await new Promise((done) => { setTimeout(done, RESTORE_MS); });
-      if (!empty()) return;
-      const model = bar.getModel();
-      const meta = model.getMetaModel();
-      /** The key of the one value TSS offers in a box whose text fits. */
-      const keyOf = async (name, fits) => {
-        const info = Object.values(await meta.requestValueListInfo(`/YUCSD_CON_MODULE/${name}`, true))[0];
-        const { ValueListProperty: prop } = info.Parameters.find((p) => p.LocalDataProperty && p.LocalDataProperty.$PropertyPath === name);
-        const rows = await info.$model.bindList(`/${info.CollectionPath}`).requestContexts(0, 200);
-        const keys = new Set(rows.map((r) => r.getObject()).filter((r) => Object.values(r).some((v) => typeof v === 'string' && fits(v.trim()))).map((r) => r[prop]));
-        return keys.size === 1 ? [...keys][0] : '';
-      };
-      const [y, term] = await Promise.all([
-        keyOf('AcademicYear', (v) => v.replace(/\s/g, '') === year || v === year.slice(0, 4)),
-        keyOf('AcademicPeriod', (v) => new RegExp(`^${session}( quarter)?$`, 'i').test(v))
-      ]);
-      if (!y || !term || !empty() || appOf(location.hash) !== SCHEDULE) return;
-      let view = bar;
-      while (view && !view.getController) view = view.getParent();
-      const api = view.getController().getExtensionAPI();
-      await api.setFilterValues('AcademicYear', 'EQ', y);
-      await api.setFilterValues('AcademicPeriod', 'EQ', term);
+      if (back) await later(RESTORE_MS);
+      for (const wait of [...TRY_AGAIN_MS, 0]) {
+        if (!mayStill() || await fillTerm(bar, want, mayStill, seen).catch(() => false)) return;
+        await later(wait);
+      }
     } catch (_) {
       /* not the page we know: the boxes stay as TSS made them */
+    } finally {
+      window.removeEventListener('pointerdown', yours, true);
+      window.removeEventListener('keydown', yours, true);
     }
   });
 

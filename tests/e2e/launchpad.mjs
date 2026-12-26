@@ -142,7 +142,8 @@ async function enrolling(kind) {
     await tap(yes).catch(() => {});
     await p.waitForFunction(() => /Added to pass/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 6000 }).catch(() => {});
   }
-  const list = await saved();
+  let list = await saved(); // the page shows a class first, and stores it a moment later
+  for (let i = 0; i < 20 && list.length < 3; i++) { await p.waitForTimeout(100); list = await saved(); }
   check(`${kind}, real controls: TSS's star asks about your pass, and saves nothing until you say so`, asks.join() === 'asked 0,asked 1,asked 2', asks.join());
   check(`${kind}, real controls: saying yes for each class saves it`, list.map((c) => c.code).sort().join() === 'ABC-125,ABC-130,ABC-131' && list.every((c) => c.grading === 'Letter Grade' && c.term === '2026/2027 winter'), JSON.stringify(list));
   await p.evaluate(() => { location.hash = '#YStudent-Overview'; });
