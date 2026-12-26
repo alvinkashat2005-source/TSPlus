@@ -8,29 +8,11 @@ TSS replaced the older student sites in July 2026. It is built on SAP Student Li
 
 ## Install
 
-### Chrome, Edge, Brave (desktop)
+**Chrome, Edge, Brave and other Chrome-based browsers (computer):** [get TS+ from the Chrome Web Store](https://chromewebstore.google.com/detail/pcfdiodfniiefmankdkjmkieofdcjhli). A page opens that says what TS+ does with your information. Press **Agree and turn on**: TS+ stays off until you do.
 
-1. Download or clone this repo.
-2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick this folder (the one with `manifest.json`).
-4. A page opens that says what TS+ does with your information. Press **Agree and turn on**: TS+ stays off until you do.
-5. Pin the **TS+** icon, then open TSS.
+**Firefox (computer and Android phone):** [get TS+ from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ts-tss-plus/).
 
-### Firefox (desktop), for testing
-
-1. Run `npm run build`. This creates `dist/firefox` (Firefox needs its own manifest).
-2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and pick `dist/firefox/manifest.json`.
-3. Temporary add-ons are removed when Firefox closes. For a permanent install, the add-on has to be signed by Mozilla (below).
-
-### Firefox for Android
-
-Firefox for Android only installs add-ons signed by Mozilla, so it has to go through [addons.mozilla.org](https://addons.mozilla.org/developers/) (AMO):
-
-1. Run `npm run build` and `npm run lint:firefox` (should report 0 errors and 0 warnings).
-2. Create a free AMO developer account and upload `dist/tss-plus-firefox-<version>.zip`.
-   - **Listed**: public on AMO; mark it compatible with Android and anyone can install it from Firefox for Android's add-ons page.
-   - **Unlisted**: Mozilla signs it but does not publish it; you get a signed `.xpi` to share yourself. Good for private testing.
-3. Mozilla's review usually takes anywhere from minutes to a few days.
+Then open TSS and sign in as usual. If a link does not open yet, that store is still reviewing TS+. iPhones, iPads and Safari are not supported.
 
 On a phone, everything is built into TSS's own pages: search is the magnifier in TSS's top bar, and the settings are in TSS's own Settings, under TS+. The class planner shows one day at a time with a day picker, and buttons and inputs are sized for touch. Enrollment window reminders are hidden on Android, because Firefox for Android has no notifications for add-ons.
 
@@ -96,6 +78,11 @@ There are six settings, in TSS's own Settings (your initials > Settings > TS+) o
 The planner reads My Timetable through UI5's own API (`sap.ui.unified.CalendarAppointment` controls, via `src/content/main-world.js`), not the page layout, and turns the entries into weekly meetings (`classesFromAppointments` in `parse.js`). TSS can hold more than one quarter at once, so the planner splits the entries at breaks and uses the quarter under way (or the next one, during a break). Finals are left out even though TSS names them like classes: a 2:59 block, or a time that comes up in only one week, is an exam or a one-off. Readings a week or two apart add up, so a holiday does not drop a class; a class missing from a newer reading goes away. Typed-in meeting times understand day patterns (`MWF`, `TuTh`, `Mon, Wed`, `Mo We Fr`) and time ranges (`10:00a-10:50a`, `2:00 PM - 3:20 PM`, `11:00-12:20pm`). Academic History reads TSS's table rows and pop-ins.
 
 ## Testing
+
+To try a copy that is not from a store:
+
+- **Chrome:** open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and pick this folder (the one with `manifest.json`).
+- **Firefox on a computer:** run `npm run build`, open `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on** and pick `dist/firefox/manifest.json`. It goes away when Firefox closes.
 
 ```bash
 npm test              # parser unit tests (Node)
