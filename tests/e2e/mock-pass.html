@@ -29,6 +29,7 @@
   // localStorage.mockSay = { [class number]: {
   //   loadMs: the page takes this long; answerMs: TSS takes this long to answer a press;
   //   toast, box, buttons: what it then says; status: the Status field after that ('' for none);
+  //   full: the class is full and has a waitlist;
   //   warn: a warning box that follows the toast, as on a full class;
   //   already: the Status field from the start; grey: Enroll / Save is greyed out; greyAfterPick: ...from the grading pick on; greyMs: ...only for this long;
   //   oldPage: another class's page is still in the document, hidden, before this one } }
@@ -67,7 +68,7 @@
       (enrolled ? field('Status', status) : '') +
       '<div class="sapMVBox"><span class="sapMLabel"><bdi>Grading Option</bdi></span><div class="sapMHBox"><div class="sapMObjStatus"><span class="sapMObjStatusText">' + grading + '</span></div>' +
       (enrolled ? '' : '<button class="sapMBtnBase sapMBtn customEditBtn" id="grade-btn"><span class="sapUiIcon">arrow-down</span></button>') + '</div></div>' +
-      field('Academic Year &amp; Session', '2026/2027 - Winter Quarter') + field('Open Seats', '12') + '</div></div>' +
+      field('Academic Year &amp; Session', '2026/2027 - Winter Quarter') + (how(n).full && !enrolled ? field('Status', 'Waitlist Active') + field('Open Waitlist', '99') : field('Open Seats', '12')) + '</div></div>' +
       // 180 needs department approval: a red note and no Enroll / Save, only the star (as on the real page).
       (n === 180 ? '<div class="sapMMsgStrip sapMMsgStripError"><span class="sapUiPseudoInvisibleText">Message Strip Error</span><span class="sapMText">This section requires department approval to enroll. Please submit a Triton Enrollment Authorization request.</span></div>' : '') +
       '<section class="sapUxAPObjectPageFooter"><div class="sapMTB">' + (n === 180 ? '' : '<button class="sapMBtnBase sapMBtn' + (enrolled ? ' sapMBtnDisabled' : '') + '" id="enroll-btn"><span class="sapMBtnInner"><span class="sapMBtnContent"><bdi>Enroll / Save</bdi></span></span></button>') +

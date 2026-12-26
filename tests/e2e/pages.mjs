@@ -177,6 +177,23 @@ const { ctx, sw } = await launch();
   await dp.waitForFunction(() => document.querySelector('.tssp-filter-toggle'), null, { timeout: 5000 }).catch(() => {});
   check('computer: filters you left open stay open', (await readDesk()).shown.length === 14, JSON.stringify(await readDesk()));
   await dp.locator('.tssp-filter-toggle').click();
+  // SAP draws its filter bar several times in a row while the page opens, each time without the button and TS+'s marks.
+  const redrawn = await dp.evaluate(async () => {
+    const layout = document.getElementById('soc-layout');
+    const items = () => [...layout.children].filter((e) => e.classList.contains('sapUiAFLayoutItem') && !e.classList.contains('sapUiAFLayoutSpacer') && e.getClientRects().length).length;
+    const before = items();
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      document.querySelector('.tssp-filter-toggle')?.remove();
+      layout.removeAttribute('data-tssp-folded');
+      for (const e of layout.querySelectorAll('[data-tssp-hide]')) { for (const a of ['data-tssp-hide', 'data-tssp-prev-display']) e.removeAttribute(a); e.style.removeProperty('display'); }
+      await new Promise((z) => { requestAnimationFrame(z); }); // what the browser is about to show
+      seen.push(`${items()}${document.querySelector('.tssp-filter-toggle') ? '+button' : ''}`);
+      await new Promise((z) => { setTimeout(z, 25); });
+    }
+    return { before, seen };
+  });
+  check('computer: the filter bar drawn again by SAP never shows all its filters, or no button', redrawn.seen.every((x) => x === `${redrawn.before}+button`), JSON.stringify(redrawn));
   // SAP's shorthand in plain words
   await dp.evaluate(() => {
     const box = document.createElement('div');

@@ -157,6 +157,48 @@ const groups = {
     await w.ctx.close();
   },
 
+  // TSS's Enroll / Save on a full class puts you on its waitlist without asking.
+  async waitlistFirst() {
+    const warn = 'You are enrolled on the waitlist.';
+    const full = { ...FAST, full: true, warn, status: 'Waitlist Active' };
+    const w = await world({ classes: [252, 253, 254], say: { 251: full, 252: full, 253: { ...FAST }, 254: full } });
+    // Added while full: the page and the home page both say so.
+    await w.go(pkg(251), 1200);
+    const offer = await w.page.locator('.tssp-pass-save').textContent().catch(() => '');
+    await w.page.locator('.tssp-pass-savebtn').click();
+    await w.page.waitForFunction(() => /Added to pass/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});
+    const added = await w.page.locator('.tssp-pass-save').textContent().catch(() => '');
+    check('the page of a full class says it is about the waitlist', /join its waitlist \(it is full now\)/.test(offer) && /It is full now, so the button there says "Join waitlist"/.test(added), `${offer} / ${added}`);
+    await w.page.waitForTimeout(300);
+    await w.go('#Shell-home', 800);
+    const row = await w.row(251).textContent();
+    check('...and so does the home page, before you tap', (await w.row(251).locator('.tssp-pass-go').textContent()) === 'Join waitlist' && /this puts you on the waitlist/.test(row), row);
+    await w.row(251).locator('.tssp-pass-go').click();
+    const joined = await w.outcome(251);
+    check('"Join waitlist" joins it', joined.state === 'waitlisted' && (await w.pressed()).join() === '251', JSON.stringify([joined, await w.pressed()]));
+    // Full by the time you press Enroll: nothing is pressed until you say so.
+    await w.forget();
+    check('a class with seats when it was added still says Enroll', (await w.row(252).locator('.tssp-pass-go').textContent()) === 'Enroll');
+    await w.row(252).locator('.tssp-pass-go').click();
+    const stopped = await w.outcome(252);
+    check('Enroll on a class that filled up since: nothing is pressed, and it asks', stopped.state === 'full' && stopped.button === 'Join waitlist' && /full now\. Nothing was pressed/.test(stopped.text) && (await w.pressed()).length === 0, JSON.stringify([stopped, await w.pressed()]));
+    await w.row(252).locator('.tssp-pass-go').click();
+    await w.page.waitForFunction(() => [...document.querySelectorAll('.tssp-pass-row')].some((r) => /ABC-252/.test(r.textContent) && r.dataset.state === 'waitlisted'), null, { timeout: 25000 }).catch(() => {});
+    const then = await w.outcome(252, 300);
+    check('...then the second tap joins, once', then.state === 'waitlisted' && (await w.pressed()).join() === '252', JSON.stringify([then, await w.pressed()]));
+    // "Open and enroll" is an Enroll too.
+    await w.forget();
+    await w.openAndEnroll(254, full);
+    await w.page.waitForTimeout(3500);
+    check('"Open and enroll" on a class that is full by now presses nothing either', (await w.pressed()).length === 0 && /ABC-254: This class is full now\./.test(await w.toasts()), `${await w.pressed()} ${await w.toasts()}`);
+    // Seats again.
+    await w.sw.evaluate(async () => { const { passClasses } = await chrome.storage.local.get('passClasses'); await chrome.storage.local.set({ passClasses: passClasses.map((c) => (c.code === 'ABC-253' ? { ...c, full: true } : c)) }); });
+    await w.go(pkg(253), 1500);
+    await w.go('#Shell-home', 800);
+    check('a class that has seats again says Enroll once you have seen its page', (await w.row(253).locator('.tssp-pass-go').textContent()) === 'Enroll');
+    await w.ctx.close();
+  },
+
   async dropped() {
     const w = await world({ classes: [224, 225], say: { 224: FAST, 225: { ...FAST, answerMs: 4000 } } });
     await w.row(224).locator('.tssp-pass-go').click();

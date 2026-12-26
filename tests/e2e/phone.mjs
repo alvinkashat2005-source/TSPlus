@@ -92,7 +92,9 @@ import { launch, check, fail, done, shots } from './common.mjs';
     if (wait === 'plain') orig.setAttribute('src', 'https://tss.ucsd.edu/pics/aid.png');
     document.getElementById('card01').append(document.createComment('TSS redraws')); // UI5 touching the page
     await new Promise((r) => setTimeout(r, 1500));
-    return document.querySelector('#card01 [data-tssp-copy="Financial Aid"] img').getAttribute('src');
+    const now = () => document.querySelector('#card01 [data-tssp-copy="Financial Aid"] img').getAttribute('src');
+    for (let i = 0; i < 65 && now() !== 'https://tss.ucsd.edu/pics/aid.png'; i++) await new Promise((r) => setTimeout(r, 100)); // a busy machine takes its time to say a file is missing
+    return now();
   }, wait);
   const picSharp = await pic('sharp');
   const picPlain = await pic('plain');

@@ -52,6 +52,13 @@
       this.run = () => this.apply();
       this.phone.addEventListener('change', this.run);
       this.unsub = ctx.onMutations(this.run);
+      // SAP draws its filter bar several times while a page opens, each time without the button and with every
+      // filter back. This one does not wait its turn as onMutations does, so neither is ever seen.
+      this.bars = document.getElementsByClassName('sapUiMdcFilterBarBase');
+      this.plain = new WeakMap(); // filter bar -> its number of filters, when none of them folds
+      this.drawn = [];
+      this.barWatch = new MutationObserver(() => this.refold());
+      ctx.onReady(() => this.barWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tssp-folded', 'data-tssp-hide'] }));
       // Re-check when a filter loses focus: it may have been cleared.
       this.onFocusOut = () => setTimeout(this.run, 50);
       document.addEventListener('focusout', this.onFocusOut, true);
@@ -78,6 +85,7 @@
       removeEventListener('hashchange', this.onRoute);
       document.removeEventListener('focusin', this.onHeadFocus, true);
       this.unsub && this.unsub();
+      this.barWatch.disconnect();
       this.removeFilters();
       document.documentElement.classList.remove('tssp-tables', 'tssp-phonefit', 'tssp-autohead', 'tssp-headhidden');
       for (const a of ['data-tssp-wide', 'data-tssp-span', 'data-tssp-none', 'data-tssp-nolabel']) {
@@ -178,6 +186,23 @@
       for (const a of ['data-tssp-fit', 'data-tssp-drop']) document.querySelectorAll(`[${a}]`).forEach((el) => el.removeAttribute(a));
     },
 
+    /** Folds a filter bar SAP has just drawn again. At most 40 times in 5 seconds, should something else keep undoing it. */
+    refold() {
+      if (!this.bars.length) return;
+      const undone = [...this.bars].some((bar) => {
+        const layout = bar.querySelector('.sapUiAFLayout');
+        if (!layout || this.plain.get(bar) === layout.children.length) return false;
+        return !layout.hasAttribute('data-tssp-folded') || !bar.querySelector('.tssp-filter-toggle') ||
+          (!this.openBars.has(bar.id || 'filters') && !layout.querySelector(`[data-tssp-hide="${REASON}"]`));
+      });
+      if (!undone) return;
+      const now = Date.now();
+      this.drawn = this.drawn.filter((t) => now - t < 5000);
+      if (this.drawn.length >= 40) return;
+      this.drawn.push(now);
+      this.foldFilters();
+    },
+
     foldFilters() {
       for (const bar of document.querySelectorAll('.sapUiMdcFilterBarBase')) {
         const layout = bar.querySelector('.sapUiAFLayout');
@@ -197,6 +222,8 @@
           }
         }
         const extra = open ? items.filter((item) => !keepFilter(item)).length : folded;
+        if (extra) this.plain.delete(bar);
+        else this.plain.set(bar, layout.children.length);
         this.toggleButton(bar, layout, key, open, extra);
       }
     },

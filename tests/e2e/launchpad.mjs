@@ -75,7 +75,7 @@ const enrollPage = `sap.ui.define(['sap/ui/core/UIComponent', 'sap/uxap/ObjectPa
         d.open();
         setTimeout(() => ['Letter Grade', 'Pass/No Pass'].forEach((t) => list.addItem(new Item({ title: t }))), 400);
       } }));
-      const fields = new HBox({ wrap: 'Wrap', items: [field('Course', 'ABC-' + n), field('Credits', '4 units'), grading, field('Academic Year & Session', '2026/2027 - Winter Quarter')] });
+      const fields = new HBox({ wrap: 'Wrap', items: [...(n === 131 && !read('enrolled').includes(n) ? [field('Status', 'Waitlist Active')] : [field('Open Seats', '12')]), field('Course', 'ABC-' + n), field('Credits', '4 units'), grading, field('Academic Year & Session', '2026/2027 - Winter Quarter')] });
       const enrolled = () => { fields.addItem(field('Status', 'Enrolled')); enroll.setEnabled(false); };
       const enroll = new Button({ text: 'Enroll / Save', type: 'Emphasized', press: () => {
         keep('pressed', [...read('pressed'), n]);
@@ -173,6 +173,8 @@ async function enrolling(kind) {
   if (shots) await p.screenshot({ path: path.join(shots, `launchpad-enrolled-${kind}.png`) });
   const full = await outcome('ABC-130');
   check(`${kind}, real controls: a full class is not enrolled, with TSS's words`, full.state === 'fail' && /Class is full\./.test(full.text) && !(await saved()).find((c) => c.code === 'ABC-130').state, JSON.stringify(full));
+  const join = await row('ABC-131').locator('.tssp-pass-go').textContent();
+  check(`${kind}, real controls: a full class says "Join waitlist" before you tap`, join === 'Join waitlist', join);
   const wait = await outcome('ABC-131');
   check(`${kind}, real controls: a full class with a waitlist says "Waitlisted", though SAP's box is a warning`, wait.state === 'waitlisted' && /You are enrolled on the waitlist\./.test(wait.text) && (await saved()).find((c) => c.code === 'ABC-131').state === 'waitlisted', JSON.stringify(wait));
   await ctx.close();

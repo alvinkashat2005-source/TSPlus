@@ -17,6 +17,9 @@
  *   If TSS asks something (a dialog with a choice) or the hidden page does not
  *   load, TS+ stops and offers to open the page, where it can press Enroll / Save
  *   for you once it has loaded.
+ * - On a full class TSS's Enroll / Save puts you on the waitlist without asking. So the
+ *   button here says "Join waitlist" then, and an "Enroll" that finds the class full by
+ *   now presses nothing.
  *
  * Seen on the real site (phone): Enroll / Save showed a
  * "Processing your request. Please do not refresh or navigate away." dialog,
@@ -27,9 +30,9 @@
  * toast, then a warning box, "You are enrolled on the waitlist.", with OK.
  */
 (function () {
-  const CLASSES = 'passClasses'; // [{ key, hash, code, title, grading, term, termLabel, savedAt, state? }]
+  const CLASSES = 'passClasses'; // [{ key, hash, code, title, grading, term, termLabel, savedAt, state?, blocked?, full? }]
   const PASSES = 'passTimes'; // [{ term, name, opens, closes }]
-  const AUTO = 'passAuto'; // { key, at }: press Enroll / Save on this page once it loads (after "Open and enroll")
+  const AUTO = 'passAuto'; // { key, at, waitlist }: press Enroll / Save on this page once it loads (after "Open and enroll")
   const RUN_NAME = 'tssp-pass-run:'; // the hidden frame's window name
   const TIMES_NAME = 'tssp-pass-times:'; // the hidden frame that reads My Appointment Times
   const TIMES_AT = 'passTimesAt'; // { at, ok }: the last time TS+ read the pass times out of sight
@@ -40,6 +43,7 @@
   const ENROLL_RE = /^(enrol|book(?!mark))/i;
   const DONE_RE = /^(enrolled|wait ?listed|booked|registered)\b/i;
   const doneAs = (status) => (/wait/i.test(status) ? 'waitlisted' : 'enrolled'); // what a DONE_RE status is
+  const FULL = 'This class is full now. Nothing was pressed. "Join waitlist" puts you on its waitlist.';
   const BUSY_TEXT = /processing your request|please wait|do not refresh/i;
   const LOAD_MS = 60000; // the page has this long to show Enroll / Save
   const GREY_MS = 10000; // Enroll / Save greyed out this long: TSS is not letting you
@@ -130,10 +134,13 @@
     const foot = page.querySelector(FOOTER);
     const status = field(/^status$/i)?.value || '';
     const enabled = Boolean(btn) && !btn.classList.contains('sapMBtnDisabled') && !btn.disabled;
+    // Full: Status "Waitlist Active" and no Open Seats (seen on the real site). Undefined while the page does not say.
+    const seats = field(/^open seats?$/i)?.value || '';
+    const full = /^wait ?list active/i.test(status) ? true : /^\d+$/.test(seats) ? Number(seats) === 0 : undefined;
     // Once you are in a class, TSS offers Drop.
     const drop = Boolean(foot) && [...foot.querySelectorAll('button.sapMBtn')].some((b) => /^drop\b/i.test(words(b)) && !b.classList.contains('sapMBtnDisabled') && onScreen(b));
     return {
-      btn, head, page, foot, enabled, status, drop,
+      btn, head, page, foot, enabled, status, drop, full,
       // 'enrolled' or 'waitlisted' when the page says you are in the class, by its Status field or by offering only Drop.
       inAs: DONE_RE.test(status) ? doneAs(status) : drop && !enabled ? doneAs(status) : '',
       // Which class it is, as far as the page says; not its seats or status, which change.
@@ -197,6 +204,7 @@
    * A run belongs to one class (`key`, from its address, and its course `code`): it
    * presses nothing on any other page, and ends when the address leaves the class.
    * `isLast(page)`: is this still the class that was on screen before?
+   * `waitlist`: you know it is full and want its waitlist; without that, a full class ends the run as 'full'.
    *
    * TSS shows a grading option on the page but refuses to enroll until one is
    * picked in its "Select Grading Option" dialog ("You must select a valid
@@ -204,7 +212,7 @@
    * TS+ opens that dialog with TSS's arrow and picks the saved option (or the one
    * the page shows) the way a tap would.
    */
-  function runHere(tell, { key, code = '', grading = '', isLast = () => false }) {
+  function runHere(tell, { key, code = '', grading = '', waitlist = false, isLast = () => false }) {
     const { enrollAnswer, answerLost } = globalThis.TSSPlusParse;
     /** What TSS's words after the press come to; '' when they leave it open, as a broken connection does. */
     const verdict = (words) => (answerLost(words) && enrollAnswer(words) === 'fail' ? '' : enrollAnswer(words));
@@ -311,6 +319,7 @@
     };
     const pressEnroll = (p) => {
       if (!here()) return left();
+      if (p.full && !waitlist) return finish('full', FULL);
       to('pressed');
       tell('pressed', '');
       return press(p.btn);
@@ -382,6 +391,7 @@
       }
       answers(); // something TSS said while loading (a hold, a closed pass)
       if (finished) return;
+      if (p.full && !waitlist) return finish('full', FULL);
       if (p.gradingBtn) {
         want = want || gradeKey(p.grading);
         to('grading');
@@ -641,6 +651,10 @@
       if (saved && (saved.blocked || '') !== blocked && p.code) {
         return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, blocked } : c)));
       }
+      // Full, or not any more: what the button on the home page does.
+      if (saved && p.full !== undefined && Boolean(saved.full) !== p.full) {
+        return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, full: p.full } : c)));
+      }
       // Saved while TSS was still filling the page, without its grading option: now it is there.
       if (saved && !gradeName(saved.grading) && p.grading) {
         return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, grading: p.grading } : c)));
@@ -648,14 +662,14 @@
       this.watchStar(key, hash, p, saved);
       const term = this.ctx.parse.termKey(p.termLabel);
       const pass = this.ctx.parse.passFor(this.passes, term);
-      const sig = `${key}|${Boolean(saved)}|${blocked}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
+      const sig = `${key}|${Boolean(saved)}|${blocked}|${p.full}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
       if (old && old.dataset.sig === sig && p.head.contains(old)) return;
       const { h } = this.ctx;
       const where = (pass.open ? 'on your home page now: your pass is open.'
         : pass.next ? `on your home page when your pass opens, ${when(pass.next.opens)}.`
           : 'on your home page.') +
-        (blocked ? ' TSS does not offer Enroll / Save here yet (see its note); Enroll on the home page works once it does.' : '');
-      const note = saved ? `It is ${where}` : `${this.ctx.isTouch() ? 'One tap' : 'One click'} to enroll from your home page when your pass opens.`;
+        (blocked ? ' TSS does not offer Enroll / Save here yet (see its note); Enroll on the home page works once it does.' : p.full ? ' It is full now, so the button there says "Join waitlist".' : '');
+      const note = saved ? `It is ${where}` : `${this.ctx.isTouch() ? 'One tap' : 'One click'} to ${p.full ? 'join its waitlist (it is full now)' : 'enroll'} from your home page when your pass opens.`;
       const el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
         saved
           ? h('div', { class: 'tssp-pass-saved' }, h('span', { class: 'tssp-pass-tick', 'aria-hidden': 'true' }), 'Added to pass')
@@ -694,7 +708,7 @@
     save(key, hash) {
       const p = readPage();
       if (!p) return;
-      const item = { key, hash: cleanHash(hash), code: p.code, title: p.title, grading: p.grading, blocked: firstSentence(p.btn ? '' : p.blockedBy),
+      const item = { key, hash: cleanHash(hash), code: p.code, title: p.title, grading: p.grading, blocked: firstSentence(p.btn ? '' : p.blockedBy), full: Boolean(p.full),
         termLabel: p.termLabel, term: this.ctx.parse.termKey(p.termLabel), savedAt: Date.now() };
       this.saveClasses((list) => [...list.filter((c) => c.key !== key), item]);
     },
@@ -724,7 +738,7 @@
           if (BUSY_STATES.includes(state)) return;
           over(state, msg);
           done();
-        }, { key, code: item.code, grading: item.grading, isLast: (p) => this.isLast(p) });
+        }, { key, code: item.code, grading: item.grading, waitlist: Boolean(auto.waitlist), isLast: (p) => this.isLast(p) });
       }), { ms: PRESS_BY_MS, run: () => over('fail', OTHER_TAB) });
     },
 
@@ -781,8 +795,8 @@
       const openPress = state === 'ask';
       const openOnly = ['choose', 'signin', 'unknown'].includes(state);
       const retry = ['fail', 'blocked', 'noload', 'noframe', 'stopped'].includes(state);
-      const label = { queued: 'Waiting...', loading: 'Opening...', grading: 'Enrolling...', pressed: 'Enrolling...', waitlisted: 'Waitlisted' }[state] ||
-        (ok ? 'Enrolled' : openPress || openOnly ? 'Open' : retry ? 'Try again' : 'Enroll');
+      const label = { queued: 'Waiting...', loading: 'Opening...', grading: c.full ? 'Joining...' : 'Enrolling...', pressed: c.full ? 'Joining...' : 'Enrolling...', waitlisted: 'Waitlisted' }[state] ||
+        (ok ? 'Enrolled' : openPress || openOnly ? 'Open' : retry ? 'Try again' : c.full ? 'Join waitlist' : 'Enroll');
       const said = run && run.text;
       const grade = gradeName(c.grading);
       return h('div', { class: 'tssp-pass-row', 'data-state': state || 'ready' },
@@ -793,7 +807,8 @@
           onclick: () => (openPress || openOnly ? this.open(c, openPress) : this.enroll(c)) },
         busy ? h('span', { class: 'tssp-pass-spin', 'aria-hidden': 'true' }) : null, label),
         said ? h('div', { class: 'tssp-pass-said', role: 'status' }, said)
-          : c.blocked && !ok ? h('div', { class: 'tssp-pass-blocked' }, `Last checked: ${c.blocked}`) : null,
+          : c.blocked && !ok ? h('div', { class: 'tssp-pass-blocked' }, `Last checked: ${c.blocked}`)
+            : c.full && !ok && !busy ? h('div', { class: 'tssp-pass-blocked' }, 'Full when last checked, so this puts you on the waitlist.') : null,
         h('div', { class: 'tssp-pass-links' },
           retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
           busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key) }, ok ? 'Done' : 'Remove')));
@@ -801,7 +816,7 @@
 
     /** Opens the class's enrollment page in this tab; with `andPress`, TS+ presses Enroll / Save there once it loads. */
     async open(c, andPress) {
-      if (andPress) await this.ctx.store.set(AUTO, { key: c.key, at: Date.now() });
+      if (andPress) await this.ctx.store.set(AUTO, { key: c.key, at: Date.now(), waitlist: Boolean(c.full) }); // full as the button said it, not as the page is about to
       this.runs.delete(c.key);
       location.hash = c.hash;
     },
@@ -835,8 +850,8 @@
       this.ctx.oneTab(RUN_LOCK, () => new Promise((free) => {
         if (this.current !== run) return free(); // turned off while waiting
         const id = this.ctx.uid();
-        // The frame's name carries the job: which run it is, the class, and the grading option to pick.
-        const frame = this.ctx.h('iframe', { name: RUN_NAME + [id, c.key, c.code || '', c.grading || ''].map(encodeURIComponent).join('|'),
+        // The frame's name carries the job: which run it is, the class, the grading option to pick, and whether its waitlist will do.
+        const frame = this.ctx.h('iframe', { name: RUN_NAME + [id, c.key, c.code || '', c.grading || '', c.full ? 'waitlist' : ''].map(encodeURIComponent).join('|'),
           title: 'TS+ enrolling', 'aria-hidden': 'true', tabindex: '-1', class: 'tssp-pass-frame',
           src: `${location.origin}${location.pathname}${location.search}#${c.hash}` });
         run.end = (keepMs) => {
@@ -874,6 +889,7 @@
     finish(c, state, msg) {
       const ok = ['enrolled', 'waitlisted', 'done'].includes(state);
       if (ok && c.key) this.saveClasses((list) => list.map((x) => (x.key === c.key ? { ...x, state: state === 'waitlisted' ? state : 'enrolled' } : x)));
+      if (state === 'full' && c.key) this.saveClasses((list) => list.map((x) => (x.key === c.key ? { ...x, full: true } : x)));
       if (c.key) this.setRun(c.key, state, msg);
       const card = document.querySelector('.tssp-pass-card');
       if (!card || !this.ctx.isVisible(card)) {
@@ -885,7 +901,7 @@
     // ---------- Inside the hidden frame ----------
 
     runner() {
-      const [id, key, code, grading] = window.name.slice(RUN_NAME.length).split('|').map(decodeURIComponent);
+      const [id, key, code, grading, waitlist] = window.name.slice(RUN_NAME.length).split('|').map(decodeURIComponent);
       const tell = (state, msg) => {
         try {
           window.parent.postMessage({ tsspPass: id, state, text: msg || '' }, 'https://tss.ucsd.edu');
@@ -894,7 +910,7 @@
         }
       };
       this.ctx.onReady(() => {
-        this.stopRun = runHere(tell, { key, code, grading });
+        this.stopRun = runHere(tell, { key, code, grading, waitlist: waitlist === 'waitlist' });
       });
     }
   });
