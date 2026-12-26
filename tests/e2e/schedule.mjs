@@ -57,8 +57,8 @@ const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewp
 const LATER = 4070908800000;
 const pass = (term, opens = 1) => [{ term, name: 'First Pass', opens, closes: LATER }];
 
-/** `broken`: the lists of years and terms fail for this long at first; `silent`: they never answer. */
-async function world({ broken = 0, silent = false, passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
+/** `broken`: the lists of years and terms fail for this long at first; `silent`: they never answer; `slow`: they take this long. */
+async function world({ broken = 0, silent = false, slow = 0, passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
   const { ctx, sw } = await launch({ timezoneId: 'America/Los_Angeles', ...options });
   await sw.evaluate((p) => chrome.storage.local.set({ passTimes: p, passTimesAt: { at: Date.now(), ok: true } }), passes);
   const searches = [];
@@ -76,9 +76,10 @@ async function world({ broken = 0, silent = false, passes = pass('2026/2027 wint
     if (/YUCSD_CON_MODULE/.test(u)) searches.push(u);
     return { '@odata.context': '$metadata', '@odata.count': 1, value: [{ AcademicYear: '2026', AcademicPeriod: '3', ModuleID: '1', YearText: '2026/2027', PeriodText: 'Winter Quarter', CourseTitle: 'Example Studies' }] };
   };
-  await ctx.route('https://tss.ucsd.edu/**', (r) => {
+  await ctx.route('https://tss.ucsd.edu/**', async (r) => {
     const url = r.request().url();
     if (url.includes(DATA)) {
+      if (slow && /YEARS|PERIODS/.test(`${url} ${r.request().postData() || ''}`)) await new Promise((z) => { setTimeout(z, slow); });
       const headers = { 'OData-Version': '4.0' };
       if (silent && /YEARS|PERIODS/.test(`${url} ${r.request().postData() || ''}`)) return undefined;
       if (broken && /YEARS|PERIODS/.test(`${url} ${r.request().postData() || ''}`)) {
@@ -252,6 +253,35 @@ const groups = {
     const again = await w.filled(9000);
     check('...and after reloading it', again === '2026/2027 | Spring Quarter', again);
     await w.ctx.close();
+  },
+  // From a recording of the real site: TSS looks up its own quarter while the page opens and stores it in the filter bar,
+  // where the boxes do not show it. They stayed blank on the first visit, when that came before TSS's lists.
+  async tssStoresItsOwn() {
+    const tss = (year, term, after) => (w) => w.p.addInitScript(([b, y, t, ms]) => {
+      const look = setInterval(() => {
+        const bar = window.sap && sap.ui.require && sap.ui.require('sap/ui/core/Element') && sap.ui.require('sap/ui/core/Element').registry.get(b);
+        if (!bar) return;
+        clearInterval(look);
+        const is = (v) => [{ operator: 'EQ', values: [v], isEmpty: null, validated: 'Validated' }];
+        bar.initialized().then(() => setTimeout(() => { bar.setFilterConditions({ ...bar.getFilterConditions(), AcademicYear: is(y), AcademicPeriod: is(t) }); window.tssStored = true; }, ms));
+      }, 1);
+    }, [BAR, year, term, after]).then(() => w);
+    const goes = (name) => async (w) => {
+      await w.open();
+      await w.filled(9000);
+      await w.p.waitForFunction(() => window.tssStored, null, { timeout: 9000 }).catch(() => {});
+      await w.p.waitForTimeout(2500);
+      const [v, c] = [await w.values(), await w.conditions()];
+      await w.p.locator(`[id="${BAR}-btnSearch"]`).click();
+      await w.p.waitForFunction(() => /Example Studies/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
+      check(name, v === '2026/2027 | Winter Quarter' && c === '2026,3' && w.searches.length > 0 && w.searches.every((s) => /AcademicYear eq '2026' and AcademicPeriod eq '3'/.test(s)), `${v} ${c} ${w.searches.length} ${await w.p.evaluate(() => document.documentElement.getAttribute('data-tssp-term'))}`);
+      await w.ctx.close();
+    };
+    await Promise.all([
+      world({ slow: 500 }).then(tss('2026', '3', 0)).then(goes('TSS stores its quarter before the lists are there: the boxes show it')),
+      world({ slow: 500 }).then(tss('2025', '2', 0)).then(goes('...another quarter than yours: yours is shown and searched')),
+      world().then(tss('2025', '2', 900)).then(goes('...and when TSS stores it after yours is filled in'))
+    ]);
   },
   async passes() {
     const w = await world({ passes: pass('2026/2027 spring', LATER - 1000), options: { viewport: { width: 412, height: 780 }, hasTouch: true, args: ['--touch-events=enabled'] } });

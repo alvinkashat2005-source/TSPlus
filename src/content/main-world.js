@@ -231,10 +231,14 @@
    * The values go in with the call SAP has for apps to do this (ListReport ExtensionAPI, setFilterValues), and come from
    * the lists TSS offers in the two boxes. Nothing is searched. Once each time the page opens, and only while both are empty.
    *
-   * The first time after TSS starts, a step of this can fail, or never answer at all (seen on a phone: the lists came, and
-   * nothing after them; from then on they are kept, and it works). SAP also does such changes one after another, so one that
-   * hangs holds up the rest. So every step has a time limit, the boxes themselves are the second way in, and it is tried again.
-   * What happened is on <html data-tssp-term> for the collector.
+   * TSS looks up its own quarter as the page opens and puts it in the filter bar's stored conditions, where the boxes do not
+   * show it: they stay blank until you search. (Recorded on the real site: whenever that came before TSS's lists, as on the
+   * first visit after TSS starts, TS+ took the boxes for filled and left them blank.) So what counts is what the boxes hold,
+   * and it is done once both agree.
+   *
+   * A step can also fail or never answer, and SAP does such changes one after another, so one that hangs holds up the rest.
+   * So every step has a time limit, the boxes themselves are the second way in, and it is tried again. What happened is on
+   * <html data-tssp-term> for the collector.
    */
   const TERM_BAR = /^customer\.schedule\.soc\..*--fe::FilterBar::YUCSD_CON_MODULE$/;
   const TERM_FIELDS = ['AcademicYear', 'AcademicPeriod'];
@@ -284,8 +288,13 @@
     const findBar = () => Object.values(Element().registry.filter((el, id) => TERM_BAR.test(id)))[0];
     let bar = null;
     let filled = false;
-    const set = (n) => (bar.getConditions()[n] || []).length > 0;
-    const both = () => TERM_FIELDS.every(set);
+    let values = null; // { AcademicYear: "2026", AcademicPeriod: "3" }, once known
+    const field = (n) => Element().registry.get(`${bar.getId()}::FilterField::${n}`);
+    const keyIn = (conditions) => (conditions || []).map((c) => c.values[0]).join();
+    const stored = (n) => keyIn(bar.getConditions()[n]); // what TSS searches with
+    const inBox = (n) => keyIn(field(n) && field(n).getConditions());
+    const right = (n) => stored(n) === values[n] && inBox(n) === values[n];
+    const both = () => TERM_FIELDS.every(right);
     const shown = (n) => document.getElementById(`${bar.getId()}::FilterField::${n}-inner-inner`)?.value || '';
     const mayStill = () => visit === termVisit && appOf(location.hash) === SCHEDULE && !bar.bIsDestroyed && !termBars.has(bar);
     // You are in one of the two boxes: from then on they are yours.
@@ -305,7 +314,8 @@
       await within(STEP_MS, bar.initialized()).catch((err) => note(`not ready: ${err.message}`));
       if (!mayStill()) return true;
       // Once TS+ has filled them, their text says nothing: it can stay in the box when TSS has taken the value away.
-      if (!filled && TERM_FIELDS.some((n) => set(n) || shown(n))) { note('already there'); return true; }
+      const taken = () => !filled && TERM_FIELDS.some((n) => inBox(n) || shown(n));
+      if (taken()) { note('already there'); return true; }
       let keys;
       let known = true;
       try {
@@ -319,14 +329,15 @@
         keys = { y: want.year.slice(0, 4), term: TERM_KEYS[want.session] };
         if (!keys.term) return false;
       }
-      if (!mayStill() || (!filled && TERM_FIELDS.some((n) => set(n) || shown(n)))) return true;
+      if (!mayStill() || taken()) return true;
       filled = true;
-      const values = { AcademicYear: keys.y, AcademicPeriod: keys.term };
+      if (TERM_FIELDS.some(stored)) note(`kept by TSS: ${TERM_FIELDS.map(stored).join(' ')}`);
+      values = { AcademicYear: keys.y, AcademicPeriod: keys.term };
       if (known) try {
         let view = bar;
         while (view && !view.getController) view = view.getParent();
         const api = view.getController().getExtensionAPI();
-        for (const n of TERM_FIELDS) if (!set(n)) await within(STEP_MS, api.setFilterValues(n, 'EQ', values[n]));
+        for (const n of TERM_FIELDS) if (!right(n)) await within(STEP_MS, api.setFilterValues(n, 'EQ', values[n]));
         note(`set: ${both()}`);
       } catch (err) {
         note(`set: ${err.message}`);
@@ -335,14 +346,14 @@
       if (!both()) {
         // As if picked in the box itself, with its words, so TSS is not asked for them.
         const words = { AcademicYear: want.year, AcademicPeriod: `${want.session} Quarter` };
-        for (const n of TERM_FIELDS) if (!set(n)) Element().registry.get(`${bar.getId()}::FilterField::${n}`).setConditions([{ operator: 'EQ', values: [values[n], words[n]], isEmpty: null, validated: 'Validated' }]);
+        for (const n of TERM_FIELDS) if (!right(n)) field(n).setConditions([{ operator: 'EQ', values: [values[n], words[n]], isEmpty: null, validated: 'Validated' }]);
         await later(100);
         note(`boxes: ${both()}`);
       }
       for (const until = Date.now() + WATCH_MS; Date.now() < until;) {
         await later(150);
         if (!mayStill()) return true;
-        if (!both()) return note('cleared');
+        if (!both()) return note(`changed: ${TERM_FIELDS.map((n) => `${stored(n)}/${inBox(n)}`).join(' ')}`);
       }
       note('done');
       return true;
