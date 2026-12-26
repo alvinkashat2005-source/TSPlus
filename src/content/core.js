@@ -278,7 +278,7 @@
 
   /*
    * The browser can update TS+ while a TSS tab is open. In Chrome the copy already in the tab goes on, cut off
-   * from what TS+ saves: a class you star is not kept and Enroll cannot finish. So it says so, once.
+   * from what TS+ saves: a class you add to your pass is not kept and Enroll cannot finish. So it says so, once.
    */
   const CUT_OFF_MS = 3000;
   const cutOff = () => !(globalThis.chrome && chrome.runtime && chrome.runtime.id);

@@ -125,19 +125,25 @@ async function enrolling(kind) {
   const tap = (loc) => (kind === 'phone' ? loc.tap() : loc.click());
   const saved = () => sw.evaluate(async () => (await chrome.storage.local.get('passClasses')).passClasses || []);
   await p.goto(`https://tss.ucsd.edu/fiori${pkg(125)}`);
-  await p.waitForFunction(() => /star/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 45000 }).catch(() => {});
+  await p.waitForFunction(() => /Add to pass/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 45000 }).catch(() => {});
   const hint = await p.locator('.tssp-pass-save').textContent({ timeout: 2000 }).catch(() => '');
-  check(`${kind}, real controls: TS+ sees TSS's star on the enrollment page`, /star to wishlist/.test(hint), hint);
+  check(`${kind}, real controls: the enrollment page has "Add to pass"`, /^Add to pass/.test(hint), hint);
   const star = p.locator('.sapUxAPObjectPageFooter button:not(.sapMTBHiddenElement):has(.sapUiIcon)');
+  const asks = [];
   for (const n of [125, 130]) {
     await p.evaluate((h) => { location.hash = h; }, pkg(n));
     await p.waitForFunction((x) => [...document.querySelectorAll('.sapMObjStatusText')].some((e) => e.textContent === `ABC-${x}`), n, { timeout: 15000 }).catch(() => {});
     await p.waitForTimeout(600);
     await tap(star);
-    await p.waitForFunction(() => /Wishlisted/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 6000 }).catch(() => {});
+    const yes = p.locator('.toast[data-id="pass-ask"] .btn', { hasText: 'Add to pass' });
+    await yes.waitFor({ timeout: 6000 }).catch(() => {});
+    asks.push(`${(await yes.count()) ? 'asked' : 'silent'} ${(await saved()).length}`);
+    await tap(yes).catch(() => {});
+    await p.waitForFunction(() => /Added to pass/.test(document.querySelector('.tssp-pass-save')?.textContent || ''), null, { timeout: 6000 }).catch(() => {});
   }
   const list = await saved();
-  check(`${kind}, real controls: starring two classes saves both`, list.map((c) => c.code).sort().join() === 'ABC-125,ABC-130' && list.every((c) => c.grading === 'Letter Grade' && c.term === '2026/2027 winter'), JSON.stringify(list));
+  check(`${kind}, real controls: TSS's star asks about your pass, and saves nothing until you say so`, asks.join() === 'asked 0,asked 1', asks.join());
+  check(`${kind}, real controls: saying yes for two classes saves both`, list.map((c) => c.code).sort().join() === 'ABC-125,ABC-130' && list.every((c) => c.grading === 'Letter Grade' && c.term === '2026/2027 winter'), JSON.stringify(list));
   await p.evaluate(() => { location.hash = '#YStudent-Overview'; });
   await p.waitForSelector('.tssp-pass-row', { timeout: 15000 }).catch(() => {});
   const row = (code) => p.locator('.tssp-pass-row', { hasText: code });

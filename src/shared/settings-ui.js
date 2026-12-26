@@ -13,7 +13,7 @@
     ] },
     { key: 'textScale', label: 'Text size', options: [[90, '90%'], [100, '100%'], [112, '112%'], [125, '125%'], [140, '140%']] },
     { key: 'mainCampusMode', label: 'Main campus mode', help: 'Hides the Extended Studies (DES) and UCSD Alumni cards. Turn off if you take DES courses.' },
-    { key: 'passEnroll', label: 'Enroll from the home page', help: 'Star classes on their enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
+    { key: 'passEnroll', label: 'Enroll from the home page', help: 'Press Add to pass on a class\'s enrollment page. When your pass opens, the home page lists them, each with an Enroll button that presses TSS\'s own Enroll / Save for you.' },
     { key: 'keepAlive', label: 'Keep me signed in', help: 'Keeps TSS from signing you out for being idle while it is open.' },
     { key: 'bookingReminders', label: 'Enrollment window reminders', help: 'A notification 15 minutes and 1 minute before each window you add below.', notify: true }
   ];

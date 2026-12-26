@@ -1,12 +1,12 @@
 /*
- * Pass enroll: wishlist classes before your enrollment pass, then enroll in
+ * Pass enroll: add classes to your enrollment pass beforehand, then enroll in
  * each with one tap on the home page once the pass opens.
  *
- * - TSS's star beside Enroll / Save is its wishlist. Starring a class on its
- *   enrollment page puts it on TS+'s list (the page's address, the course, its
- *   grading option and the term, in this browser only); unstarring takes it
- *   off; a class starred earlier joins when you open its page. Where TS+ cannot
- *   read a star, its own "Save for my pass" button does the same.
+ * - "Add to pass" on a class's enrollment page puts it on TS+'s list (the page's
+ *   address, the course, its grading option and the term, in this browser only).
+ * - TSS's star beside Enroll / Save is its wishlist, a separate thing: starring or
+ *   unstarring never changes TS+'s list. Right after you star a class, TS+ asks
+ *   whether to add it to your pass too.
  * - On My Appointment Times, TS+ notes when each pass opens and closes.
  * - On the home page, while a pass is open for a saved class's term (or when
  *   TS+ does not know the pass times yet), a card lists the saved classes, each
@@ -29,7 +29,6 @@
   const CLASSES = 'passClasses'; // [{ key, hash, code, title, grading, term, termLabel, savedAt, state? }]
   const PASSES = 'passTimes'; // [{ term, name, opens, closes }]
   const AUTO = 'passAuto'; // { key, at }: press Enroll / Save on this page once it loads (after "Open and enroll")
-  const DISMISSED = 'passDismissed'; // [key]: taken off the home card while still starred; not put back until starred again
   const RUN_NAME = 'tssp-pass-run:'; // the hidden frame's window name
   const TIMES_NAME = 'tssp-pass-times:'; // the hidden frame that reads My Appointment Times
   const TIMES_AT = 'passTimesAt'; // { at, ok }: the last time TS+ read the pass times out of sight
@@ -48,6 +47,9 @@
   const BUSY_MS = 150000; // ...or this long, while it says "Processing your request"
   const STATUS_MS = 2500; // after a success message, the Status field has this long to say "Waitlisted"
   const UNCLEAR_MS = 6000; // after an unclear one, this long to say either
+  const STAR_MS = 10000; // a star that fills this soon after you pressed something in the footer is yours, not TSS filling the page
+  const ASK_MS = 15000; // "Add it to your pass too?" stays this long
+  const FOOT_EVENTS = ['pointerdown', 'keydown'];
   const HELLO_MS = 25000; // no word at all from the hidden page by then: it did not load
   const AUTO_MS = 3 * 60000;
   const LAST_PAGE_MS = 10000; // going from class to class, TSS shows the last one at most this long
@@ -411,7 +413,7 @@
       this.queue = [];
       this.load();
       this.onStore = (changes, area) => {
-        if (area === 'local' && (changes[CLASSES] || changes[PASSES] || changes[DISMISSED])) this.load();
+        if (area === 'local' && (changes[CLASSES] || changes[PASSES])) this.load();
       };
       chrome.storage.onChanged.addListener(this.onStore);
       this.run = () => this.apply();
@@ -426,6 +428,8 @@
       };
       window.addEventListener('hashchange', this.onHash);
       window.addEventListener('hashchange', this.run);
+      this.onFoot = (e) => { if (e.target.closest?.(FOOTER)) this.footAt = Date.now(); };
+      FOOT_EVENTS.forEach((t) => window.addEventListener(t, this.onFoot, { capture: true, passive: true }));
       ctx.onReady(this.run);
     },
     stop() {
@@ -437,6 +441,8 @@
       clearInterval(this.timer);
       window.removeEventListener('hashchange', this.run);
       window.removeEventListener('hashchange', this.onHash);
+      FOOT_EVENTS.forEach((t) => window.removeEventListener(t, this.onFoot, true));
+      this.closeAsk();
       if (this.current) this.current.end();
       if (this.timesFrame) this.timesFrame.remove();
       this.timesFrame = null;
@@ -456,6 +462,7 @@
       if (!this.at || this.at.key !== key) {
         this.last = this.at && this.at.sig ? { sig: this.at.sig, until: Date.now() + LAST_PAGE_MS } : null;
         this.at = { key, sig: '' };
+        this.footAt = 0; // what you pressed there says nothing about this class's star
       }
       if (p && p.code && !this.isLast(p)) this.at.sig = p.sig;
     },
@@ -466,7 +473,6 @@
     async load() {
       this.classes = await this.ctx.store.get(CLASSES, []);
       this.passes = await this.ctx.store.get(PASSES, []);
-      this.dismissed = await this.ctx.store.get(DISMISSED, []);
       this.loaded = true;
       this.sig = null;
       this.apply();
@@ -483,6 +489,7 @@
       const hash = location.hash;
       if (/^#YStudent-apptTimes/i.test(hash)) this.readPasses();
       else this.refreshPasses();
+      if (this.asking && this.asking.key !== pageKey(hash)) this.closeAsk();
       if (pageKey(hash)) this.enrollPage(hash);
       else document.querySelectorAll('.tssp-pass-save').forEach((el) => el.remove());
       if (isHome(hash) && !pageKey(hash)) this.homeCard();
@@ -585,9 +592,10 @@
       if (!p || !p.head) return old && old.remove();
       this.autoEnroll(key);
       if (this.isLast(p)) return old && old.remove();
-      if (!p.code) return old && old.remove(); // TSS is still filling the page: its star is not set yet either
+      if (!p.code) return old && old.remove(); // TSS is still filling the page
       const saved = this.classes.find((c) => c.key === key);
       if (DONE_RE.test(p.status)) {
+        this.closeAsk();
         // Enrolled (or waitlisted) since it was saved: remember it, so the home card says so.
         const as = doneAs(p.status);
         if (saved && saved.state !== as) this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, state: as } : c)));
@@ -607,50 +615,50 @@
       if (saved && !gradeName(saved.grading) && p.grading) {
         return this.saveClasses((list) => list.map((c) => (c.key === key ? { ...c, grading: p.grading } : c)));
       }
-      // TSS's star is the list: starring a class puts it on the home card, unstarring takes it off.
-      const star = starOf(p);
-      const prev = this.starSeen && this.starSeen.key === key ? this.starSeen.on : null;
-      if (star) {
-        this.starSeen = { key, on: star.on };
-        const dismissed = this.dismissed.includes(key);
-        if (star.on && prev === false) { // starred just now
-          if (dismissed) this.setDismissed(key, false);
-          if (!saved) return this.save(key, hash);
-        } else if (star.on && !saved && !dismissed) {
-          return this.save(key, hash); // starred before (here or elsewhere in TSS)
-        } else if (!star.on && prev === true && saved) {
-          return this.remove(key); // unstarred just now
-        }
-      }
+      this.watchStar(key, hash, p, saved);
       const term = this.ctx.parse.termKey(p.termLabel);
       const pass = this.ctx.parse.passFor(this.passes, term);
-      const sig = `${key}|${Boolean(saved)}|${star ? star.on : 'none'}|${blocked}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
+      const sig = `${key}|${Boolean(saved)}|${blocked}|${pass.next ? pass.next.opens : ''}|${pass.open ? 1 : 0}|${pass.known}`;
       if (old && old.dataset.sig === sig && p.head.contains(old)) return;
       const { h } = this.ctx;
       const where = (pass.open ? 'on your home page now: your pass is open.'
         : pass.next ? `on your home page when your pass opens, ${when(pass.next.opens)}.`
           : 'on your home page.') +
         (blocked ? ' TSS does not offer Enroll / Save here yet (see its note); Enroll on the home page works once it does.' : '');
-      let el;
-      if (star && (star.on || !saved)) {
-        el = saved
-          ? h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, `Wishlisted, so it is ${where}`))
-          : star.on
-            ? h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, 'Wishlisted, but taken off your home page. ',
-              h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => { this.setDismissed(key, false); this.save(key, hash); } }, 'Put it back')))
-            : h('div', { class: 'tssp-pass-save', 'data-sig': sig }, h('div', { class: 'tssp-pass-note' }, 'Tap the star to wishlist this class: when your pass opens, it is on your home page with an Enroll button.'));
-      } else {
-        // No star TS+ can read, or a class saved with TS+'s own button, which does the same.
-        const note = saved ? `It is ${where}` : `${this.ctx.isTouch() ? 'One tap' : 'One click'} to enroll from your home page when your pass opens.`;
-        el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
-          saved
-            ? h('div', { class: 'tssp-pass-saved' }, h('span', { class: 'tssp-pass-tick', 'aria-hidden': 'true' }), 'Saved for your pass')
-            : h('button', { type: 'button', class: 'tssp-pass-savebtn', onclick: () => this.save(key, hash) }, 'Save for my pass'),
-          saved ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(key) }, 'Remove') : null,
-          h('div', { class: 'tssp-pass-note' }, note));
-      }
+      const note = saved ? `It is ${where}` : `${this.ctx.isTouch() ? 'One tap' : 'One click'} to enroll from your home page when your pass opens.`;
+      const el = h('div', { class: 'tssp-pass-save', 'data-sig': sig },
+        saved
+          ? h('div', { class: 'tssp-pass-saved' }, h('span', { class: 'tssp-pass-tick', 'aria-hidden': 'true' }), 'Added to pass')
+          : h('button', { type: 'button', class: 'tssp-pass-savebtn', onclick: () => this.save(key, hash) }, 'Add to pass'),
+        saved ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(key) }, 'Remove') : null,
+        h('div', { class: 'tssp-pass-note' }, note));
       if (old) old.replaceWith(el);
       else p.head.append(el);
+    },
+
+    /**
+     * TSS's star is its wishlist, and only that: it changes nothing on TS+'s list. Right after you star a
+     * class that is not on the list, TS+ asks once whether to add it. Only after you, not TSS while it fills the page.
+     */
+    watchStar(key, hash, p, saved) {
+      const star = starOf(p);
+      const was = this.starSeen && this.starSeen.key === key ? this.starSeen.on : null;
+      if (star) this.starSeen = { key, on: star.on };
+      if (saved || (star && !star.on)) return this.closeAsk();
+      if (!star || was !== false || Date.now() - (this.footAt || 0) > STAR_MS) return;
+      this.closeAsk();
+      this.asking = { key, close: this.ctx.toast(`${p.code} is on your wishlist. Add it to your pass too?`, {
+        id: 'pass-ask',
+        timeout: ASK_MS,
+        actions: [
+          { label: 'Add to pass', primary: true, run: () => pageKey(location.hash) === key && this.save(key, hash) },
+          { label: 'Not now' }
+        ]
+      }) };
+    },
+    closeAsk() {
+      if (this.asking) this.asking.close();
+      this.asking = null;
     },
 
     save(key, hash) {
@@ -660,16 +668,10 @@
         termLabel: p.termLabel, term: this.ctx.parse.termKey(p.termLabel), savedAt: Date.now() };
       this.saveClasses((list) => [...list.filter((c) => c.key !== key), item]);
     },
-    /** Takes a class off the list; `dismiss` (from the home card) keeps a still-starred class from coming back by itself. */
-    remove(key, dismiss) {
+    /** Takes a class off the list. */
+    remove(key) {
       this.runs.delete(key);
-      if (dismiss) this.setDismissed(key, true);
       this.saveClasses((list) => list.filter((c) => c.key !== key));
-    },
-    setDismissed(key, on) {
-      const change = (list) => [...list.filter((k) => k !== key), ...(on ? [key] : [])].slice(-100);
-      this.dismissed = change(this.dismissed);
-      this.ctx.store.change(DISMISSED, [], change);
     },
 
     /** After "Open and enroll": press Enroll / Save on this page once, as soon as it is ready. */
@@ -759,7 +761,7 @@
           : c.blocked && !ok ? h('div', { class: 'tssp-pass-blocked' }, `Last checked: ${c.blocked}`) : null,
         h('div', { class: 'tssp-pass-links' },
           retry ? h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.open(c, true) }, 'Open and enroll') : null,
-          busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key, true) }, ok ? 'Done' : 'Remove')));
+          busy ? null : h('button', { type: 'button', class: 'tssp-pass-link', onclick: () => this.remove(c.key) }, ok ? 'Done' : 'Remove')));
     },
 
     /** Opens the class's enrollment page in this tab; with `andPress`, TS+ presses Enroll / Save there once it loads. */

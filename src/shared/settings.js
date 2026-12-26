@@ -8,7 +8,7 @@
     theme: 'default', // default | auto | sap_horizon | sap_horizon_dark | sap_horizon_hcb | sap_horizon_hcw
     textScale: 100, // percent
     mainCampusMode: true, // hide the Extended Studies (DES) and UCSD Alumni sections
-    passEnroll: true, // star (wishlist) classes on their enrollment page, enroll with one tap on the home page when the pass opens
+    passEnroll: true, // add classes to your pass on their enrollment page, enroll with one tap on the home page when the pass opens
     keepAlive: true, // keep the session from timing out
     bookingReminders: true, // notifications before each enrollment window
 

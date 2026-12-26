@@ -1684,7 +1684,7 @@ ul[data-tssp-sorted] > li[data-tssp-done]::before {
 }
 
 /* Pass enroll (pass.js): the home page card with an Enroll button per saved class,
-   and "Save for my pass" on a class's enrollment page. Shaped like TSS's own
+   and "Add to pass" on a class's enrollment page. Shaped like TSS's own
    cards and buttons; the Enroll button is TSS's emphasized navy. */
 html { --tssp-pass-btn: #27367b; --tssp-pass-btn-text: #fff; }
 html.tssp-dark, html.sapUiTheme-sap_horizon_dark, html.sapUiTheme-sap_horizon_hcb { --tssp-pass-btn: #4db1ff; --tssp-pass-btn-text: #1d232a; }
