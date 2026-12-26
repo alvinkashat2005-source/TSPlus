@@ -154,6 +154,7 @@ await page.evaluate(() => {
   root.addEventListener('mousemove', () => { if (st.el) st.dragged++; }, true);
   root.addEventListener('mouseup', () => { st.el = null; st.ends++; });
 });
+await page.locator('#card01 [data-tssp-tile]').first().scrollIntoViewIfNeeded(); // the clicks above can leave the page scrolled down
 const icon = await page.locator('#card01 [data-tssp-tile]').first().boundingBox();
 await page.mouse.move(icon.x + 40, icon.y + 30);
 await page.mouse.down();

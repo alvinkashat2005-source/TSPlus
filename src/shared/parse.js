@@ -750,6 +750,29 @@
     return md > 1212 ? `${y + 1}-1` : `${y}-${md <= 320 ? 1 : md <= 612 ? 2 : md <= 905 ? 3 : 4}`;
   }
 
+  /**
+   * The quarter to look for classes in: the one your pass is for, open or coming up. Without pass times, the one
+   * whose schedule UCSD put out last (its enrollment calendars: Winter November 5, Spring February 6, Fall about May 20).
+   */
+  function browseQuarter(d, passes) {
+    const now = d.getTime();
+    const known = (passes || []).filter((p) => p.opens && p.closes && now <= p.closes && quarterFromTerm(p.term));
+    const open = known.filter((p) => p.opens <= now).sort((a, b) => b.opens - a.opens)[0];
+    const next = known.filter((p) => p.opens > now).sort((a, b) => a.opens - b.opens)[0];
+    if (open || next) return quarterFromTerm((open || next).term);
+    const md = (d.getMonth() + 1) * 100 + d.getDate();
+    const y = d.getFullYear();
+    return md >= 1105 ? `${y + 1}-1` : `${y}-${md < 206 ? 1 : md < 520 ? 2 : 4}`;
+  }
+
+  /** A quarter as TSS's two fields have it: "2027-1" -> { year: "2026/2027", session: "Winter" }. */
+  function termFields(q) {
+    const [y, n] = String(q).split('-').map(Number);
+    if (!y || !QUARTERS[n]) return null;
+    const from = n === 4 ? y : y - 1;
+    return { year: `${from}/${from + 1}`, session: QUARTERS[n] };
+  }
+
   function nextQuarter(q) {
     const [y, n] = q.split('-').map(Number);
     return n === 4 ? `${y + 1}-1` : `${y}-${n + 1}`;
@@ -1032,7 +1055,7 @@
 
   const api = {
     summarizeHistory, addTransfer, whatIfGpa, termOf, splitCourse, compareCourses, classesFromAppointments, quartersFromAppointments,
-    quarterOf, planningQuarter, nextQuarter, quarterLabel, quarterFromTerm,
+    quarterOf, planningQuarter, browseQuarter, termFields, nextQuarter, quarterLabel, quarterFromTerm,
     formatEventSchedule, professorQuery, pickProfessor,
     to12h,
     routeKey, timetableWeek, nextClassWeek, weekOf, isoDay, TYPE_NAMES,

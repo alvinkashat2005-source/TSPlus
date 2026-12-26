@@ -454,3 +454,19 @@ test('answerLost: words about the connection or the server, not about the class'
   for (const m of ['Your booking was unsuccessful.', 'Class is full.', 'You cannot be enrolled in this class.', 'You have a hold on your account.', 'The waitlist is full.', 'Your booking was successful.',
     'Time conflict with ABC-125.', 'You have exceeded the maximum units.', 'Prerequisites not met: Computer Networks (CSE-123).', 'This section requires department approval to enroll.', 'Enrollment failed: seats unavailable.', '', null]) assert.equal(P.answerLost(m), false, String(m));
 });
+
+test('the quarter Schedule of Classes opens with', () => {
+  const on = (day, passes) => P.browseQuarter(new Date(`${day}T12:00:00`), passes);
+  // When UCSD puts out each schedule: Winter November 5, Spring February 6, Fall about May 20.
+  assert.deepEqual(['2026-10-01', '2026-11-04', '2026-11-05', '2026-12-26', '2027-01-10', '2027-02-05', '2027-02-06', '2027-05-19', '2027-05-20', '2027-09-30'].map((d) => on(d)),
+    ['2026-4', '2026-4', '2027-1', '2027-1', '2027-1', '2027-1', '2027-2', '2027-2', '2027-4', '2027-4']);
+  const pass = (term, from, to) => ({ term, name: 'Pass', opens: Date.parse(from), closes: Date.parse(to) });
+  const spring = pass('2026/2027 spring', '2027-02-13', '2027-02-15');
+  assert.equal(on('2027-02-01', [spring]), '2027-2'); // your next pass
+  assert.equal(on('2027-02-14', [pass('2026/2027 winter', '2026-11-10', '2027-03-01'), spring]), '2027-2'); // two open: the later one
+  assert.equal(on('2026-12-26', [pass('2026/2027 fall', '2026-07-15', '2026-09-01')]), '2027-1'); // over: the calendar
+  assert.equal(on('2026-12-26', [{ term: 'something else', opens: 1, closes: 4e12 }]), '2027-1');
+  assert.deepEqual(P.termFields('2027-1'), { year: '2026/2027', session: 'Winter' });
+  assert.deepEqual(P.termFields('2026-4'), { year: '2026/2027', session: 'Fall' });
+  assert.equal(P.termFields(''), null);
+});

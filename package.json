@@ -1,6 +1,6 @@
 {
   "name": "tss-plus",
-  "version": "0.22.8",
+  "version": "0.22.9",
   "private": true,
   "description": "Chrome extension that upgrades UC San Diego's Triton Student System (TSS).",
   "scripts": {
@@ -8,6 +8,7 @@
     "e2e": "node tests/e2e/run.mjs",
     "e2e:chaos": "node tests/e2e/chaos.mjs",
     "e2e:launchpad": "node tests/e2e/launchpad.mjs",
+    "e2e:schedule": "node tests/e2e/schedule.mjs",
     "e2e:firefox": "node tests/e2e/firefox.mjs",
     "build": "node scripts/build.mjs",
     "lint:firefox": "npx web-ext lint --source-dir dist/firefox"

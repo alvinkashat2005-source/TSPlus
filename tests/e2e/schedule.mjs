@@ -1,0 +1,179 @@
+// Schedule of Classes with SAP's real list page (Fiori elements, from ui5.sap.com, the version TSS runs), made-up courses
+// and a made-up server. Needs the internet, so it is not part of run.mjs.
+// Usage: node tests/e2e/schedule.mjs [screenshotDir]
+import path from 'node:path';
+import { launch, check, done, shots } from './common.mjs';
+
+const UI5 = 'https://ui5.sap.com/1.120.46';
+const DATA = '/sap/opu/odata4/mock/';
+const ID = 'customer.schedule.soc.yucsdsoc';
+const BAR = `${ID}::YUCSD_CON_MODULEList--fe::FilterBar::YUCSD_CON_MODULE`;
+
+const manifest = {
+  'sap.app': { id: ID, type: 'application', title: 'Schedule of Classes', applicationVersion: { version: '1.0.0' },
+    dataSources: { main: { uri: DATA, type: 'OData', settings: { odataVersion: '4.0' } } } },
+  'sap.ui5': { dependencies: { minUI5Version: '1.120.0', libs: { 'sap.m': {}, 'sap.ui.core': {}, 'sap.fe.templates': {} } },
+    models: { '': { dataSource: 'main', preload: true, settings: { synchronizationMode: 'None', operationMode: 'Server', autoExpandSelect: true, earlyRequests: true } } },
+    routing: { routes: [{ pattern: ':?query:', name: 'YUCSD_CON_MODULEList', target: 'YUCSD_CON_MODULEList' }],
+      targets: { YUCSD_CON_MODULEList: { type: 'Component', id: 'YUCSD_CON_MODULEList', name: 'sap.fe.templates.ListReport', options: { settings: { contextPath: '/YUCSD_CON_MODULE', variantManagement: 'None', initialLoad: 'Disabled' } } } } } }
+};
+const prop = (name, type = 'Edm.String') => `<Property Name="${name}" Type="${type}" Nullable="false"/>`;
+const text = (target, to, more = '') => `<Annotations Target="mock.${target}"><Annotation Term="Common.Label" String="${more || to}"/><Annotation Term="Common.Text" Path="${to}"><Annotation Term="UI.TextArrangement" EnumMember="UI.TextArrangementType/TextOnly"/></Annotation>`;
+const list = (from, set, key, name) => `<Annotation Term="Common.ValueListWithFixedValues" Bool="true"/><Annotation Term="Common.ValueList"><Record Type="Common.ValueListType"><PropertyValue Property="CollectionPath" String="${set}"/><PropertyValue Property="Parameters"><Collection>
+  <Record Type="Common.ValueListParameterInOut"><PropertyValue Property="LocalDataProperty" PropertyPath="${from}"/><PropertyValue Property="ValueListProperty" String="${key}"/></Record>
+  <Record Type="Common.ValueListParameterDisplayOnly"><PropertyValue Property="ValueListProperty" String="${name}"/></Record></Collection></PropertyValue></Record></Annotation>`;
+const metadata = `<?xml version="1.0" encoding="utf-8"?><edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+<edmx:Reference Uri="https://ui5.sap.com/v/Common.xml"><edmx:Include Namespace="com.sap.vocabularies.Common.v1" Alias="Common"/></edmx:Reference>
+<edmx:Reference Uri="https://ui5.sap.com/v/UI.xml"><edmx:Include Namespace="com.sap.vocabularies.UI.v1" Alias="UI"/></edmx:Reference>
+<edmx:Reference Uri="https://ui5.sap.com/v/Capabilities.xml"><edmx:Include Namespace="Org.OData.Capabilities.V1" Alias="Capabilities"/></edmx:Reference>
+<edmx:DataServices><Schema Namespace="mock" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+<EntityType Name="Course"><Key><PropertyRef Name="AcademicYear"/><PropertyRef Name="AcademicPeriod"/><PropertyRef Name="ModuleID"/></Key>${['AcademicYear', 'AcademicPeriod', 'ModuleID', 'YearText', 'PeriodText', 'CourseTitle'].map((n) => prop(n)).join('')}</EntityType>
+<EntityType Name="Year"><Key><PropertyRef Name="Peryr"/></Key>${prop('Peryr')}${prop('Peryt')}</EntityType>
+<EntityType Name="Period"><Key><PropertyRef Name="Perid"/></Key>${prop('Perid')}${prop('Perit')}</EntityType>
+<EntityContainer Name="Container"><EntitySet Name="YUCSD_CON_MODULE" EntityType="mock.Course"/><EntitySet Name="YEARS" EntityType="mock.Year"/><EntitySet Name="PERIODS" EntityType="mock.Period"/></EntityContainer>
+${text('Course/AcademicYear', 'YearText', 'Academic Year')}${list('AcademicYear', 'YEARS', 'Peryr', 'Peryt')}</Annotations>
+${text('Course/AcademicPeriod', 'PeriodText', 'Term')}${list('AcademicPeriod', 'PERIODS', 'Perid', 'Perit')}</Annotations>
+${text('Year/Peryr', 'Peryt')}</Annotations>${text('Period/Perid', 'Perit')}</Annotations>
+<Annotations Target="mock.Container/YUCSD_CON_MODULE"><Annotation Term="Capabilities.FilterRestrictions"><Record><PropertyValue Property="RequiredProperties"><Collection><PropertyPath>AcademicYear</PropertyPath><PropertyPath>AcademicPeriod</PropertyPath></Collection></PropertyValue>
+<PropertyValue Property="FilterExpressionRestrictions"><Collection>${['AcademicYear', 'AcademicPeriod'].map((n) => `<Record><PropertyValue Property="Property" PropertyPath="${n}"/><PropertyValue Property="AllowedExpressions" String="SingleValue"/></Record>`).join('')}</Collection></PropertyValue></Record></Annotation></Annotations>
+<Annotations Target="mock.Course"><Annotation Term="UI.SelectionFields"><Collection><PropertyPath>AcademicYear</PropertyPath><PropertyPath>AcademicPeriod</PropertyPath></Collection></Annotation>
+<Annotation Term="UI.LineItem"><Collection><Record Type="UI.DataField"><PropertyValue Property="Value" Path="CourseTitle"/></Record></Collection></Annotation></Annotations>
+</Schema></edmx:DataServices></edmx:Edmx>`;
+const YEARS = [['2025', '2025/2026'], ['2026', '2026/2027'], ['2027', '2027/2028']].map(([Peryr, Peryt]) => ({ Peryr, Peryt }));
+const PERIODS = [['2', 'Fall Quarter'], ['3', 'Winter Quarter'], ['4', 'Spring Quarter'], ['7', 'Winter Intersession']].map(([Perid, Perit]) => ({ Perid, Perit }));
+const app = (name, title) => ({ additionalInformation: `SAPUI5.Component=${name}`, applicationType: 'URL', url: `https://tss.ucsd.edu/mock/${name}`, title });
+const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>window['sap-ushell-config'] = { defaultRenderer: 'fiori2', renderers: { fiori2: { componentData: { config: { rootIntent: 'Shell-home', enableSearch: false } } } },
+  applications: ${JSON.stringify({ 'YSchedule-view': app(ID, 'Schedule of Classes'), 'YStudent-myHolds': app('mock.holds', 'My Holds') })} };</script>
+<script src="${UI5}/test-resources/sap/ushell/bootstrap/sandbox.js"></script>
+<script id="sap-ui-bootstrap" src="${UI5}/resources/sap-ui-core.js" data-sap-ui-theme="sap_horizon" data-sap-ui-libs="sap.m,sap.ushell,sap.f,sap.fe.templates" data-sap-ui-async="true" data-sap-ui-compatVersion="edge"></script>
+<script>const t = setInterval(() => {
+  if (!(window.sap && sap.ui && sap.ui.getCore && sap.ushell && sap.ushell.Container && sap.ui.getCore().isInitialized && sap.ui.getCore().isInitialized())) return;
+  clearInterval(t);
+  sap.ushell.Container.createRenderer(null, true).then((r) => r.placeAt('content'));
+}, 100);</script></head><body class="sapUiBody" id="content"></body></html>`;
+
+// The quarter comes from pass times here, so the tests are the same on any day; the dates are in tests/parse.test.js.
+const LATER = 4070908800000;
+const pass = (term, opens = 1) => [{ term, name: 'First Pass', opens, closes: LATER }];
+
+async function world({ passes = pass('2026/2027 winter'), years = YEARS, options = {} } = {}) {
+  const { ctx, sw } = await launch({ timezoneId: 'America/Los_Angeles', ...options });
+  await sw.evaluate((p) => chrome.storage.local.set({ passTimes: p, passTimesAt: { at: Date.now(), ok: true } }), passes);
+  const searches = [];
+  const answer = (url) => {
+    const u = decodeURIComponent(url);
+    const rows = /YEARS/.test(u) ? years : /PERIODS/.test(u) ? PERIODS : null;
+    if (rows) {
+      const eq = /Pery?r?(?:id)? eq '(\w+)'/.exec(u);
+      return { '@odata.context': '$metadata', '@odata.count': rows.length, value: eq ? rows.filter((r) => Object.values(r)[0] === eq[1]) : rows };
+    }
+    if (/YUCSD_CON_MODULE/.test(u)) searches.push(u);
+    return { '@odata.context': '$metadata', '@odata.count': 1, value: [{ AcademicYear: '2026', AcademicPeriod: '3', ModuleID: '1', YearText: '2026/2027', PeriodText: 'Winter Quarter', CourseTitle: 'Example Studies' }] };
+  };
+  await ctx.route('https://tss.ucsd.edu/**', (r) => {
+    const url = r.request().url();
+    if (url.includes(DATA)) {
+      const headers = { 'OData-Version': '4.0' };
+      if (/\$metadata/.test(url)) return r.fulfill({ headers, contentType: 'application/xml', body: metadata });
+      if (/\$batch/.test(url)) {
+        const parts = [...(r.request().postData() || '').matchAll(/^GET (\S+) HTTP/gm)].map((m) => `--b\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/json\r\nOData-Version: 4.0\r\n\r\n${JSON.stringify(answer(m[1]))}\r\n`);
+        return r.fulfill({ headers, contentType: 'multipart/mixed; boundary=b', body: `${parts.join('')}--b--\r\n` });
+      }
+      return r.fulfill({ headers, contentType: 'application/json', body: JSON.stringify(answer(url)) });
+    }
+    if (url.includes(`${ID}/manifest.json`)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(manifest) });
+    if (url.includes(`${ID}/Component.js`)) return r.fulfill({ contentType: 'text/javascript', body: `sap.ui.define(['sap/fe/core/AppComponent'], (A) => A.extend('${ID}.Component', { metadata: { manifest: 'json' } }))` });
+    if (/mock\.holds\/Component\.js/.test(url)) return r.fulfill({ contentType: 'text/javascript', body: `sap.ui.define(['sap/ui/core/UIComponent', 'sap/m/Page'], (U, P) => U.extend('mock.holds.Component', { metadata: { interfaces: ['sap.ui.core.IAsyncContentCreation'] }, createContent() { return new P(this.createId('page'), { title: 'My Holds' }); } }))` });
+    return /\/mock\/|\/themes\//.test(url) ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ contentType: 'text/html', body: html });
+  });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  if (process.env.DEBUG) p.on('console', (m) => /error|warn/.test(m.type()) && console.log('   ', m.text().slice(0, 300)));
+  const box = (n) => p.locator(`[id="${BAR}::FilterField::${n}-inner-inner"]`);
+  return {
+    ctx, p, searches, errors, box,
+    async open(hash = '#YSchedule-view') {
+      if (p.url() === 'about:blank') await p.goto(`https://tss.ucsd.edu/fiori${hash}`);
+      else await p.evaluate((h) => { location.hash = h; }, hash);
+      await box('AcademicPeriod').waitFor({ timeout: 45000 });
+    },
+    async filled(ms = 6000) {
+      await p.waitForFunction((b) => ['AcademicYear', 'AcademicPeriod'].every((n) => document.getElementById(`${b}::FilterField::${n}-inner-inner`)?.value), BAR, { timeout: ms }).catch(() => {});
+      return this.values();
+    },
+    async values() { return `${await box('AcademicYear').inputValue()} | ${await box('AcademicPeriod').inputValue()}`; },
+    conditions: () => p.evaluate((b) => { const c = sap.ui.require('sap/ui/core/Element').registry.get(b).getConditions(); return ['AcademicYear', 'AcademicPeriod'].map((n) => (c[n] || []).map((x) => x.values[0]).join()).join(); }, BAR)
+  };
+}
+
+const groups = {
+  async opening() {
+    const w = await world();
+    await w.open();
+    const v = await w.filled();
+    check('Schedule of Classes opens with the year and quarter filled in', v === '2026/2027 | Winter Quarter', v);
+    check('...the values TSS searches with, not just words in the boxes', (await w.conditions()) === '2026,3', await w.conditions());
+    await w.p.waitForTimeout(800);
+    check('...and nothing is searched until you do', w.searches.length === 0, w.searches.join());
+    if (shots) await w.p.screenshot({ path: path.join(shots, 'schedule.png') });
+    await w.p.locator(`[id="${BAR}-btnSearch"]`).click();
+    await w.p.waitForFunction(() => /Example Studies/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
+    check('...then "Go" searches in that quarter', w.searches.some((s) => /AcademicYear eq '2026' and AcademicPeriod eq '3'/.test(s)), w.searches.join());
+
+    // Yours stays yours.
+    await w.box('AcademicPeriod').fill('Fall Quarter');
+    await w.box('AcademicPeriod').press('Tab');
+    await w.p.waitForTimeout(1500);
+    check('a quarter you pick stays', (await w.values()) === '2026/2027 | Fall Quarter' && (await w.conditions()) === '2026,2', `${await w.values()} ${await w.conditions()}`);
+    for (const n of ['AcademicYear', 'AcademicPeriod']) { await w.box(n).fill(''); await w.box(n).press('Tab'); }
+    await w.p.waitForTimeout(1500);
+    check('boxes you empty stay empty', (await w.conditions()) === ',', `${await w.values()} ${await w.conditions()}`);
+
+    await w.p.evaluate(() => { location.hash = '#YStudent-myHolds'; });
+    await w.box('AcademicYear').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+    await w.p.waitForTimeout(1000);
+    await w.open('#YSchedule-view');
+    const again = await w.filled();
+    check('the next time you open it, they are filled in again', again === '2026/2027 | Winter Quarter', again);
+    check('no errors on the page', w.errors.length === 0, w.errors.join().slice(0, 300));
+    await w.ctx.close();
+  },
+  async comingBack() {
+    const w = await world();
+    await w.open();
+    await w.filled();
+    await w.box('AcademicPeriod').fill('Fall Quarter');
+    await w.box('AcademicPeriod').press('Tab');
+    await w.p.locator(`[id="${BAR}-btnSearch"]`).click();
+    await w.p.waitForFunction(() => /sap-iapp-state=/.test(location.hash), null, { timeout: 10000 }).catch(() => {});
+    await w.p.waitForTimeout(1500);
+    const at = await w.p.evaluate(() => location.hash);
+    await w.p.evaluate(() => { location.hash = '#YStudent-myHolds'; });
+    await w.box('AcademicYear').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+    await w.p.waitForTimeout(1000);
+    await w.p.goBack();
+    await w.box('AcademicPeriod').waitFor({ timeout: 45000 });
+    await w.p.waitForTimeout(4500);
+    check('going back to a search you made keeps your quarter', /sap-iapp-state=/.test(at) && (await w.conditions()) === '2026,2', `${at} ${await w.values()} ${await w.conditions()}`);
+    await w.ctx.close();
+  },
+  async passes() {
+    const w = await world({ passes: pass('2026/2027 spring', LATER - 1000), options: { viewport: { width: 412, height: 780 }, hasTouch: true, args: ['--touch-events=enabled'] } });
+    await w.open();
+    const v = await w.filled();
+    check('phone: with your next pass known, it is that pass\'s quarter', v === '2026/2027 | Spring Quarter', v);
+    if (shots) await w.p.screenshot({ path: path.join(shots, 'schedule-phone.png') });
+    await w.ctx.close();
+  },
+  async notOffered() {
+    const w = await world({ years: YEARS.slice(0, 2), passes: pass('2027/2028 fall') });
+    await w.open();
+    await w.p.waitForTimeout(3000);
+    check('a year TSS does not offer yet: both boxes are left alone', (await w.conditions()) === ',', `${await w.values()} ${await w.conditions()}`);
+    await w.ctx.close();
+  }
+};
+await Promise.all(Object.values(groups).map((g) => g().catch((e) => check(`${g.name} ran`, false, String(e).slice(0, 400)))));
+done();

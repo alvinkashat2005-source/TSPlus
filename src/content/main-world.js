@@ -227,6 +227,59 @@
   });
 
   /*
+   * Fills in Academic Year and Term in Schedule of Classes (schedule.js). detail: { year: "2026/2027", session: "Winter" }.
+   * The values go in with the call SAP has for apps to do this (ListReport ExtensionAPI, setFilterValues), and come from
+   * the lists TSS offers in the two boxes. Nothing is searched. Each filter bar is filled once, and only while both are empty.
+   */
+  const TERM_BAR = /^customer\.schedule\.soc\..*--fe::FilterBar::YUCSD_CON_MODULE$/;
+  const RESTORE_MS = 2000; // coming back to a search: TSS has this long to put its filters back
+  const termBars = new WeakSet();
+  let cameBack = /sap-iapp-state=/.test(location.hash);
+  window.addEventListener('hashchange', (e) => {
+    const to = new URL(e.newURL).hash;
+    if (appOf(new URL(e.oldURL).hash) !== SCHEDULE && appOf(to) === SCHEDULE) cameBack = /sap-iapp-state=/.test(to);
+  });
+  document.addEventListener('tssplus:fill-term', async (e) => {
+    try {
+      const { year, session } = JSON.parse(e.detail);
+      const bar = Object.values(sap.ui.require('sap/ui/core/Element').registry.filter((el, id) => TERM_BAR.test(id)))[0];
+      if (!bar || termBars.has(bar)) return;
+      termBars.add(bar);
+      const boxes = () => ['AcademicYear', 'AcademicPeriod'].map((n) => document.getElementById(`${bar.getId()}::FilterField::${n}-inner-inner`));
+      const empty = () => {
+        const set = bar.getConditions();
+        return !bar.bIsDestroyed && boxes().every((b) => b && !b.value) && !['AcademicYear', 'AcademicPeriod'].some((n) => (set[n] || []).length);
+      };
+      const back = cameBack;
+      await bar.initialized();
+      if (back) await new Promise((done) => { setTimeout(done, RESTORE_MS); });
+      if (!empty()) return;
+      const model = bar.getModel();
+      const meta = model.getMetaModel();
+      /** The key of the one value TSS offers in a box whose text fits. */
+      const keyOf = async (name, fits) => {
+        const info = Object.values(await meta.requestValueListInfo(`/YUCSD_CON_MODULE/${name}`, true))[0];
+        const { ValueListProperty: prop } = info.Parameters.find((p) => p.LocalDataProperty && p.LocalDataProperty.$PropertyPath === name);
+        const rows = await info.$model.bindList(`/${info.CollectionPath}`).requestContexts(0, 200);
+        const keys = new Set(rows.map((r) => r.getObject()).filter((r) => Object.values(r).some((v) => typeof v === 'string' && fits(v.trim()))).map((r) => r[prop]));
+        return keys.size === 1 ? [...keys][0] : '';
+      };
+      const [y, term] = await Promise.all([
+        keyOf('AcademicYear', (v) => v.replace(/\s/g, '') === year || v === year.slice(0, 4)),
+        keyOf('AcademicPeriod', (v) => new RegExp(`^${session}( quarter)?$`, 'i').test(v))
+      ]);
+      if (!y || !term || !empty() || appOf(location.hash) !== SCHEDULE) return;
+      let view = bar;
+      while (view && !view.getController) view = view.getParent();
+      const api = view.getController().getExtensionAPI();
+      await api.setFilterValues('AcademicYear', 'EQ', y);
+      await api.setFilterValues('AcademicPeriod', 'EQ', term);
+    } catch (_) {
+      /* not the page we know: the boxes stay as TSS made them */
+    }
+  });
+
+  /*
    * Is TSS opening the app in the address right now? For the wrong-page fix
    * (stuck.js), which must not ask again for an app that is on its way. Yes when
    * the app's component was made since the last address change (one from before
