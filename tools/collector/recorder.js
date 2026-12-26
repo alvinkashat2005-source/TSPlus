@@ -15,6 +15,7 @@
   let flushTimer = 0;
   let lastPic = 0;
   let lastData = '';
+  let lastSaved = 0; // the time of the last picture kept
   let picTimers = [];
   let queue = Promise.resolve();
   const seen = new Set(); // lines of the page's own log already noted
@@ -40,12 +41,15 @@
 
   /** Shrinks a picture and saves it, unless nothing changed since the last. */
   async function snap(why) {
-    if (!on || document.hidden || Date.now() - lastPic < PIC_GAP_MS) return;
+    if (!on || document.hidden) return;
+    if (Date.now() - lastPic < PIC_GAP_MS) return void push(`no picture ${why}: too soon after the last`);
     lastPic = Date.now();
     const at = lastPic;
     const got = await chrome.runtime.sendMessage({ type: 'capture', quality: 60 }).catch(() => null);
-    if (!got || !got.data || got.data === lastData) return;
+    if (!got || !got.data) return void push(`no picture ${why}: ${(got && got.error) || 'the browser gave none'}`, at);
+    if (got.data === lastData) return void push(`no picture ${why}: looks the same as picture ${lastSaved}`, at);
     lastData = got.data;
+    lastSaved = at;
     const img = new Image();
     img.src = got.data;
     await img.decode();

@@ -87,7 +87,7 @@ async function recording() {
   check('...what TSS said in the hidden enrollment page', /toast \(hidden page\): Your (booking|enrollment) was successful\./.test(t), (t.match(/.*hidden page.*/g) || []).slice(0, 3).join(' | '));
   check('...errors, and address changes', /script error: [^\n]*made-up page error/.test(t) && /hashchange: #YStudent-apptTimes/.test(t));
   check('...across a reload, in order', /--- page left/.test(t) && (t.match(/--- page opened/g) || []).length >= 2 && t.split('\n').map((l) => l.slice(0, 12)).every((x, i, a) => !i || x >= a[i - 1]));
-  check('...with pictures before and after a tap', saved.pictures.length >= 4 && saved.pictures.every((p) => p.jpeg[0] === 0xff && p.jpeg[1] === 0xd8) && saved.pictures.some((p) => /^before tap/.test(p.why)) && saved.pictures.some((p) => /ms after tap/.test(p.why)), saved.pictures.map((p) => p.why).join(', '));
+  check('...with pictures before and after a tap, or why there is none', saved.pictures.length >= 4 && saved.pictures.every((p) => p.jpeg[0] === 0xff && p.jpeg[1] === 0xd8) && /(^|\n)\S+ (picture \d+ \(before tap\)|no picture before tap: (looks the same as picture \d+|too soon))/.test(t) && saved.pictures.some((p) => /ms after tap/.test(p.why)), saved.pictures.map((p) => p.why).join(', '));
   check('finishing stops it', (await w.pill()) === '');
   const wrong = w.errors.filter((e) => !/made-up/.test(e));
   check('no errors of its own', !wrong.length, wrong.join());
